@@ -166,8 +166,8 @@ let playerIdle = 0; // seconds you've been standing still
 // ---------- strategy ----------
 // How the family behaves. One button at the bottom centre of the screen (or F) cycles through these on a tap:
 //   natural:   workers forage in the fan, fighters fight whatever turns up (the game as it was)
-//   defensive: workers stop foraging (no chopping, no rock, no hauling) and close up tight in front of you, so you
-//              can walk them out of danger; fighters still fight
+//   defensive: workers stop foraging (no chopping, no rock, no hauling) and pack into a tight block right behind
+//              you, so you can thread them past cliffs and out of danger; fighters still fight
 //   retreat:   as defensive, and the fighters stop fighting too: everyone comes back to you and stays in formation
 const STANCES = [
   { id: 'natural',   ic: '🌿', nm: 'Natural',   ds: 'work and fight',     say: '🌿 Natural: work and fight' },
@@ -176,7 +176,11 @@ const STANCES = [
 ];
 const herding = () => state.stance !== 'natural';  // workers hold formation instead of working
 const noFight = () => state.stance === 'retreat';  // fighters hold formation instead of fighting
-const HERD_R0 = 46, HERD_GAP = 34;                 // the tight fan: first arc this far ahead of you, arcs and spots this far apart (for kits; bigger for teens and adults)
+// The herd: a block of rows straight behind you. First row HERD_R0 behind, rows and files HERD_GAP apart (for kits;
+// bigger for teens and adults), 1 to HERD_WIDE abreast. It was a tight fan in FRONT of you; the owner asked for it
+// behind and tighter, so the crew follows your path past obstacles instead of being pushed into them.
+const HERD_R0 = 38, HERD_GAP = 26, HERD_WIDE = 6;
+let herdBack = 0; // how far behind you the herd's last row is (0 when nobody is herded): fighters' ranks start behind it
 function setStance(id) {
   if (!STANCES.some(m => m.id === id)) return;
   state.stance = id;
@@ -192,7 +196,11 @@ function refreshStance() {
   el.querySelector('.sIc').textContent = m.ic; el.querySelector('.sNm').textContent = m.nm; el.querySelector('.sDs').textContent = m.ds;
   el.setAttribute('aria-label', `Strategy: ${m.nm} (${m.ds}). Tap to change`);
 }
-const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 72, FAN_REACH_IDLE = 130, FAN_LEASH = 150; // FAN_HALF: half the fan's angle (109°)
+// Reach: how far from its spot a worker looks for a tree. It was 72 walking / 130 standing, and standing workers
+// ignored anything more than ~60px behind you: trees right beside you were left standing while the crew idled, so
+// the owner asked for more. FAN_BACK is how far behind you a standing crew will now reach. FAN_LEASH must stay
+// above FAN_REACH_IDLE, or a worker drops the tree it has just picked.
+const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 100, FAN_REACH_IDLE = 175, FAN_LEASH = 200, FAN_BACK = 110; // FAN_HALF: half the fan's angle (109°)
 let fanA = null;
 const angTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // shortest turn from a to b
 function workFan(dt) {
@@ -202,11 +210,22 @@ function workFan(dt) {
   fanA += Math.abs(turn) <= step ? turn : Math.sign(turn) * step;
   const ws = buddies.filter(b => b.job === 'worker' && !b.down);
   const at = new Map(), pts = [], claim = new Map();
-  // herding (Defensive or Retreat): the same fan pulled in tight, shoulder to shoulder right in front of you, sized to the biggest worker
   let big = 0; for (const b of ws) big = Math.max(big, b.age || 0);
   const tight = herding(), sz = AGE_SC[big] / AGE_SC[0];
-  const r0 = tight ? HERD_R0 * sz : FAN_R0, ring = tight ? HERD_GAP * sz : FAN_RING, fgap = tight ? HERD_GAP * sz : FAN_GAP;
+  const r0 = FAN_R0, ring = FAN_RING, fgap = FAN_GAP;
   let i = 0, k = 0, r = r0;
+  herdBack = 0;
+  if (tight && ws.length) {
+    // herding (Defensive or Retreat): a tight block straight behind you, sized to the biggest worker, all facing your way
+    const g = HERD_GAP * sz, wide = Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(ws.length * 0.7)))), ca = Math.cos(fanA), sa = Math.sin(fanA);
+    for (; i < ws.length; i++) {
+      const row = Math.floor(i / wide), inRow = Math.min(wide, ws.length - row * wide), back = HERD_R0 * sz + row * g, side = (i % wide - (inRow - 1) / 2) * g;
+      at.set(ws[i], i);
+      pts.push({ x: player.x - ca * back - sa * side, y: player.y - sa * back + ca * side, da: 0 });
+      herdBack = back;
+    }
+    r = herdBack;
+  }
   while (i < ws.length) {
     r = r0 + k * ring;
     const capN = Math.max(2, Math.floor(2 * FAN_HALF * r / fgap)), m = Math.min(capN, ws.length - i);
@@ -1854,7 +1873,7 @@ function escortSpot(b) {
   const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt(n * 1.5))));
   const mine = b.job === 'archer' ? A : W, k = Math.max(0, mine.indexOf(b)), r = Math.floor(k / wide);
   const row = (b.job === 'archer' ? Math.ceil(W.length / wide) : 0) + r, inRow = Math.min(wide, mine.length - r * wide), col = k % wide;
-  const ha = fanA === null ? player.a : fanA, back = ESCORT_BACK + row * gap, side = (col - (inRow - 1) / 2) * gap;
+  const ha = fanA === null ? player.a : fanA, back = (herdBack ? herdBack + gap : ESCORT_BACK) + row * gap, side = (col - (inRow - 1) / 2) * gap;
   return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
 }
 function warriorAI(b, dt) {
@@ -2821,7 +2840,7 @@ function update(dt) {
     const heavy = 1 - kitHeavy(b) * Math.pow(load, 1.3); // only used on the haul to the dam (see BURDEN)
     b.rocking = false;
     if (herding()) {
-      // Defensive / Retreat: no chopping, rock or hauling. Hold its place in the tight fan; the farther it is from
+      // Defensive / Retreat: no chopping, rock or hauling. Hold its place in the herd behind you; the farther it is from
       // its place the faster it runs (up to 2.5× a kit's pace). A load is kept, and stashed if you walk through a dam.
       b.target = null; b.hauling = false; b.back = false;
       if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
@@ -2873,7 +2892,7 @@ function update(dt) {
       for (const t of nearbyTrees(slot.x, slot.y, fan.idle ? FAN_REACH_IDLE : FAN_REACH)) {
         if (b.skip && b.skip.has(t.key)) continue;
         const fwd = (t.x - player.x) * Math.cos(fan.a) + (t.y - player.y) * Math.sin(fan.a);
-        if (player.moving ? fwd < 0 : fwd < -0.33 * fan.r - 30) continue; // only what's in front of you (the fan's ends reach a little behind)
+        if (player.moving ? fwd < 0 : fwd < -0.33 * fan.r - FAN_BACK) continue; // walking: only what's ahead. Standing: beside and a little behind you too
         const n = fan.claim.get(t.key) || 0;
         if (n >= 2) continue;
         const sc = t.d + n * 1000;
