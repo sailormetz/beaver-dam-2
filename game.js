@@ -572,6 +572,11 @@ const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + st
 // kit's health, damage (chop, rock, jab) and load, so four-into-one gives up a quarter of the raw output and
 // frees three places at the fish. b.age: 0 kit, 1 teen, 2 adult.
 const GROW_N = 4, AGE_X = [1, 3, 9];
+// Action speed: how fast a beaver repeats its action (a worker's chop and rock swings, a warrior's jab, an archer's
+// shot). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner added it to make growing up
+// more worth it; with it, 4 kits → 1 teen keeps 3 × 1.25 / 4 = 94% of their output, and 16 kits → 1 adult 84%.
+const AGE_SPD = [1, 1.25, 1.5];
+const ageSpd = b => AGE_SPD[b.age || 0];
 // How each age looks, so you can tell them apart at a glance: kits are small and light tan, teens a true brown and
 // 25% bigger, adults a deep brownish gray and 25% bigger again. (Fighters are a shade darker than workers.)
 const AGE_SC = [0.9, 1.125, 1.4];
@@ -1012,9 +1017,9 @@ function refreshKits(fs, capN) {
     const N = AGES[selAge + 1];
     gb.classList.toggle('arm', armed && have >= GROW_N);
     gb.disabled = have < GROW_N;
-    gb.innerHTML = have < GROW_N ? `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>You have ${have} ${nm(have)}. ${selAge ? 'An' : 'A'} ${N[0]} has ×${AGE_X[selAge + 1] / AGE_X[selAge]} the health, damage and load.</small>`
+    gb.innerHTML = have < GROW_N ? `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>You have ${have} ${nm(have)}. ${selAge ? 'An' : 'A'} ${N[0]} has ×${AGE_X[selAge + 1] / AGE_X[selAge]} the health, damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} become 1 ${N[0]}<small>This can't be undone.</small>`
-      : `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · frees ${GROW_N - 1} 🐟 · can't be undone</small>`;
+      : `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} 🐟 · can't be undone</small>`;
   }
   $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer'));
 }
@@ -1904,7 +1909,7 @@ function warriorAI(b, dt) {
   const fd = foe ? Math.hypot(foe.x - b.x, foe.y - b.y) : Infinity;
   if (foe && b.jabCd <= 0 && fd < (kind === 'wasp' ? 32 : 46) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
       && (kind === 'wasp' || !(foe.guardT > now))) { // no gang-jabbing: one jab per FOE_GUARD per foe
-    b.jabCd = JAB_CD; b.jab = 1;
+    b.jabCd = JAB_CD / ageSpd(b); b.jab = 1;
     if (kind !== 'wasp') foe.guardT = now + FOE_GUARD;
     if (kind === 'wasp') { wasps.splice(wasps.indexOf(foe), 1); tally(); floatText(foe.x, foe.y - 10, 'splat!', '#ffe14d', 13); }
     else hitFoe(foe, jabDmg() * ageX(b), b);
@@ -1933,7 +1938,7 @@ function archerAI(b, dt) {
     if (b.closing) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, 30); else b.moving = false;
     if (!b.moving || fd < BOW_RANGE) b.a += angTo(b.a, Math.atan2(foe.y - b.y, foe.x - b.x)) * Math.min(1, 12 * dt);
     if (b.jabCd <= 0 && fd < BOW_RANGE + 12 && los) {
-      b.jabCd = BOW_CD; b.jab = 1;
+      b.jabCd = BOW_CD / ageSpd(b); b.jab = 1;
       const a = Math.atan2(foe.y - b.y, foe.x - b.x);
       arrows.push({ x: b.x + Math.cos(a) * 14, y: b.y - 10 + Math.sin(a) * 14, tx: foe.x, ty: foe.y - 10, foe, dmg: bowDmg() * ageX(b), by: b, a, t: 0, stone: tierOf('bow') === 0 });
     }
@@ -2868,7 +2873,7 @@ function update(dt) {
       if (Math.hypot(rock.x - b.x, rock.y - b.y) < CELL / 2 + 36 || Math.hypot(px - b.x, py - b.y) < 12) {
         b.a = Math.atan2(rock.y - b.y, rock.x - b.x); b.moving = false; b.rocking = true;
         b.chompT -= dt;
-        if (b.chompT <= 0) { b.chompT = 0.45; b.chomp = 1; chewCliff(rock.cx, rock.cy, kitRock() * ageX(b) * 0.45, 4); }
+        if (b.chompT <= 0) { b.chompT = 0.45 / ageSpd(b); b.chomp = 1; chewCliff(rock.cx, rock.cy, kitRock() * ageX(b) * 0.45, 4); }
       } else kitWalk(b, px, py, wsp, dt, 6);
       continue;
     }
@@ -2915,7 +2920,7 @@ function update(dt) {
         if (b.chompT <= 0) {
           // a swing of the tool: saws and chainsaws cut the trees next to it too
           const c = chopHand(), tg = b.target, dmg = c.dmg * ageX(b);
-          b.chompT = c.cd; b.chomp = 1;
+          b.chompT = c.cd / ageSpd(b); b.chomp = 1;
           damage(tg, dmg, b.x, b);
           if (c.n > 1) for (const tr of nearbyTrees(b.x, b.y, 54).filter(o => o.key !== tg.key).slice(0, c.n - 1)) damage(tr, dmg, b.x, b);
         }
@@ -4101,7 +4106,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
