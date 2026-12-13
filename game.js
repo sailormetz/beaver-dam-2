@@ -201,6 +201,27 @@ function refreshStance() {
 // the owner asked for more. FAN_BACK is how far behind you a standing crew will now reach. FAN_LEASH must stay
 // above FAN_REACH_IDLE, or a worker drops the tree it has just picked.
 const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 100, FAN_REACH_IDLE = 175, FAN_LEASH = 200, FAN_BACK = 110; // FAN_HALF: half the fan's angle (109°)
+// How many workers can chop one tree at a time, by tree type (Sapling → Ancient): the bigger the tree, the more fit
+// round it. It was 2 for every tree; the owner asked for more. A worker still takes a tree nobody has first, and
+// joins the least crowded one in reach when there isn't one.
+const TREE_CREW = [3, 3, 4, 5, 6, 8];
+// Workers on one tree stand evenly round its trunk, so a full crew doesn't pile onto one spot: a tree has TREE_CREW
+// places on a ring of treeRing(t, b) px, and a worker takes the free one nearest the side it comes from (b.treeSlot;
+// -1 when it can't stand on any of them, e.g. they're in a cliff: it then just walks up to the trunk as before).
+const treeRing = (t, b) => Math.max(TYPES[t.t].r * 0.4 + 18, TREE_CREW[t.t] * 5.2) * (1 + 0.5 * (AGE_SC[b.age || 0] / AGE_SC[0] - 1)); // bigger beavers stand a little farther out
+function treeSlot(b, t) {
+  const n = TREE_CREW[t.t], R = treeRing(t, b), a0 = Math.atan2(b.y - t.y, b.x - t.x), used = new Set();
+  for (const o of buddies) if (o !== b && o.target && o.target.key === t.key && o.treeSlot >= 0) used.add(o.treeSlot);
+  let best = -1, bd = 9;
+  for (let i = 0; i < n; i++) {
+    if (used.has(i)) continue;
+    const a = i / n * Math.PI * 2;
+    if (isCliff(Math.floor((t.x + Math.cos(a) * R) / CELL), Math.floor((t.y + Math.sin(a) * R) / CELL))) continue;
+    const d = Math.abs(angTo(a0, a));
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
 let fanA = null;
 const angTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // shortest turn from a to b
 function workFan(dt) {
@@ -3025,19 +3046,21 @@ function update(dt) {
         const fwd = (t.x - player.x) * Math.cos(fan.a) + (t.y - player.y) * Math.sin(fan.a);
         if (player.moving ? fwd < 0 : fwd < -0.33 * fan.r - FAN_BACK) continue; // walking: only what's ahead. Standing: beside and a little behind you too
         const n = fan.claim.get(t.key) || 0;
-        if (n >= 2) continue;
+        if (n >= TREE_CREW[t.t]) continue;
         const sc = t.d + n * 1000;
         if (sc < bs) { bs = sc; best = t; }
       }
-      if (best) { b.target = best; fan.claim.set(best.key, (fan.claim.get(best.key) || 0) + 1); }
+      if (best) { b.target = best; b.treeSlot = treeSlot(b, best); fan.claim.set(best.key, (fan.claim.get(best.key) || 0) + 1); }
     }
     b.moving = false;
     if (b.target) {
-      const d = Math.hypot(b.target.x - b.x, b.target.y - b.y);
-      const want = TYPES[b.target.t].r * 0.4 + 18;
+      // it stands at its own place round the trunk (treeSlot), or just walks up to the trunk when it has none
+      let gx = b.target.x, gy = b.target.y, want = TYPES[b.target.t].r * 0.4 + 18, stop = want;
+      if (b.treeSlot >= 0) { const sa = b.treeSlot / TREE_CREW[b.target.t] * Math.PI * 2, R = treeRing(b.target, b); gx += Math.cos(sa) * R; gy += Math.sin(sa) * R; want = 8; stop = 6; }
+      const d = Math.hypot(gx - b.x, gy - b.y);
       if (d <= want) { b.back = false; b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x); }
       if (d > want) {
-        if (!kitWalk(b, b.target.x, b.target.y, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, want)) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } // walled in by cliffs
+        if (!kitWalk(b, gx, gy, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, stop)) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } // walled in by cliffs
         // still stuck (path too long, squeezed by other kits)? give up on that tree
         b.stuck = (b.stuck || 0) + dt;
         if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } b.stuck = 0; b.sx = b.x; b.sy = b.y; }
@@ -4261,7 +4284,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
