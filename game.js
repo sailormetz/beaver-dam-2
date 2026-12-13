@@ -547,7 +547,7 @@ const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
 const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
-const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 120; // one full day + night
+const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 80; // seconds a nesting female is pregnant (120 until the owner asked for a third off)
 const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, rock, jab) and load, so four-into-one gives up a quarter of the raw output and
@@ -2578,7 +2578,7 @@ function updateMate(dt) {
         const taken = byState('nest').filter(o => Math.hypot(o.nx - home.x, o.ny - home.y) < home.r + 60).length;
         const ang = -0.5 + taken * 0.55;
         m.st = 'nest'; m.t = 0; m.nx = home.x + Math.cos(ang) * 92; m.ny = home.y + 30 + Math.sin(ang) * 40;
-        floatText(home.x, home.y - 60 - taken * 22, taken ? `🪺 Nest #${taken + 1}! More kits on the way` : '🪺 She\'s nesting! Kits in a day', '#ff9ecf', 20);
+        floatText(home.x, home.y - 60 - taken * 22, taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
         refreshUI(); save();
       }
     } else if (m.st === 'nest') {
