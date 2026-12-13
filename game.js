@@ -3212,7 +3212,7 @@ function openChest(c) {
 // WILD_N females wait out in the woods at a time, around a random dam: some close, some far (the far
 // limit grows slowly with every litter). Touch one and she follows you; lead up to FOLLOW_MAX at
 // once. Inside any dam ring each takes her own nest spot and they're pregnant at the same time
-// (as long as there's fish for all their kits). After GESTATION each has 2 kits and wanders off.
+// (as long as there's fish for all their kits). After GESTATION each has LITTER kits (one) and wanders off.
 const WILD_N = 5, FOLLOW_MAX = 3;
 const leavers = [];
 const byState = st => state.females.filter(f => f.st === st);
@@ -3229,10 +3229,11 @@ function spawnMate() {
   }
 }
 const famRoom = () => popCap() - famSize();
-// nests are served in order: each one needs fish for her own 2 kits on top of the ones ahead of her
+const LITTER = 1; // kits a female has
+// nests are served in order: each one needs fish for her own kit on top of the ones ahead of her
 function nestHasRoom(m) {
   const ahead = byState('nest').indexOf(m);
-  return famRoom() - 2 * Math.max(0, ahead) >= 2;
+  return famRoom() - LITTER * Math.max(0, ahead) >= LITTER;
 }
 function updateMate(dt) {
   let wild = byState('wild').length;
@@ -3287,10 +3288,10 @@ function updateMate(dt) {
   }
 }
 function birth(m) {
-  for (let i = 0; i < 2; i++) { newKit('idle', m.x + (i ? 16 : -16), m.y + 10); state.fam.idle++; }
+  for (let i = 0; i < LITTER; i++) { newKit('idle', m.x + (LITTER > 1 ? (i - (LITTER - 1) / 2) * 32 : 0), m.y + 10); state.fam.idle++; }
   state.mates++;
-  floatText(m.x, m.y - 50, '🍼 2 KITS BORN!', '#ffe08a', 24);
-  floatText(m.x, m.y - 26, 'give them jobs in the Family panel', '#fff3dc', 14);
+  floatText(m.x, m.y - 50, LITTER > 1 ? `🍼 ${LITTER} KITS BORN!` : '🍼 A KIT IS BORN!', '#ffe08a', 24);
+  floatText(m.x, m.y - 26, LITTER > 1 ? 'give them jobs in the Family panel' : 'give it a job in the Family panel', '#fff3dc', 14);
   for (let i = 0; i < 16; i++) chip(m.x + (Math.random() - .5) * 30, m.y - 10, i % 2 ? '#ff9ecf' : '#ffe08a');
   shake = Math.max(shake, 4);
   leavers.push({ x: m.x, y: m.y, a: Math.random() * 7, walk: 0, moving: true, chomp: 0, bow: true, t: 0 });
@@ -5218,7 +5219,7 @@ refreshUI();
 requestAnimationFrame(frame);
 
 // debug hook for testing
-window.__beaver = { SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA, half: fanHalf }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, autoCrew, togglePark, rideMover, buildMover, restAll, roleN, vlvOf, rebuildT, stowed, truckBed, harvHopper, harvTrees, harvReach, field, rockSpot, hurtTruck, vehStep, parkVehicle, update, save, updateGrinder, grindHalfW, grindDps, chewCliff, sizeOfLv, riding, moverBlocked, moverGrind, cliffDmg, openCliff, MOVER_SPEED, CLIFF_HP, unlocked, drawWarWagon, WW, wwTier, wwRange, crewOf, vehScale, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, vehHp, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, vehicles, harvDmg, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, cap, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA, half: fanHalf }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, autoCrew, togglePark, rideMover, buildMover, restAll, roleN, vlvOf, rebuildT, stowed, truckBed, harvHopper, harvTrees, harvReach, field, rockSpot, hurtTruck, vehStep, parkVehicle, update, save, updateGrinder, grindHalfW, grindDps, chewCliff, sizeOfLv, riding, moverBlocked, moverGrind, cliffDmg, openCliff, MOVER_SPEED, CLIFF_HP, unlocked, drawWarWagon, WW, wwTier, wwRange, crewOf, vehScale, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, vehHp, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, vehicles, harvDmg, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, cap, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
