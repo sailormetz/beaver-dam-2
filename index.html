@@ -151,7 +151,19 @@
   .famHint { font-size: 10px; opacity: .6; margin-top: 5px; text-align: center; }
   .famNote { font-size: 11px; color: #ffcfe6; margin-top: 4px; line-height: 1.3; }
   #helpBtn { position: fixed; right: 12px; bottom: 12px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #3b2412; background: #5b3a1ecc; color: #ffd98a; font: 900 20px Trebuchet MS, sans-serif; cursor: pointer; z-index: 6; box-shadow: 0 3px 0 #2a180b; }
-  body.panelOpen #helpBtn, body.panelOpen #mapBtn { display: none; }
+  body.panelOpen #helpBtn, body.panelOpen #mapBtn, body.panelOpen #stanceBtn { display: none; }
+  /* the family's strategy: one button at the bottom centre, a tap cycles Natural → Defensive → Retreat */
+  #stanceBtn { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 7; min-width: 128px; height: 46px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 7px;
+    border: 3px solid #3b2412; border-radius: 14px; background: #3f7a3a; color: #fff8e6; font: inherit; cursor: pointer; box-shadow: 0 4px 0 #2a180b; text-align: left; }
+  #stanceBtn:active { transform: translateX(-50%) translateY(2px); box-shadow: 0 2px 0 #2a180b; }
+  #stanceBtn .sIc { font-size: 22px; line-height: 1; }
+  #stanceBtn .sTx { display: flex; flex-direction: column; line-height: 1.1; }
+  #stanceBtn .sNm { font-weight: 900; font-size: 14px; letter-spacing: .5px; }
+  #stanceBtn .sDs { font-size: 10px; opacity: .85; white-space: nowrap; }
+  #stanceBtn.defensive { background: #b8862b; }
+  /* phones: the Build button grows a "Digging" badge while a canal is being dug with the menu shut; step aside for it */
+  @media (max-width: 480px) { #build.digging:not(.open) ~ #stanceBtn { left: auto; right: 62px; transform: none; } #build.digging:not(.open) ~ #stanceBtn:active { transform: translateY(2px); } }
+  #stanceBtn.retreat { background: #b8452f; border-color: #ffd0c0; box-shadow: 0 4px 0 #2a180b, 0 0 12px #ff7a5aaa; }
   #mapBtn { position: fixed; right: 10px; bottom: 60px; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #3b2412; background: #5b3a1ecc; cursor: pointer; z-index: 6; box-shadow: 0 3px 0 #2a180b; display: grid; place-items: center; padding: 0; }
   #map { position: fixed; inset: 3vh 3vw; z-index: 20; display: flex; flex-direction: column; background: #5b3a1ef2; border: 3px solid #3b2412; border-radius: 16px; box-shadow: 0 8px 0 #2a180b; color: #fff3dc; overflow: hidden; }
   #map.hidden { display: none; }
@@ -228,6 +240,7 @@
   <canvas id="mapCv"></canvas>
   <div id="mapKey"><span><i style="background:#2f7d44"></i>Trees</span><span><i style="background:#7eb25a"></i>Open ground</span><span><i style="background:#dcc28c"></i>Cleared by you</span><span><i style="background:#4a9fd8"></i>Water</span><span><i style="background:#8d8d92"></i>Cliffs</span></div>
 </div>
+<button id="stanceBtn" class="natural"><span class="sIc">🌿</span><span class="sTx"><span class="sNm">Natural</span><span class="sDs">work and fight</span></span></button>
 <button id="helpBtn" aria-label="How to play">?</button>
 <div id="help" class="hidden">
   <button id="helpX" aria-label="Close help">✕</button>
@@ -235,6 +248,7 @@
   <ul>
     <li><span class="desk">WASD / arrows to waddle</span><span class="mob">Hold &amp; drag anywhere to steer</span> · you only lead: your kits do all the work</li>
     <li>🪓 Workers fan out in front of you and chop what's there, then haul the wood to the nearest dam. Fighters guard you: 🗡️ warriors are tough, 🏹 archers hit hard from range but are frail</li>
+    <li>The button at the bottom centre sets their strategy, one tap at a time: 🌿 Natural (work and fight) → 🛡️ Defensive (workers stop and stay close; fighters fight) → 🏃 Retreat (everyone to you, no fighting)</li>
     <li>🛠️ At a dam (the button under it<span class="desk"> or U</span>): give free kits a job, and upgrade their tools. Every 10th upgrade is a new tier: teeth → axes → saws → chainsaws</li>
     <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×3 health, damage and load each time). It frees fish for more kits, and can't be undone</li>
     <li>⛏️ Face a cliff up close and your workers chip through it</li>
@@ -246,9 +260,9 @@
     <li>🌩️ every 7th day a storm hits the biome you're in for a day and a night: ❄️ blizzard (wolverines), ⛈️ thunder (bears), 🌫️ flood &amp; fog (gators), 🌬️ wind (raccoons). Walk out of the biome to escape it</li>
     <li>🧟 zombie hordes rise at night: slow but tough</li>
     <li>🗺️ the dam button above ? opens the map<span class="desk"> (or M)</span>: drag to pan, pinch<span class="desk"> or scroll</span> to zoom</li>
-    <li class="desk">Keys: Q/E/R worker/warrior/archer · 1–5 upgrade Chop/Haul/Rock/Arms/Armor · 6 dam · 7/8 Bows/Garb · M map · B build · C canal · V dam · N nursery</li>
+    <li class="desk">Keys: Q/E/R worker/warrior/archer · 1–5 upgrade Chop/Haul/Rock/Arms/Armor · 6 dam · 7/8 Bows/Garb · F strategy · M map · B build · C canal · V dam · N nursery</li>
   </ul>
 </div>
-<script src="game.js?v=1797140862"></script>
+<script src="game.js?v=1797141347"></script>
 </body>
 </html>

@@ -163,6 +163,35 @@ let playerIdle = 0; // seconds you've been standing still
 // and swings to your heading, so when you stand still every spot stays put and the crew settles. Standing,
 // each worker reaches a bit farther from its spot (FAN_REACH_IDLE), so the ground in front of you gets cleared.
 // Fighters form up behind you on the same heading (warriorAI).
+// ---------- strategy ----------
+// How the family behaves. One button at the bottom centre of the screen (or F) cycles through these on a tap:
+//   natural:   workers forage in the fan, fighters fight whatever turns up (the game as it was)
+//   defensive: workers stop foraging (no chopping, no rock, no hauling) and close up tight in front of you, so you
+//              can walk them out of danger; fighters still fight
+//   retreat:   as defensive, and the fighters stop fighting too: everyone comes back to you and stays in formation
+const STANCES = [
+  { id: 'natural',   ic: '🌿', nm: 'Natural',   ds: 'work and fight',     say: '🌿 Natural: work and fight' },
+  { id: 'defensive', ic: '🛡️', nm: 'Defensive', ds: 'workers stay close', say: '🛡️ Defensive: workers stay close, fighters fight' },
+  { id: 'retreat',   ic: '🏃', nm: 'Retreat',   ds: 'everyone to you',    say: '🏃 Retreat: everyone to you, no fighting' },
+];
+const herding = () => state.stance !== 'natural';  // workers hold formation instead of working
+const noFight = () => state.stance === 'retreat';  // fighters hold formation instead of fighting
+const HERD_R0 = 46, HERD_GAP = 34;                 // the tight fan: first arc this far ahead of you, arcs and spots this far apart (for kits; bigger for teens and adults)
+function setStance(id) {
+  if (!STANCES.some(m => m.id === id)) return;
+  state.stance = id;
+  for (const b of buddies) { b.pickT = 0; if (id !== 'natural') { b.target = null; b.hauling = false; } }
+  floatText(player.x, player.y - 60, STANCES.find(m => m.id === id).say, id === 'natural' ? '#b6f0a0' : id === 'defensive' ? '#ffe08a' : '#ff9a8a', 17);
+  refreshStance(); save();
+}
+const cycleStance = () => setStance(STANCES[(STANCES.findIndex(m => m.id === state.stance) + 1) % STANCES.length].id);
+function refreshStance() {
+  const el = document.getElementById('stanceBtn'), m = STANCES.find(x => x.id === state.stance) || STANCES[0];
+  if (!el) return;
+  el.className = m.id;
+  el.querySelector('.sIc').textContent = m.ic; el.querySelector('.sNm').textContent = m.nm; el.querySelector('.sDs').textContent = m.ds;
+  el.setAttribute('aria-label', `Strategy: ${m.nm} (${m.ds}). Tap to change`);
+}
 const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 72, FAN_REACH_IDLE = 130, FAN_LEASH = 150; // FAN_HALF: half the fan's angle (109°)
 let fanA = null;
 const angTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // shortest turn from a to b
@@ -173,11 +202,14 @@ function workFan(dt) {
   fanA += Math.abs(turn) <= step ? turn : Math.sign(turn) * step;
   const ws = buddies.filter(b => b.job === 'worker' && !b.down);
   const at = new Map(), pts = [], claim = new Map();
-  const r0 = FAN_R0;
+  // herding (Defensive or Retreat): the same fan pulled in tight, shoulder to shoulder right in front of you, sized to the biggest worker
+  let big = 0; for (const b of ws) big = Math.max(big, b.age || 0);
+  const tight = herding(), sz = AGE_SC[big] / AGE_SC[0];
+  const r0 = tight ? HERD_R0 * sz : FAN_R0, ring = tight ? HERD_GAP * sz : FAN_RING, fgap = tight ? HERD_GAP * sz : FAN_GAP;
   let i = 0, k = 0, r = r0;
   while (i < ws.length) {
-    r = r0 + k * FAN_RING;
-    const capN = Math.max(2, Math.floor(2 * FAN_HALF * r / FAN_GAP)), m = Math.min(capN, ws.length - i);
+    r = r0 + k * ring;
+    const capN = Math.max(2, Math.floor(2 * FAN_HALF * r / fgap)), m = Math.min(capN, ws.length - i);
     const gap = Math.min(2 * FAN_HALF / m, 0.8); // spread along the arc; a few workers bunch toward the front
     for (let j = 0; j < m; j++, i++) {
       const da = (j - (m - 1) / 2) * gap, a = fanA + da;
@@ -479,6 +511,7 @@ const state = {
   wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0, buddyMode: 'work',
   lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, bow: 0, garb: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
+  stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
   fam: { idle: 0, worker: 2, warrior: 0, archer: 0 }, // kits by job; a new game starts with 2 workers
@@ -692,6 +725,7 @@ function load() {
     const ST = ['wild', 'follow', 'nest'];
     if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: ST[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
     state.buddyMode = s.buddyMode === 'sleep' ? 'sleep' : 'work';
+    state.stance = ['natural', 'defensive', 'retreat'][s.sm | 0] || 'natural';
     state.cycle = typeof s.cycle === 'number' ? s.cycle % CYCLE : 0;
     state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = s.wood || 0;
     // Zoomies was removed (everyone moves at one fixed pace now): a save that bought it gets that wood back, once
@@ -707,7 +741,7 @@ function save() {
     v: 3, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle), buddyMode: state.buddyMode,
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
+    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
   if (buildDirty || nurseries.length) { // nurseries tick, so their progress is written every save
@@ -807,6 +841,7 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'q') assign('worker', 1);
   if (e.key.toLowerCase() === 'e') assign('warrior', 1);
   if (e.key.toLowerCase() === 'r') assign('archer', 1);
+  if (e.key.toLowerCase() === 'f') cycleStance();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -1821,7 +1856,7 @@ function escortSpot(b) {
 }
 function warriorAI(b, dt) {
   const spd = FIGHTER_SPEED;
-  const [foe, kind] = pickFoe(b, true);
+  const [foe, kind] = noFight() ? [null, 'wolf'] : pickFoe(b, true);
   b.following = !foe;
   b.foe = kind === 'wasp' ? null : foe;
   let tx, ty, reach;
@@ -1860,7 +1895,7 @@ function warriorAI(b, dt) {
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
 const foeAlive = f => zombies.includes(f) || wolves.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f);
 function archerAI(b, dt) {
-  const [foe] = pickFoe(b, false);
+  const [foe] = noFight() ? [null] : pickFoe(b, false);
   b.following = !foe; b.foe = null;
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
   if (!foe) {
@@ -2762,6 +2797,17 @@ function update(dt) {
     const kcap = capOf(b), load = Math.min(1, (b.carry || 0) / kcap);
     const heavy = 1 - kitHeavy() * Math.pow(load, 1.3); // a full load slows it 30% (15% with a wheelbarrow or better)
     b.rocking = false;
+    if (herding()) {
+      // Defensive / Retreat: no chopping, rock or hauling. Hold its place in the tight fan; the farther it is from
+      // its place the faster it runs (up to 2.5× a kit's pace). A load is kept, and stashed if you walk through a dam.
+      b.target = null; b.hauling = false;
+      if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
+      const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
+      if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, KIT_SPEED * heavy * 1.6, dt, 50); else b.moving = false; }
+      else if (ds > 6) kitWalk(b, slot.x, slot.y, KIT_SPEED * heavy * (1 + 1.5 * Math.min(1, ds / 70)), dt, 4);
+      else { b.moving = false; b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); }
+      continue;
+    }
     // full: waddle to the nearest dam and stash it there
     if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
       if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
@@ -4009,7 +4055,9 @@ refreshUI();
 requestAnimationFrame(frame);
 
 // debug hook for testing
-window.__beaver = { arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+document.getElementById('stanceBtn').onclick = cycleStance;
+refreshStance();
+window.__beaver = { setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();

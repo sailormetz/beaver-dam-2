@@ -6,7 +6,7 @@ Play: https://sailormetz.github.io/beaver-dam-2/
 
 This is a rework of the original game, which is still at https://sailormetz.github.io/beaver-dam/. The rework keeps its own save (it never reads or changes the original game's save), so everyone starts a new game.
 
-- Desktop: WASD / arrows to walk, 1–5 to buy Chop / Haul / Rock / Arms / Armor, 6 Grow the Dam, 7 / 8 Bows / Garb, Q / E / R to make a free kit a worker / warrior / archer, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
+- Desktop: WASD / arrows to walk, 1–5 to buy Chop / Haul / Rock / Arms / Armor, 6 Grow the Dam, 7 / 8 Bows / Garb, Q / E / R to make a free kit a worker / warrior / archer, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
 - Phone: hold & drag anywhere to steer.
 - 📊 **Tallies**: under the tree and family counts, the HUD keeps a running count of ☠️ enemies killed (wolves, zombies, hunters, eagles, storm beasts and wasps, by anyone: fighters or lightning) and 🪦 beavers lost (every kit that dies). They're saved with your game.
 - 🗺️ **Map**: the round dam button above the ? (or M) opens a big overhead map: the river, your canals and ponds, every dam with its level, cliffs, and where the forest still stands versus where you've cleared it. Drag to pan, pinch (or scroll) or use −/+ to zoom, 🎯 to jump back to yourself. The game pauses while it's open.
@@ -15,6 +15,11 @@ This is a rework of the original game, which is still at https://sailormetz.gith
 
 - **Your beaver can't chop or carry.** A new game starts with **2 worker kits**. They work the trees around wherever you stand, so the game is walking your crew to fresh forest, keeping them alive, and choosing what to upgrade.
 - Your beaver is the one wearing the **golden crown** 👑, so you can always pick it out of the family.
+- **Strategy.** The button at the **bottom centre** of the screen (F on a keyboard) sets how the whole family behaves. Each tap moves to the next of three modes, and the button shows the one you're in:
+  - 🌿 **Natural** (green): workers forage in the fan in front of you and fighters fight whatever turns up. This is the normal game.
+  - 🛡️ **Defensive** (amber): workers stop chopping, chipping rock and hauling, and close up shoulder to shoulder right in front of you, so you can walk them out of danger. Fighters still fight. A worker keeps the wood it's carrying and stashes it if you lead it through a dam.
+  - 🏃 **Retreat** (red): the same, and the fighters stop fighting too. Everyone comes back to you and holds formation: workers tight in front, warriors and archers in their ranks behind.
+  - The mode is saved with your game. Wounded beavers still limp home in any mode, and 💤 SLEEP at a dam still sends everyone home.
 - You have 100 HP. Heal at any dam. Faint and you just wake up at the nearest dam.
 - Outside the quiet woods (below), wasp nests hang in about 2% of trees. When one is chopped, a swarm comes out for 10s (5 a sting). Fighters swat them.
 - There are **three jobs**, set in the 🦫 Family section (or Q / E / R): 🪓 **Workers**, and two kinds of fighter, 🗡️ **Warriors** and 🏹 **Archers**. A big number shows your **free beavers** of the picked kind (resting at a dam), and a colour bar shows the split. **+ takes a free kit, − frees one.** 🏠 Everyone rests frees every kit at once.
