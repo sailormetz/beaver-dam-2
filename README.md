@@ -37,7 +37,7 @@ Every track is a long row of small upgrades. **Ten upgrades make a tier**: nine 
 | Track | Per worker | First step of each tier costs 🪵 |
 |---|---|---|
 | 🪓 **Chop** (50 upgrades) | Teeth 1 damage a swing · Flint hatchet 3 · Iron axe 9 · Crosscut saw 25, 2 trees a swing · Chainsaw 70, 3 trees a swing and a faster swing. +7% a step. Each tier adds a 3% chance that a falling tree knocks the next one over. | 15 · 188 · 1,125 · 3,750 · 10,000 |
-| 🧺 **Haul** (50 upgrades) | Cheek pouch 8 wood · Bark basket 28 · Pack frame 90 · Wheelbarrow 280 and half the slowdown from a full load · Log cart 800. +8% a step. | 19 · 150 · 875 · 3,000 · 8,125 |
+| 🧺 **Haul** (50 upgrades) | Cheek pouch 8 wood · Bark basket 28 · Pack frame 90 · Wheelbarrow 280, and from here on half the slowdown on the haul to the dam · Log cart 800. +8% a step. | 19 · 150 · 875 · 3,000 · 8,125 |
 | ⛏️ **Rock** (50 upgrades) | Stone pick 0.5 cliff damage a second · Iron pick 0.9 · Sledgehammer 1.6 · Jackhammer 2.8 · Rock drill 5. +7% a step. | 75 · 375 · 1,875 · 6,250 · 17,500 |
 
 **🗡️ Warriors** (tough, fight up close)
@@ -63,6 +63,7 @@ Rough pace with no fights, leading the crew through fresh forest in short walks 
 ## Workers
 
 - 🪓 **Chopping: the fan.** Workers follow you in a **fan in front of you**: arcs of spots, ring after ring as the crew grows, each worker chopping the trees around its own spot. Walk and the fan sweeps a swath in the direction you're heading; turn and it swings round. **Stand still** and the fan stays where it is: each worker clears the trees a little farther out in front of its spot, comes back, and then stands and waits for you to lead on. They only work in front of you and close by, so you clear land by pointing them at it: walk nonstop with weak tools and they can't keep up with the chopping; pause and they finish what's in reach. The wood goes into each worker's own load. When it's full they walk the load to the nearest dam themselves, stash it at that dam's bonus, and hurry back. Kits find their way around cliffs. A worker that dies loses what it was carrying.
+- 🧺 **Hauling.** A worker with a full load walks it to the nearest dam, and that walk is the only time its load slows it down. How much depends on how grown it is: a full load costs a **kit 50%** of its pace, a **teen 25%** and an **adult nothing** (a wheelbarrow or better halves that). Once it has dumped the wood it runs back to the crew faster than it walks: a **kit at 1.5×** a kit's normal pace, a **teen at 2×**, an **adult at 3×**. Over a 1,300 px trip a kit takes about 15 s out and 5 s back, a teen 10 s and 3.6 s, an adult 8 s and 2.4 s. A load doesn't slow a worker while it follows you, chops, or holds formation in Defensive or Retreat.
 - ⛏️ **Chipping rock on foot.** Cliffs have 100 HP a block. Walk up to a cliff and face it: up to **6 workers** line up and chip the block in front of you. With stone picks that's 33 seconds a block for a full crew of 6; with rock drills about 3. The block turns to rubble you can walk, swim and dig canals through, for good. A half-chipped block heals if you reload.
 
 ## Fighters

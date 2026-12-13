@@ -453,7 +453,11 @@ const timberChance = () => 0.03 * tierOf('chop');                             //
 // Haul, per hand tier: what one worker carries. +8% a level inside a tier. A wheelbarrow halves the load slowdown.
 const HAUL = [8, 28, 90, 280, 800];
 const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * Math.pow(1.08, l % TIER_N)); };
-const kitHeavy = () => handLv('haul') >= 3 * TIER_N ? 0.15 : 0.3;
+// A load only slows a worker on its walk to the dam to drop it off, and less the older it is: a full load costs a
+// kit BURDEN[0] 50% of its pace, a teen 25%, an adult nothing (a wheelbarrow or better halves that). Once it has
+// dumped its wood it runs back to the crew at RETURN_X × a kit's pace: kits 1.5×, teens 2×, adults 3×.
+const BURDEN = [0.5, 0.25, 0], RETURN_X = [1.5, 2, 3];
+const kitHeavy = b => BURDEN[b.age || 0] * (handLv('haul') >= 3 * TIER_N ? 0.5 : 1);
 // Rock, per hand tier: cliff damage a second per worker (a block has CLIFF_HP 100). Up to ROCK_CREW workers chip
 // the block you're facing. +7% a level inside a tier.
 const ROCK_DPS = [0.5, 0.9, 1.6, 2.8, 5], ROCK_CREW = 6;
@@ -929,7 +933,7 @@ secFam.appendChild(famEl);
 function trackDesc(id, l) {
   const T = tierOf(id, l);
   if (id === 'chop') { const c = chopHand(l); return `${dmgStr(c.dmg)} dmg a swing${c.n > 1 ? ` · ${c.n} trees at once` : ''}${c.cd < 0.4 ? ' · fast' : ''}`; }
-  if (id === 'haul') return `each worker carries ${fmt(kitCap(l))}${T === 3 ? ' · half the load slowdown' : ''}`;
+  if (id === 'haul') return `each worker carries ${fmt(kitCap(l))}${T >= 3 ? ' · half the haul slowdown' : ''}`;
   if (id === 'rock') { const d = kitRock(l); return `${d.toFixed(2)} rock dmg/s a worker · ${Math.round(CLIFF_HP / (d * ROCK_CREW))}s a block with ${ROCK_CREW}`; }
   if (id === 'arms') return `jab ${spearDmg(l)} dmg`;
   if (id === 'armor') return `warriors have ${armorHp(l)} HP`;
@@ -2773,6 +2777,7 @@ function update(dt) {
       if (dd) {
         const paid = b.carry * damMult(dd.lv);
         state.wood += paid; state.total += paid; b.carry = 0;
+        if (b.hauling) b.back = true; // dumped: now it runs back to the crew (RETURN_X)
         floatText(b.x, b.y - 36, '+' + fmt(Math.max(1, paid)) + ' 🪵', '#7fffa0', 15);
         for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
       }
@@ -2795,16 +2800,16 @@ function update(dt) {
     if (b.job === 'archer') { archerAI(b, dt); continue; }
     const fromP = Math.hypot(b.x - player.x, b.y - player.y);
     const kcap = capOf(b), load = Math.min(1, (b.carry || 0) / kcap);
-    const heavy = 1 - kitHeavy() * Math.pow(load, 1.3); // a full load slows it 30% (15% with a wheelbarrow or better)
+    const heavy = 1 - kitHeavy(b) * Math.pow(load, 1.3); // only used on the haul to the dam (see BURDEN)
     b.rocking = false;
     if (herding()) {
       // Defensive / Retreat: no chopping, rock or hauling. Hold its place in the tight fan; the farther it is from
       // its place the faster it runs (up to 2.5× a kit's pace). A load is kept, and stashed if you walk through a dam.
-      b.target = null; b.hauling = false;
+      b.target = null; b.hauling = false; b.back = false;
       if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
       const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
-      if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, KIT_SPEED * heavy * 1.6, dt, 50); else b.moving = false; }
-      else if (ds > 6) kitWalk(b, slot.x, slot.y, KIT_SPEED * heavy * (1 + 1.5 * Math.min(1, ds / 70)), dt, 4);
+      if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, KIT_SPEED * 1.6, dt, 50); else b.moving = false; }
+      else if (ds > 6) kitWalk(b, slot.x, slot.y, KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 70)), dt, 4);
       else { b.moving = false; b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); }
       continue;
     }
@@ -2816,7 +2821,8 @@ function update(dt) {
       continue;
     }
     b.hauling = false;
-    const wsp = KIT_SPEED * (fromP > 350 ? 1.8 : 1) * heavy;
+    // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace
+    const wsp = b.back ? KIT_SPEED * RETURN_X[b.age || 0] : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
     // you're facing a cliff up close: up to ROCK_CREW workers line up along it and chip at that block
     if (rock && rockN < ROCK_CREW && fromP < 700) {
       const k = rockN++, off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 16;
@@ -2833,6 +2839,7 @@ function update(dt) {
     if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; b.target = null; }
     // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
     const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
+    if (b.back && ds < 90) b.back = false; // back with the crew: the return run is over
     if (b.target) {
       // drop a tree that's felled, that you've left behind, or (while you walk) that you've walked past
       const tx = b.target.x - player.x, ty = b.target.y - player.y;
@@ -2860,9 +2867,9 @@ function update(dt) {
     if (b.target) {
       const d = Math.hypot(b.target.x - b.x, b.target.y - b.y);
       const want = TYPES[b.target.t].r * 0.4 + 18;
-      if (d <= want) b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x);
+      if (d <= want) { b.back = false; b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x); }
       if (d > want) {
-        if (!kitWalk(b, b.target.x, b.target.y, wsp * (d > 60 ? 1.5 : 1), dt, want)) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } // walled in by cliffs
+        if (!kitWalk(b, b.target.x, b.target.y, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, want)) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } // walled in by cliffs
         // still stuck (path too long, squeezed by other kits)? give up on that tree
         b.stuck = (b.stuck || 0) + dt;
         if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } b.stuck = 0; b.sx = b.x; b.sy = b.y; }
@@ -2881,7 +2888,7 @@ function update(dt) {
       // (up to 2.5× a kit's pace, so it out-runs you and the fan closes up again)
       const scx = Math.floor(slot.x / CELL), scy = Math.floor(slot.y / CELL);
       if (isCliff(scx, scy)) { if (fromP > 60) kitWalk(b, player.x, player.y, wsp * 1.3, dt, 60); } // its spot is inside a cliff: tuck in behind you
-      else if (ds > 8) kitWalk(b, slot.x, slot.y, KIT_SPEED * heavy * (1 + 1.5 * Math.min(1, ds / 120)), dt, 6);
+      else if (ds > 8) kitWalk(b, slot.x, slot.y, b.back ? wsp : KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 120)), dt, 6);
       else b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); // in place: turn to face outward
     }
   }
