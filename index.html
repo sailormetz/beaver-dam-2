@@ -48,6 +48,17 @@
   .secBody { display: none; padding: 8px; }
   .sec.open .secBody { display: block; }
   .secBody > .up:last-child { margin-bottom: 0; }
+  .kAges { display: flex; gap: 6px; margin-bottom: 8px; }
+  .kAge { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 5px; border: 2px solid #3b2412; border-radius: 10px; background: #5b3a1e; color: #fff3dc; font: 13px Trebuchet MS, sans-serif; cursor: pointer; padding: 2px 4px; opacity: .75; }
+  .kAge.on { background: #8a5a2e; border-color: #ffd98a; opacity: 1; box-shadow: 0 0 0 1px #ffd98a; }
+  .kAgeIc { line-height: 1; flex: none; width: 30px; text-align: center; }
+  .kAgeTx { text-align: left; line-height: 1.15; min-width: 0; }
+  .kAgeTx b { display: block; font-size: 13px; }
+  .kAgeTx small { display: block; font-size: 10px; opacity: .85; white-space: nowrap; }
+  .kGrow { width: 100%; min-height: 50px; margin-top: 8px; border: 2px solid #3b2412; border-radius: 10px; background: #3f8f35; color: #fff3dc; font: 900 14px Trebuchet MS, sans-serif; cursor: pointer; box-shadow: 0 3px 0 #2a180b; padding: 6px 8px; }
+  .kGrow small { display: block; font-weight: 400; font-size: 11px; opacity: .9; margin-top: 2px; }
+  .kGrow.arm { background: #c0562b; }
+  .kGrow:disabled { opacity: .45; cursor: default; background: #6b4220; }
   .kBudget { background: #2a180b; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
   .kTop { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
   .kFreeN { font-size: 38px; font-weight: 900; line-height: 1; color: #d8c8a8; min-width: 44px; text-align: center; }
@@ -259,6 +270,7 @@
     <li><span class="desk">WASD / arrows to waddle</span><span class="mob">Hold &amp; drag anywhere to steer</span> · you only lead: your kits do all the work</li>
     <li>🪓 Workers fan out in front of you and chop what's there, then haul the wood to the nearest dam. 🗡️ Fighters line up behind you and guard you</li>
     <li>🛠️ At a dam (the button under it<span class="desk"> or U</span>): give free kits a job, and upgrade their tools. Every 10th upgrade is a new tier: teeth → axes → saws → chainsaws</li>
+    <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×3 health, damage and load each time). It frees fish for more kits, and can't be undone</li>
     <li>⛏️ Face a cliff up close and your workers chip through it</li>
     <li>💕 More kits: find females (faint pink arrows) and lead up to 3 home at once. Grow the dam for more fish</li>
     <li>🌳 The woods around home are safe: no enemy ever appears within about 40 cells of the home dam. The danger starts farther out</li>
@@ -271,6 +283,6 @@
     <li class="desk">Keys: Q/E worker/fighter · 1–5 upgrade Chop/Haul/Rock/Arms/Armor · 6 dam · G gear · M map · B build · C canal · V dam · N nursery</li>
   </ul>
 </div>
-<script src="game.js?v=1797138645"></script>
+<script src="game.js?v=1797139140"></script>
 </body>
 </html>

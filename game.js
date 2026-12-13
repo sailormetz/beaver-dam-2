@@ -493,6 +493,14 @@ const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PAC
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
 const WOLF_HP = 120, WARRIOR_HP = 80, JAB_CD = 1.0, GESTATION = 120; // one full day + night
 const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior;
+// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
+// kit's health, damage (chop, rock, jab) and load, so four-into-one gives up a quarter of the raw output and
+// frees three places at the fish. b.age: 0 kit, 1 teen, 2 adult.
+const GROW_N = 4, AGE_X = [1, 3, 9], AGE_SC = [1, 1.3, 1.65];
+const AGES = [['kit', 'kits', 'Kits'], ['teen', 'teens', 'Teens'], ['adult', 'adults', 'Adults']];
+const ageX = b => AGE_X[b.age || 0];
+const capOf = b => kitCap() * ageX(b);                                         // what one worker carries
+const ageN = (job, age) => { let n = 0; for (const b of buddies) if (b.job === job && (b.age || 0) === age) n++; return n; };
 const wolves = [];
 // Zombies: slow, tanky undead beavers that come in hordes. Lots of HP, weak bites, shamble at well
 // under half your speed. Two hordes rise each night (at dusk and at midnight) and crumble at dawn;
@@ -614,6 +622,7 @@ function decodeFelled(str) {
 
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
+const famAge = { idle: [0, 0, 0], worker: [2, 0, 0], warrior: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
@@ -656,7 +665,12 @@ function load() {
     for (const t of TRACKS) state.lv[t.id] = Math.max(0, Math.min(trackMax(t.id), lv[t.id] | 0));
     state.lv.dam = Math.max(0, lv.dam | 0);
     const fam = s.fam || {};
-    state.fam.idle = Math.max(0, fam.idle | 0); state.fam.worker = Math.max(0, fam.worker | 0); state.fam.warrior = Math.max(0, fam.warrior | 0);
+    // fa: [idle, worker, warrior] × [kits, teens, adults]. A save without it (before growing up) is all kits.
+    ['idle', 'worker', 'warrior'].forEach((j, i) => {
+      const a = Array.isArray(s.fa) && Array.isArray(s.fa[i]) ? s.fa[i] : [fam[j] | 0, 0, 0];
+      famAge[j] = [0, 1, 2].map(k => Math.max(0, a[k] | 0));
+      state.fam[j] = famAge[j][0] + famAge[j][1] + famAge[j][2];
+    });
     if (Array.isArray(s.g)) s.g.forEach((l, i) => { if (i < state.gear.length) state.gear[i] = Math.max(0, Math.min(GEAR_MAX, l | 0)); });
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
@@ -681,7 +695,7 @@ function save() {
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
     v: 2, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle), buddyMode: state.buddyMode,
-    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior }, mates: state.mates,
+    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior }, fa: ['idle', 'worker', 'warrior'].map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0, g: state.gear, eq: [state.equip.armor, state.equip.weapon],
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
@@ -704,9 +718,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 if (isCliff(Math.floor(state.px / CELL), Math.floor(state.py / CELL))) { state.px = (START_CX + 0.5) * CELL; state.py = 0.5 * CELL; }
 const player = { x: state.px, y: state.py, a: 0, moving: false, chomp: 0, chompT: 0, walk: 0, hp: state.hp };
-const maxHpOf = b => b.job === 'warrior' ? armorHp() + 15 * gearLv('helm') : BUDDY_HP;
-function newKit(job, x, y) {
-  const b = { job, hp: 0, down: false, carry: 0, logs: 0, x, y, a: Math.random() * 7, target: null, chompT: Math.random(), chomp: 0, jab: 0, jabCd: 0, walk: 0, moving: false };
+const maxHpOf = b => (b.job === 'warrior' ? armorHp() + 15 * gearLv('helm') : BUDDY_HP) * ageX(b);
+function newKit(job, x, y, age = 0) {
+  const b = { job, age, hp: 0, down: false, carry: 0, logs: 0, x, y, a: Math.random() * 7, target: null, chompT: Math.random(), chomp: 0, jab: 0, jabCd: 0, walk: 0, moving: false };
   b.hp = maxHpOf(b);
   buddies.push(b);
   return b;
@@ -714,28 +728,47 @@ function newKit(job, x, y) {
 // Build the family from the saved job counts.
 function syncBuddies() {
   buddies.length = 0;
-  for (const job of ['worker', 'warrior', 'idle']) for (let i = 0; i < state.fam[job]; i++) {
-    newKit(job, DAM_X + (Math.random() - .5) * 80, DAM_Y + (Math.random() - .5) * 40);
+  for (const job of ['worker', 'warrior', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
+    newKit(job, DAM_X + (Math.random() - .5) * 80, DAM_Y + (Math.random() - .5) * 40, age);
   }
 }
 syncBuddies();
 const nag = (msg) => { if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, msg, '#ffd678', 15); } };
 // You hand out two jobs: + makes a free kit a worker or a fighter, − sends one home to rest.
-const onFoot = job => buddies.filter(b => b.job === job).sort((p, q) => (p.down - q.down) || (inSafeZone(q.x, q.y) - inSafeZone(p.x, p.y)));
-function assign(job, dir) {
+const onFoot = (job, age) => buddies.filter(b => b.job === job && (age === undefined || (b.age || 0) === age)).sort((p, q) => (p.down - q.down) || (inSafeZone(q.x, q.y) - inSafeZone(p.x, p.y)));
+// age: which kind to move (0 kit, 1 teen, 2 adult); the panel passes the one picked in its tabs
+let selAge = 0;
+function assign(job, dir, age = selAge) {
   let b;
   if (dir > 0) {
-    b = onFoot('idle')[0];
-    if (!b) return nag('🍼 No free kits: lead a female ♀ home, or free some with −');
+    b = onFoot('idle', age)[0];
+    if (!b) return nag(state.fam.idle ? `🍼 No free ${AGES[age][1]}: pick another kind in the 🦫 Family tabs` : '🍼 No free kits: lead a female ♀ home, or free some with −');
   } else {
-    if (!roleN(job)) return;
-    b = onFoot(job)[0];
+    b = onFoot(job, age)[0];
     if (!b) return;
   }
   const to = dir > 0 ? job : 'idle', f = b.hp / maxHpOf(b);
   state.fam[b.job]--; state.fam[to]++;
   b.job = to; b.target = null; b.hauling = false; b.hp = f * maxHpOf(b);
   floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ fighter!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : '#fff3a0', 13);
+  refreshUI(); save();
+}
+// Growing up: GROW_N of one kind become one of the next, for good. Free ones go first, then workers, then
+// fighters; the grown one takes the job most of them had (a tie: worker, then fighter), keeps their wood, and steps out beside you at full health.
+function growUp(age = selAge) {
+  if (age >= 2) return;
+  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age)];
+  if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
+  if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
+  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0 };
+  let carry = 0;
+  for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
+  const job = ['warrior', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then fighter
+  const b = newKit(job, player.x + (Math.random() - .5) * 40, player.y + 26, age + 1);
+  state.fam[job]++; b.carry = Math.min(carry, capOf(b));
+  floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} grew into ${age ? 'an' : 'a'} ${AGES[age + 1][0]}!`, '#9bffb0', 19);
+  for (let i = 0; i < 16; i++) chip(b.x + (Math.random() - .5) * 40, b.y - 10, i % 2 ? '#9bffb0' : '#ffe08a');
+  shake = Math.max(shake, 4);
   refreshUI(); save();
 }
 // everyone rests: every kit is free
@@ -824,15 +857,25 @@ const KJOBS = [
   { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040' },
   { j: 'warrior', ic: '🗡️', nm: 'Fighters', key: 'E', col: '#e0604a' },
 ];
-famEl.innerHTML = `<div class="kBudget"><div class="kTop"><span class="kFreeN" id="kFree">0</span><span class="kFreeL">free kits<br><small id="kTotal"></small></span></div>
+// The three tabs pick which kind of beaver (kits, teens, adults) the + and − buttons and Grow up act on.
+famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge" data-a="${a}"><span class="kAgeIc" style="font-size:${[15, 21, 28][a]}px">🦫</span><span class="kAgeTx"><b>${g[2]}</b><small></small></span></button>`).join('')}</div>
+  <div class="kBudget"><div class="kTop"><span class="kFreeN" id="kFree">0</span><span class="kFreeL"><span id="kFreeLb">free kits</span><br><small id="kTotal"></small></span></div>
   <div class="kBar" id="kBar"></div></div>
   <div class="kRows">${KJOBS.map(k => `<div class="kRow" id="kr_${k.j}"><span class="kDot" style="background:${k.col}"></span><span class="kIc">${k.ic}</span>
     <div class="kTx"><b>${k.nm} <i>[${k.key}]</i></b><small class="kDs"></small></div><b class="kN"></b>
     <button class="kB" data-j="${k.j}" data-d="-1" aria-label="Free one of the ${k.nm}">−</button><button class="kB plus" data-j="${k.j}" data-d="1" aria-label="Add one to the ${k.nm}">+</button></div>`).join('')}</div>
-  <div class="famHint">You only lead: the kits do all the work. + takes a free kit, − frees one.</div>
-  <button class="kAll" id="kAll">🏠 Everyone rests (free every kit)</button>
+  <button class="kGrow" id="kGrow"></button>
+  <div class="famHint">You only lead: the beavers do all the work. Pick kits, teens or adults above; + takes a free one, − frees one.</div>
+  <button class="kAll" id="kAll">🏠 Everyone rests (free every beaver)</button>
   <div class="famNote" id="famNote"></div>`;
 famEl.querySelectorAll('.kB').forEach(b => { b.onclick = () => assign(b.dataset.j, +b.dataset.d); });
+famEl.querySelectorAll('.kAge').forEach(b => { b.onclick = () => { selAge = +b.dataset.a; growArm = -9; refreshUI(); }; });
+// growing up can't be undone, so the button asks for a second tap
+let growArm = -9;
+famEl.querySelector('#kGrow').onclick = () => {
+  if (performance.now() - growArm < 4000) { growArm = -9; growUp(); }
+  else { growArm = performance.now(); refreshUI(); }
+};
 famEl.querySelector('#kAll').onclick = restAll;
 secFam.appendChild(famEl);
 // Fighter Gear lives in its own menu (⚔️ button, or G): equip anywhere, upgrade at a dam.
@@ -922,20 +965,38 @@ function buyTrack(id) {
   refreshUI(); save();
 }
 function refreshKits(fs, capN) {
-  const free = state.fam.idle;
+  const A = AGES[selAge], free = ageN('idle', selAge), nm = n => n === 1 ? A[0] : A[1];
   $('kFree').textContent = free;
+  $('kFreeLb').textContent = `free ${nm(free)}`;
   famEl.querySelector('.kBudget').classList.toggle('has', free > 0);
-  $('kTotal').textContent = `of ${fs} kits · fish for ${capN}`;
-  // the bar: one segment per job, free kits last
-  const segs = KJOBS.map(k => [k.col, roleN(k.j), k.ic]).concat([['#d8c8a8', free, '🍼']]);
+  $('kTotal').textContent = `${fs} beaver${fs === 1 ? '' : 's'} in all · fish for ${capN}`;
+  famEl.querySelectorAll('.kAge').forEach((el, a) => {
+    const all = ageN('idle', a) + ageN('worker', a) + ageN('warrior', a), fr = ageN('idle', a);
+    el.classList.toggle('on', a === selAge);
+    el.querySelector('small').textContent = all + (fr ? ` · ${fr} free` : '');
+  });
+  // the bar: one segment per job, free ones last (the whole family, every kind)
+  const segs = KJOBS.map(k => [k.col, roleN(k.j), k.ic]).concat([['#d8c8a8', state.fam.idle, '🍼']]);
   $('kBar').innerHTML = fs ? segs.filter(x => x[1]).map(([c, n, ic]) => `<span style="flex:${n};background:${c}">${n / fs > 0.09 ? ic + n : ''}</span>`).join('') : '<span style="flex:1;background:#0003">no kits yet: lead a female ♀ to a dam</span>';
   for (const k of KJOBS) {
-    const row = $('kr_' + k.j), n = roleN(k.j);
+    const row = $('kr_' + k.j), n = ageN(k.j, selAge);
     row.querySelector('.kN').textContent = n;
     row.classList.toggle('zero', !n);
-    row.querySelector('.kDs').textContent = k.j === 'worker' ? 'chop, haul and chip rock near you' : 'follow you and fight';
+    const mix = AGES.map((g, a) => [ageN(k.j, a), g]).filter(x => x[0]).map(([c, g]) => `${c} ${c === 1 ? g[0] : g[1]}`).join(' · ');
+    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop, haul and chip rock near you' : 'follow you and fight');
     row.querySelector('[data-d="-1"]').disabled = !n;
     row.querySelector('[data-d="1"]').disabled = !free;
+  }
+  // Grow up: four of the picked kind into one of the next
+  const gb = $('kGrow'), have = free + ageN('worker', selAge) + ageN('warrior', selAge), armed = performance.now() - growArm < 4000;
+  gb.style.display = selAge >= 2 ? 'none' : '';
+  if (selAge < 2) {
+    const N = AGES[selAge + 1];
+    gb.classList.toggle('arm', armed && have >= GROW_N);
+    gb.disabled = have < GROW_N;
+    gb.innerHTML = have < GROW_N ? `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>You have ${have} ${nm(have)}. ${selAge ? 'An' : 'A'} ${N[0]} has ×${AGE_X[selAge + 1] / AGE_X[selAge]} the health, damage and load.</small>`
+      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} become 1 ${N[0]}<small>This can't be undone.</small>`
+      : `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · frees ${GROW_N - 1} 🐟 · can't be undone</small>`;
   }
   $('kAll').disabled = !(roleN('worker') || roleN('warrior'));
 }
@@ -1072,7 +1133,7 @@ function refreshUI() {
   if (fol) parts.push(`💕 Leading ${fol}/${FOLLOW_MAX}: bring them to a dam`);
   if (fol < FOLLOW_MAX) parts.push('♀ Find females: follow the faint pink arrows');
   let note = parts.join(' · ');
-  if (state.fam.idle) note = `🍼 ${state.fam.idle} kit${state.fam.idle > 1 ? 's' : ''} need a job! · ` + note;
+  if (state.fam.idle) note = `🍼 ${state.fam.idle} need${state.fam.idle > 1 ? '' : 's'} a job! · ` + note;
   $('famNote').textContent = note;
   $trees.textContent = '🌲 ' + state.felledCount.toLocaleString();
   refreshTally();
@@ -1818,10 +1879,12 @@ function warriorAI(b, dt) {
   }
   else if (!foe) {
     // escort: ranks stacked straight behind you (opposite the workers' fan), ESCORT_GAP apart, a few abreast
-    const fol = buddies.filter(o => o.job === 'warrior' && !o.down && o.following);
+    // (kits in the front ranks, then teens, then adults; the ranks open up to fit the biggest of them)
+    const fol = buddies.filter(o => o.job === 'warrior' && !o.down && o.following).sort((p, q) => (p.age || 0) - (q.age || 0));
+    const gap = ESCORT_GAP * AGE_SC[fol.length ? fol[fol.length - 1].age || 0 : 0];
     const k = Math.max(0, fol.indexOf(b)), wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt(fol.length * 1.5))));
     const row = Math.floor(k / wide), inRow = Math.min(wide, fol.length - row * wide), col = k % wide;
-    const ha = fanA === null ? player.a : fanA, back = ESCORT_BACK + row * ESCORT_GAP, side = (col - (inRow - 1) / 2) * ESCORT_GAP;
+    const ha = fanA === null ? player.a : fanA, back = ESCORT_BACK + row * gap, side = (col - (inRow - 1) / 2) * gap;
     tx = player.x - Math.cos(ha) * back - Math.sin(ha) * side; ty = player.y - Math.sin(ha) * back + Math.cos(ha) * side; reach = 6;
     b.escortA = ha;
   }
@@ -1838,7 +1901,7 @@ function warriorAI(b, dt) {
     if (kind !== 'wasp') foe.guardT = now + FOE_GUARD;
     if (kind === 'wasp') { wasps.splice(wasps.indexOf(foe), 1); tally(); floatText(foe.x, foe.y - 10, 'splat!', '#ffe14d', 13); }
     else {
-      const dmgNow = jabDmg(), torch = gearLv('torch');
+      const dmgNow = jabDmg() * ageX(b), torch = gearLv('torch');
       const struck = [foe];
       // Glow Saber: the swing slices every other foe within reach too
       if (gearLv('saber')) struck.push(...foesNear(b.x, b.y, 58).filter(o => o !== foe).slice(0, 2));
@@ -2673,7 +2736,7 @@ function fell(t, dir, chained, by) {
   hp.delete(t.key);
   const T = TYPES[t.t];
   if (by && !buddies.includes(by)) by = undefined; // died meanwhile
-  const room = by ? Math.max(0, kitCap() - by.carry) : 0;
+  const room = by ? Math.max(0, capOf(by) - by.carry) : 0;
   const gain = Math.min(room, T.wood), spilled = T.wood - gain;
   if (by) by.carry += gain;
   state.felledCount++;
@@ -2798,7 +2861,7 @@ function update(dt) {
         for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
       }
     }
-    b.logs = !(b.carry > 0) ? 0 : Math.max(1, Math.ceil(Math.min(1, b.carry / kitCap()) * 4));
+    b.logs = !(b.carry > 0) ? 0 : Math.max(1, Math.ceil(Math.min(1, b.carry / capOf(b)) * 4));
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * (stormIs('S') ? 1 - 0.5 * stormAt(b.x, b.y) : 1) * dt);
@@ -2815,7 +2878,7 @@ function update(dt) {
     }
     if (b.job === 'warrior') { warriorAI(b, dt); continue; }
     const fromP = Math.hypot(b.x - player.x, b.y - player.y);
-    const kcap = kitCap(), load = Math.min(1, (b.carry || 0) / kcap);
+    const kcap = capOf(b), load = Math.min(1, (b.carry || 0) / kcap);
     const heavy = 1 - kitHeavy() * Math.pow(load, 1.3); // a full load slows it 30% (15% with a wheelbarrow or better)
     b.rocking = false;
     // full: waddle to the nearest dam and stash it there
@@ -2835,7 +2898,7 @@ function update(dt) {
       if (Math.hypot(rock.x - b.x, rock.y - b.y) < CELL / 2 + 36 || Math.hypot(px - b.x, py - b.y) < 12) {
         b.a = Math.atan2(rock.y - b.y, rock.x - b.x); b.moving = false; b.rocking = true;
         b.chompT -= dt;
-        if (b.chompT <= 0) { b.chompT = 0.45; b.chomp = 1; chewCliff(rock.cx, rock.cy, kitRock() * 0.45, 4); }
+        if (b.chompT <= 0) { b.chompT = 0.45; b.chomp = 1; chewCliff(rock.cx, rock.cy, kitRock() * ageX(b) * 0.45, 4); }
       } else kitWalk(b, px, py, wsp, dt, 6);
       continue;
     }
@@ -2880,10 +2943,10 @@ function update(dt) {
         b.chompT -= dt;
         if (b.chompT <= 0) {
           // a swing of the tool: saws and chainsaws cut the trees next to it too
-          const c = chopHand(), tg = b.target;
+          const c = chopHand(), tg = b.target, dmg = c.dmg * ageX(b);
           b.chompT = c.cd; b.chomp = 1;
-          damage(tg, c.dmg, b.x, b);
-          if (c.n > 1) for (const tr of nearbyTrees(b.x, b.y, 54).filter(o => o.key !== tg.key).slice(0, c.n - 1)) damage(tr, c.dmg, b.x, b);
+          damage(tg, dmg, b.x, b);
+          if (c.n > 1) for (const tr of nearbyTrees(b.x, b.y, 54).filter(o => o.key !== tg.key).slice(0, c.n - 1)) damage(tr, dmg, b.x, b);
         }
       }
     } else {
@@ -2926,8 +2989,7 @@ function update(dt) {
 
   // what the family is carrying, for the HUD bar
   field.load = 0; field.cap = 0;
-  const kc = kitCap();
-  for (const b of buddies) if (b.job === 'worker') { field.load += b.carry || 0; field.cap += kc; }
+  for (const b of buddies) if (b.job === 'worker') { field.load += b.carry || 0; field.cap += capOf(b); }
 
   woodWindow = woodWindow.filter(w => now - w[0] < 5);
   woodRate = woodWindow.reduce((s, w) => s + w[1], 0) / 5;
@@ -3654,14 +3716,15 @@ function draw() {
     ctx.globalAlpha = 1;
   } });
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
-    const sc = b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : 0.8;
-    drawBeaver(b, sc, b.down ? '#7d6a5a' : b.job === 'warrior' ? '#8f5f33' : '#9c6a3a');
+    const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : 0.8) * AGE_SC[age];
+    drawBeaver(b, sc, b.down ? '#7d6a5a' : (b.job === 'warrior' ? ['#8f5f33', '#7a4c26', '#5e3718'] : ['#9c6a3a', '#84552b', '#66401f'])[age]);
     if (b.down || (b.job !== 'idle' && state.buddyMode === 'sleep' && !b.moving)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
-      ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
+      ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
     } else if (b.hp < maxHpOf(b)) {
-      ctx.fillStyle = '#0008'; ctx.fillRect(b.x - 12, b.y - 30, 24, 4);
-      ctx.fillStyle = '#ff6b8a'; ctx.fillRect(b.x - 12, b.y - 30, 24 * b.hp / maxHpOf(b), 4);
+      const w = 24 * AGE_SC[age], y = b.y - 6 - 30 * sc;
+      ctx.fillStyle = '#0008'; ctx.fillRect(b.x - w / 2, y, w, 4);
+      ctx.fillStyle = '#ff6b8a'; ctx.fillRect(b.x - w / 2, y, w * b.hp / maxHpOf(b), 4);
     }
   } });
   for (const m of state.females) sprites.push({ y: m.y, f: () => drawMate(m) });
@@ -4081,7 +4144,7 @@ refreshUI();
 requestAnimationFrame(frame);
 
 // debug hook for testing
-window.__beaver = { LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
