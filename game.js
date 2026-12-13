@@ -61,7 +61,7 @@ const DAM_X = 0.5 * CELL, DAM_Y = 0.5 * CELL;
 const damWidth = (lv = state.lv.dam) => (3 + Math.min(lv, 12) * 0.35) * CELL;
 // A dam's circle: its pond and its safe zone are the same ring, 10% of the starting size bigger per level.
 const DAM_R0 = 150;
-const ICON_R = 20; // dam buttons (SLEEP / WORK / UPGRADES)
+const ICON_R = 20; // the dam's UPGRADES button
 const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.1 * lv);
 // Player-built water: canal cells dug off the river, and new dams placed on those canals.
 const canals = new Set();          // 'cx,cy'
@@ -512,7 +512,7 @@ const cliffDmg = new Map();                                 // 'cx,cy' → damag
 const cost = (u, l) => Math.ceil(UP_X * u.base * Math.pow(u.g, l));
 
 const state = {
-  wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0, buddyMode: 'work',
+  wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
   lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, bow: 0, garb: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
@@ -728,7 +728,6 @@ function load() {
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
     const ST = ['wild', 'follow', 'nest'];
     if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: ST[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
-    state.buddyMode = s.buddyMode === 'sleep' ? 'sleep' : 'work';
     state.stance = ['natural', 'defensive', 'retreat'][s.sm | 0] || 'natural';
     state.cycle = typeof s.cycle === 'number' ? s.cycle % CYCLE : 0;
     state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = s.wood || 0;
@@ -743,7 +742,7 @@ function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
     v: 3, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
-    lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle), buddyMode: state.buddyMode,
+    lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
@@ -860,7 +859,7 @@ let pointer = null; // { id, x, y, ox, oy }
 let mouseAt = null;
 cv.addEventListener('pointerdown', e => {
   const ic = iconAt(e.clientX, e.clientY);
-  if (ic) { if (ic.mode === 'ups') openUpgrades(); else setBuddyMode(ic.mode); e.preventDefault(); return; }
+  if (ic) { openUpgrades(); e.preventDefault(); return; }
   if (pointer) return;
   pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, touch: e.pointerType !== 'mouse' || IS_TOUCH };
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
@@ -2787,6 +2786,7 @@ function update(dt) {
   // family: kits rest at home, workers chop, haul and chip rock, warriors and archers fight. You only lead.
   const rock = rockSpot(); // the cliff block you're facing
   let rockN = 0;
+  updateNap();
   const fan = workFan(dt);
   for (const b of buddies) {
     if (b.carry > 0) {
@@ -2804,10 +2804,11 @@ function update(dt) {
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * (stormIs('S') ? 1 - 0.5 * stormAt(b.x, b.y) : 1) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
-    if (b.down || state.buddyMode === 'sleep' || b.job === 'idle') {
-      // go home to the dam: wounded kits until fully healed, sleeping/unassigned ones until given work
+    if (b.down || napDam || b.job === 'idle') {
+      // go home to a dam: wounded kits until fully healed, unassigned ones until given work (both to the nearest dam),
+      // and everyone else while you are inside a dam (to that dam: see the nap)
       const idx = buddies.indexOf(b), ang = idx * 2.4 + 0.6, rr = 20 + (idx % 4) * 13;
-      const hd = nearestDam(b.x, b.y);
+      const hd = b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
       const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
       b.target = null;
       kitWalk(b, hx, hy, b.down ? 140 : 190, dt);
@@ -3676,7 +3677,7 @@ function draw() {
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
     const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
     drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
-    if (b.down || (b.job !== 'idle' && state.buddyMode === 'sleep' && !b.moving)) {
+    if (b.down || (b.job !== 'idle' && napDam && !b.moving)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
     } else if (b.hp < maxHpOf(b)) {
@@ -3787,25 +3788,25 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
   ctx.restore();
 }
 
-// ---------- buddy command buttons at the dam ----------
-// buttons under every dam: SLEEP / WORK for the family (once you have workers or warriors),
-// and UPGRADES below them, which opens the Family & Upgrades panel
-function buddyIcons() {
-  const out = [], fam = state.fam.worker || state.fam.warrior || state.fam.archer;
-  for (const d of allDams()) {
-    if (fam) out.push(
-      { mode: 'sleep', x: d.x - 30, y: d.y + 66, ic: '💤', lbl: 'SLEEP' },
-      { mode: 'work',  x: d.x + 30, y: d.y + 66, ic: '🪓', lbl: 'WORK' });
-    out.push({ mode: 'ups', x: d.x, y: d.y + (fam ? 122 : 66), ic: '🛠️', lbl: 'UPGRADES', d });
-  }
-  return out;
+// ---------- the nap, and the dam's UPGRADES button ----------
+// There are no SLEEP / WORK buttons any more (the owner asked for them out): the family sleeps while you are inside
+// a dam's ring and works while you are outside. napDam is the dam you're in; everyone on a job walks to it and
+// dozes (wounded and free kits go to the dam nearest them, as always). You're "inside" until NAP_OUT px past the
+// ring, so standing on the edge doesn't flip them back and forth. Sleep comes before the strategy modes.
+const NAP_OUT = 16;
+let napDam = null;
+function updateNap() {
+  const d = damAt(player.x, player.y), was = !!napDam;
+  if (d) napDam = d;
+  else if (napDam && Math.hypot(player.x - napDam.x, player.y - napDam.y) > napDam.r + NAP_OUT) napDam = null;
+  if (was === !!napDam) return;
+  for (const b of buddies) { b.target = null; b.pickT = 0; }
+  if (state.fam.worker || state.fam.warrior || state.fam.archer)
+    floatText(player.x, player.y - 40, napDam ? 'Family: nap time 💤' : 'Family: back to work! 🪓', napDam ? '#c9d6ff' : '#fff3a0', 16);
 }
-function setBuddyMode(mode) {
-  if (state.buddyMode === mode) return;
-  state.buddyMode = mode;
-  for (const b of buddies) b.target = null;
-  floatText(player.x, player.y - 40, mode === 'sleep' ? 'Family: nap time 💤' : 'Family: back to work! 🪓', mode === 'sleep' ? '#c9d6ff' : '#fff3a0', 16);
-  save();
+// one button under every dam: UPGRADES, which opens the Family & Upgrades panel
+function buddyIcons() {
+  return allDams().map(d => ({ mode: 'ups', x: d.x, y: d.y + 66, ic: '🛠️', lbl: 'UPGRADES', d }));
 }
 function iconAt(sx, sy) {
   const wx = sx / ZOOM + player.x - VW() / 2, wy = sy / ZOOM + player.y - VH() / 2;
@@ -3816,20 +3817,20 @@ function drawBuddyIcons() {
   const open = !document.getElementById('panel').classList.contains('hidden');
   for (const ic of buddyIcons()) {
     if (Math.abs(ic.x - player.x) > VW() || Math.abs(ic.y - player.y) > VH()) continue;
-    const here = ic.mode === 'ups' && Math.hypot(player.x - ic.d.x, player.y - ic.d.y) < ic.d.r;
-    const on = ic.mode === 'ups' ? open && here : state.buddyMode === ic.mode;
-    if (ic.mode === 'ups' && here && !open) { // gentle pulse so you notice it when you arrive
+    const here = Math.hypot(player.x - ic.d.x, player.y - ic.d.y) < ic.d.r;
+    const on = open && here;
+    if (here && !open) { // gentle pulse so you notice it when you arrive
       ctx.strokeStyle = `rgba(255,217,138,${0.4 + Math.sin(now * 5) * 0.3})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(ic.x, ic.y, ICON_R + 6 + Math.sin(now * 5) * 2, 0, 7); ctx.stroke();
     }
     const r = ICON_R * (hover === ic ? 1.1 : 1);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath(); ctx.arc(ic.x, ic.y + 3, r, 0, 7); ctx.fill();
-    ctx.fillStyle = on ? (ic.mode === 'sleep' ? '#4a5bb0' : ic.mode === 'ups' ? '#3f8f35' : '#d98a2b') : '#8a5a2e';
+    ctx.fillStyle = on ? '#3f8f35' : '#8a5a2e';
     ctx.strokeStyle = on ? '#fff3dc' : '#3b2412'; ctx.lineWidth = on ? 3 : 2;
     ctx.beginPath(); ctx.arc(ic.x, ic.y, r, 0, 7); ctx.fill(); ctx.stroke();
     ctx.font = `${Math.round(r * 0.95)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.globalAlpha = on || (ic.mode === 'ups' && here) ? 1 : 0.7;
+    ctx.globalAlpha = on || here ? 1 : 0.7;
     ctx.fillText(ic.ic, ic.x, ic.y + 1);
     ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
     ctx.font = '900 11px Trebuchet MS, sans-serif';
@@ -4081,7 +4082,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
