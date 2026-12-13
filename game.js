@@ -381,7 +381,8 @@ function treeAt(cx, cy) {
 }
 
 // ---------- state ----------
-// Kits do everything: you only lead. Two jobs, workers and fighters, each with long upgrade tracks.
+// Kits do everything: you only lead. Three jobs: workers, and two kinds of fighter (warriors up close, archers
+// from range), each with long upgrade tracks.
 // A track's level l is the number of upgrades bought. Every TIER_N levels is a new tier: a better hand tool.
 const TIER_N = 10;
 const TRACKS = [
@@ -395,7 +396,14 @@ const TRACKS = [
     tiers: [['🗡️', 'Wooden spear'], ['🗡️', 'Flint spear'], ['🔱', 'Iron pike']] },
   { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', costs: [50, 200, 800, 3000, 10000],
     tiers: [['🧥', 'Fur'], ['🦺', 'Hide vest'], ['🪵', 'Bark plate'], ['⛓️', 'Iron scale'], ['🛡️', 'Steel plate']] },
+  // archers: the same shape as the warriors' two tracks (3 weapon tiers, 5 of protection) at the same prices
+  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Bows', costs: [60, 250, 1500],
+    tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🎯', 'Longbow']] },
+  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', costs: [50, 200, 800, 3000, 10000],
+    tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Studded leather'], ['🪶', 'Feather mantle']] },
 ];
+// number keys: the dam keeps 6, where it has always been; the archers' tracks come after it
+const HOTKEYS = ['chop', 'haul', 'rock', 'arms', 'armor', 'dam', 'bow', 'garb'];
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
 const trackMax = id => TR[id].tiers.length * TIER_N - 1;                      // the last level: top tier, 10/10
 const tierOf = (id, l = state.lv[id]) => Math.floor(l / TIER_N);
@@ -428,10 +436,24 @@ const damMult = l => 1 + l * 0.2;
 // Family: a bigger dam means a bigger pond, more fish, room for more kits (like AoE houses).
 // every dam level, at any dam, adds fish for 6 more kits
 const popCap = () => 2 + totalLv() * 6;
-// Fighters on foot. Linear on purpose: enemies don't scale. Jab 10 at first, +1 a level, +5 more at each new
-// spear (49 with a fully upgraded iron pike). Armor: 80 HP, +6 a level, +30 more at each new armor (494 at the top).
-const spearDmg = (l = state.lv.arms) => { l = handLv('arms', l); return 10 + l + 5 * Math.floor(l / TIER_N); };
-const armorHp = (l = state.lv.armor) => WARRIOR_HP + 6 * l + 30 * Math.floor(l / TIER_N);
+// Fighters. Linear on purpose: enemies don't scale. Both kinds are cut from one baseline (10 damage +1 a level +5
+// a tier; 80 HP +6 a level +30 a tier), pulled hard in opposite directions so that which one you raise matters:
+//   warriors are the wall:   WAR_DMG 0.7× the damage, WAR_HP 1.5× the health (jab 7 → 34.3, 120 → 741 HP)
+//   archers are the damage:  BOW_DMG 2× the damage,   BOW_HP 0.5× the health (shot 20 → 98, 40 → 247 HP)
+// So an archer hits about 3× as hard as a warrior and has a third of the health, level for level.
+const WAR_DMG = 0.7, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5;
+const baseDmg = l => 10 + l + 5 * Math.floor(l / TIER_N), baseHp = l => 80 + 6 * l + 30 * Math.floor(l / TIER_N);
+const n1 = v => +v.toFixed(1);
+const spearDmg = (l = state.lv.arms) => n1(WAR_DMG * baseDmg(handLv('arms', l)));
+const armorHp = (l = state.lv.armor) => Math.round(WAR_HP * baseHp(l));
+const bowDmg = (l = state.lv.bow) => n1(BOW_DMG * baseDmg(handLv('bow', l)));
+const garbHp = (l = state.lv.garb) => Math.round(BOW_HP * baseHp(l));
+// Archers stand off and shoot: anything within BOW_RANGE and in a clear line (cliffs block it), one arrow every
+// BOW_CD seconds, flying at ARROW_SPEED. Arrows reach an eagle at any height, but can't hit wasps.
+const BOW_RANGE = 230, BOW_CD = 1.5, ARROW_SPEED = 640;
+const isFighter = b => b.job === 'warrior' || b.job === 'archer';
+const JOBS = ['idle', 'worker', 'warrior', 'archer']; // the order jobs are saved in
+const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer' };
 // Warriors surround a foe: RING_N evenly spaced slots in reach (RING_R out), extras wait on an outer
 // ring. FOE_GUARD caps jabs per foe to about one per slot per second, however many crowd in.
 const RING_N = 6, RING_R = 38, RING_OUT_R = 74, FOE_GUARD = 0.16;
@@ -456,13 +478,13 @@ const cost = (u, l) => Math.ceil(UP_X * u.base * Math.pow(u.g, l));
 
 const state = {
   wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0, buddyMode: 'work',
-  lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
+  lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, bow: 0, garb: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   gear: Array(10).fill(0),            // warrior gear levels, one per GEAR item (0 = not found yet)
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
   equip: { armor: -1, weapon: -1 }, // GEAR index worn in each slot (-1 = none)
-  fam: { idle: 0, worker: 2, warrior: 0 }, // kits by job; a new game starts with 2 workers
+  fam: { idle: 0, worker: 2, warrior: 0, archer: 0 }, // kits by job; a new game starts with 2 workers
   mates: 0,      // females found so far (each one is farther out)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, up to FOLLOW_MAX following
   felled: new Set(),
@@ -491,8 +513,8 @@ const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
 const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
-const WOLF_HP = 120, WARRIOR_HP = 80, JAB_CD = 1.0, GESTATION = 120; // one full day + night
-const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior;
+const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 120; // one full day + night
+const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, rock, jab) and load, so four-into-one gives up a quarter of the raw output and
 // frees three places at the fish. b.age: 0 kit, 1 teen, 2 adult.
@@ -500,7 +522,7 @@ const GROW_N = 4, AGE_X = [1, 3, 9];
 // How each age looks, so you can tell them apart at a glance: kits are small and light tan, teens a true brown and
 // 25% bigger, adults a deep brownish gray and 25% bigger again. (Fighters are a shade darker than workers.)
 const AGE_SC = [0.9, 1.125, 1.4];
-const AGE_FUR = { worker: ['#d6aa72', '#8b5a2b', '#5d524a'], warrior: ['#cb9c64', '#7f5027', '#544a43'] };
+const AGE_FUR = { worker: ['#d6aa72', '#8b5a2b', '#5d524a'], warrior: ['#cb9c64', '#7f5027', '#544a43'], archer: ['#cb9c64', '#7f5027', '#544a43'] };
 const FUR_DOWN = '#a39a92'; // wounded: ashen, paler than any healthy coat
 const AGES = [['kit', 'kits', 'Kits'], ['teen', 'teens', 'Teens'], ['adult', 'adults', 'Adults']];
 const ageX = b => AGE_X[b.age || 0];
@@ -627,7 +649,7 @@ function decodeFelled(str) {
 
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
-const famAge = { idle: [0, 0, 0], worker: [2, 0, 0], warrior: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
+const famAge = { idle: [0, 0, 0], worker: [2, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
@@ -670,8 +692,9 @@ function load() {
     for (const t of TRACKS) state.lv[t.id] = Math.max(0, Math.min(trackMax(t.id), lv[t.id] | 0));
     state.lv.dam = Math.max(0, lv.dam | 0);
     const fam = s.fam || {};
-    // fa: [idle, worker, warrior] × [kits, teens, adults]. A save without it (before growing up) is all kits.
-    ['idle', 'worker', 'warrior'].forEach((j, i) => {
+    // fa: [idle, worker, warrior, archer] × [kits, teens, adults]. A save without it (before growing up) is all
+    // kits, and one from before archers has no fourth row (no archers).
+    JOBS.forEach((j, i) => {
       const a = Array.isArray(s.fa) && Array.isArray(s.fa[i]) ? s.fa[i] : [fam[j] | 0, 0, 0];
       famAge[j] = [0, 1, 2].map(k => Math.max(0, a[k] | 0));
       state.fam[j] = famAge[j][0] + famAge[j][1] + famAge[j][2];
@@ -700,7 +723,7 @@ function save() {
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
     v: 2, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle), buddyMode: state.buddyMode,
-    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior }, fa: ['idle', 'worker', 'warrior'].map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
+    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0, g: state.gear, eq: [state.equip.armor, state.equip.weapon],
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
@@ -723,7 +746,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 if (isCliff(Math.floor(state.px / CELL), Math.floor(state.py / CELL))) { state.px = (START_CX + 0.5) * CELL; state.py = 0.5 * CELL; }
 const player = { x: state.px, y: state.py, a: 0, moving: false, chomp: 0, chompT: 0, walk: 0, hp: state.hp };
-const maxHpOf = b => (b.job === 'warrior' ? armorHp() + 15 * gearLv('helm') : BUDDY_HP) * ageX(b);
+const maxHpOf = b => (b.job === 'warrior' ? armorHp() + 15 * gearLv('helm') : b.job === 'archer' ? garbHp() : BUDDY_HP) * ageX(b);
 function newKit(job, x, y, age = 0) {
   const b = { job, age, hp: 0, down: false, carry: 0, logs: 0, x, y, a: Math.random() * 7, target: null, chompT: Math.random(), chomp: 0, jab: 0, jabCd: 0, walk: 0, moving: false };
   b.hp = maxHpOf(b);
@@ -733,13 +756,13 @@ function newKit(job, x, y, age = 0) {
 // Build the family from the saved job counts.
 function syncBuddies() {
   buddies.length = 0;
-  for (const job of ['worker', 'warrior', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
+  for (const job of ['worker', 'warrior', 'archer', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
     newKit(job, DAM_X + (Math.random() - .5) * 80, DAM_Y + (Math.random() - .5) * 40, age);
   }
 }
 syncBuddies();
 const nag = (msg) => { if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, msg, '#ffd678', 15); } };
-// You hand out two jobs: + makes a free kit a worker or a fighter, − sends one home to rest.
+// You hand out three jobs: + makes a free kit a worker, a warrior or an archer, − sends one home to rest.
 const onFoot = (job, age) => buddies.filter(b => b.job === job && (age === undefined || (b.age || 0) === age)).sort((p, q) => (p.down - q.down) || (inSafeZone(q.x, q.y) - inSafeZone(p.x, p.y)));
 // age: which kind to move (0 kit, 1 teen, 2 adult); the panel passes the one picked in its tabs
 let selAge = 0;
@@ -755,20 +778,20 @@ function assign(job, dir, age = selAge) {
   const to = dir > 0 ? job : 'idle', f = b.hp / maxHpOf(b);
   state.fam[b.job]--; state.fam[to]++;
   b.job = to; b.target = null; b.hauling = false; b.hp = f * maxHpOf(b);
-  floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ fighter!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : '#fff3a0', 13);
+  floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ warrior!' : to === 'archer' ? '🏹 archer!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : to === 'archer' ? '#a8d8ff' : '#fff3a0', 13);
   refreshUI(); save();
 }
 // Growing up: GROW_N of one kind become one of the next, for good. Free ones go first, then workers, then
-// fighters; the grown one takes the job most of them had (a tie: worker, then fighter), keeps their wood, and steps out beside you at full health.
+// warriors, then archers; the grown one takes the job most of them had (a tie: worker, then warrior, then archer), keeps their wood, and steps out beside you at full health.
 function growUp(age = selAge) {
   if (age >= 2) return;
-  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age)];
+  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age)];
   if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
-  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0 };
+  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0 };
   let carry = 0;
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
-  const job = ['warrior', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then fighter
+  const job = ['warrior', 'archer', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then warrior, then archer
   const b = newKit(job, player.x + (Math.random() - .5) * 40, player.y + 26, age + 1);
   state.fam[job]++; b.carry = Math.min(carry, capOf(b));
   floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} grew into ${age ? 'an' : 'a'} ${AGES[age + 1][0]}!`, '#9bffb0', 19);
@@ -778,7 +801,7 @@ function growUp(age = selAge) {
 }
 // everyone rests: every kit is free
 function restAll() {
-  for (const b of buddies) if (b.job === 'worker' || b.job === 'warrior') { state.fam[b.job]--; state.fam.idle++; b.job = 'idle'; b.target = null; b.hauling = false; b.hp = Math.min(b.hp, maxHpOf(b)); }
+  for (const b of buddies) if (b.job !== 'idle') { state.fam[b.job]--; state.fam.idle++; b.job = 'idle'; b.target = null; b.hauling = false; b.hp = Math.min(b.hp, maxHpOf(b)); }
   refreshUI(); save();
 }
 
@@ -791,8 +814,8 @@ window.addEventListener('keydown', e => {
   if (mapOpen || gearMenuOpen) return;
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key, 10);
-  if (n >= 1 && n <= TRACKS.length) buyTrack(TRACKS[n - 1].id);
-  else if (n > TRACKS.length && n <= TRACKS.length + UPS.length) buy(UPS[n - TRACKS.length - 1]);
+  const hk = HOTKEYS[n - 1];
+  if (hk === 'dam') buy(UPS[0]); else if (hk) buyTrack(hk);
   if (e.key === 'Escape' && !document.getElementById('panel').classList.contains('hidden')) { setPanel(true); return; }
   if (e.key.toLowerCase() === 'u') { if (document.getElementById('panel').classList.contains('hidden')) openUpgrades(); else setPanel(true); }
   if (e.key.toLowerCase() === 'b') toggleBuild();
@@ -801,6 +824,7 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'n') placeNursery();
   if (e.key.toLowerCase() === 'q') assign('worker', 1);
   if (e.key.toLowerCase() === 'e') assign('warrior', 1);
+  if (e.key.toLowerCase() === 'r') assign('archer', 1);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -851,16 +875,17 @@ function section(id, title, openByDefault) {
   upsEl.appendChild(el);
   return el.querySelector('.secBody');
 }
-const secFam = section('fam', '🦫 Family', true), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Fighters', true),
+const secFam = section('fam', '🦫 Family', true), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Warriors', true), secArch = section('arch', '🏹 Archers', true),
   secDam = section('dam', '🏗️ This Dam', false);
 // Family: who's in the family and what they do
 const famEl = document.createElement('div');
 famEl.className = 'fam';
-// One kit budget: every kit is free (resting at a dam), a worker or a fighter. + only ever uses free kits,
+// One kit budget: every kit is free (resting at a dam), a worker, a warrior or an archer. + only ever uses free kits,
 // − always frees one, so the big "free" number is all you need to watch.
 const KJOBS = [
   { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040' },
-  { j: 'warrior', ic: '🗡️', nm: 'Fighters', key: 'E', col: '#e0604a' },
+  { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a' },
+  { j: 'archer', ic: '🏹', nm: 'Archers', key: 'R', col: '#4f9fd8' },
 ];
 // The three tabs pick which kind of beaver (kits, teens, adults) the + and − buttons and Grow up act on.
 famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge" data-a="${a}"><span class="kAgeIc" style="font-size:${[15, 21, 28][a]}px">🦫</span><span class="kAgeTx"><b>${g[2]}</b><small></small></span></button>`).join('')}</div>
@@ -883,11 +908,11 @@ famEl.querySelector('#kGrow').onclick = () => {
 };
 famEl.querySelector('#kAll').onclick = restAll;
 secFam.appendChild(famEl);
-// Fighter Gear lives in its own menu (⚔️ button, or G): equip anywhere, upgrade at a dam.
+// Warrior Gear lives in its own menu (⚔️ button, or G): equip anywhere, upgrade at a dam.
 // The dam panel just links to it.
 const gearEl = document.createElement('button');
 gearEl.className = 'up gearLink';
-gearEl.innerHTML = `<span class="ic">⚔️</span><span><div class="nm">Fighter Gear</div><div class="ds" id="gearLinkDs"></div></span><span><div class="cost">Open ›</div><div class="key">[G]</div></span>`;
+gearEl.innerHTML = `<span class="ic">⚔️</span><span><div class="nm">Warrior Gear</div><div class="ds" id="gearLinkDs"></div></span><span><div class="cost">Open ›</div><div class="key">[G]</div></span>`;
 gearEl.onclick = () => setGearMenu(true);
 secFight.appendChild(gearEl);
 const gearMenuEl = document.getElementById('gearMenu'), gearListEl = document.getElementById('gearList');
@@ -929,7 +954,7 @@ function renderGearMenu() {
   const list = slot => GEAR.map((g, i) => g.slot === slot ? card(i) : '').join('');
   const found = state.gear.filter(l => l).length;
   gearListEl.innerHTML = `<div class="gSlots">${slotBox('armor')}${slotBox('weapon')}</div>` +
-    `<div class="gNote">All your warriors wear the same loadout: one armor and one weapon. ${found}/${GEAR.length} treasures found. ${safe ? 'You\'re at a dam: upgrades available.' : '⬆ Upgrades only at a dam.'}</div>` +
+    `<div class="gNote">All your warriors wear the same loadout: one armor and one weapon (archers travel light and wear none). ${found}/${GEAR.length} treasures found. ${safe ? 'You\'re at a dam: upgrades available.' : '⬆ Upgrades only at a dam.'}</div>` +
     `<h4>🛡️ Armor</h4>${list('armor')}<h4>⚔️ Weapons</h4>${list('weapon')}`;
   gearListEl.querySelectorAll('[data-eq]').forEach(b => { b.onclick = () => equipGear(+b.dataset.eq); });
   gearListEl.querySelectorAll('[data-up]').forEach(b => { b.onclick = () => { buyGear(+b.dataset.up); renderGearMenu(); }; });
@@ -943,16 +968,18 @@ function trackDesc(id, l) {
   if (id === 'haul') return `each worker carries ${fmt(kitCap(l))}${T === 3 ? ' · half the load slowdown' : ''}`;
   if (id === 'rock') { const d = kitRock(l); return `${d.toFixed(2)} rock dmg/s a worker · ${Math.round(CLIFF_HP / (d * ROCK_CREW))}s a block with ${ROCK_CREW}`; }
   if (id === 'arms') return `jab ${spearDmg(l)} dmg`;
-  return `fighters have ${armorHp(l)} HP`;
+  if (id === 'armor') return `warriors have ${armorHp(l)} HP`;
+  if (id === 'bow') return `${T ? 'arrow' : 'stone'} ${bowDmg(l)} dmg, from range`;
+  return `archers have ${garbHp(l)} HP`;
 }
 const trackCards = TRACKS.map((tr, i) => {
   const el = document.createElement('div');
   el.className = 'tCard';
   el.innerHTML = `<div class="tTop"><span class="tIc"></span><div class="tTx"><b class="tNm"></b><div class="tNow"></div></div><b class="tLv"></b></div>
     <div class="tLadder"></div><div class="tPips">${'<i></i>'.repeat(TIER_N)}</div>
-    <button class="up tBuy"><span class="ic">⬆</span><span><div class="nm"></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${i + 1}]</div></span></button>`;
+    <button class="up tBuy"><span class="ic">⬆</span><span><div class="nm"></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(tr.id) + 1}]</div></span></button>`;
   el.querySelector('.tBuy').onclick = () => buyTrack(tr.id);
-  (tr.job === 'worker' ? secWork : secFight).appendChild(el);
+  ({ worker: secWork, warrior: secFight, archer: secArch })[tr.job].appendChild(el);
   return el;
 });
 function buyTrack(id) {
@@ -961,12 +988,12 @@ function buyTrack(id) {
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Upgrades only in a safe zone');
   const c = trackCost(id, l);
   if (state.wood < c) return;
-  const up = isTierUp(id, l), hpWas = armorHp();
+  const up = isTierUp(id, l), hpWas = new Map(buddies.map(b => [b, maxHpOf(b)]));
   state.wood -= c; state.lv[id]++;
   const [ic, nm] = tr.tiers[tierOf(id)];
   if (up) { floatText(player.x, player.y - 56, `${ic} NEW TIER: ${nm.toUpperCase()}!`, '#9bffb0', 21); shake = Math.max(shake, 6); }
   else floatText(player.x, player.y - 50, `${ic} ${nm} ${stepOf(id) + 1}/${TIER_N}`, '#ffe08a', 16);
-  if (id === 'armor') for (const b of buddies) if (b.job === 'warrior') b.hp += armorHp() - hpWas; // the new plates count right away
+  for (const b of buddies) b.hp += maxHpOf(b) - hpWas.get(b); // new armor or garb counts right away
   refreshUI(); save();
 }
 function refreshKits(fs, capN) {
@@ -976,7 +1003,7 @@ function refreshKits(fs, capN) {
   famEl.querySelector('.kBudget').classList.toggle('has', free > 0);
   $('kTotal').textContent = `${fs} beaver${fs === 1 ? '' : 's'} in all · fish for ${capN}`;
   famEl.querySelectorAll('.kAge').forEach((el, a) => {
-    const all = ageN('idle', a) + ageN('worker', a) + ageN('warrior', a), fr = ageN('idle', a);
+    const all = JOBS.reduce((n, j) => n + ageN(j, a), 0), fr = ageN('idle', a);
     el.classList.toggle('on', a === selAge);
     el.querySelector('small').textContent = all + (fr ? ` · ${fr} free` : '');
   });
@@ -988,12 +1015,12 @@ function refreshKits(fs, capN) {
     row.querySelector('.kN').textContent = n;
     row.classList.toggle('zero', !n);
     const mix = AGES.map((g, a) => [ageN(k.j, a), g]).filter(x => x[0]).map(([c, g]) => `${c} ${c === 1 ? g[0] : g[1]}`).join(' · ');
-    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop, haul and chip rock near you' : 'follow you and fight');
+    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop, haul and chip rock near you' : k.j === 'warrior' ? 'tough: fight up close' : 'frail: shoot hard from range');
     row.querySelector('[data-d="-1"]').disabled = !n;
     row.querySelector('[data-d="1"]').disabled = !free;
   }
   // Grow up: four of the picked kind into one of the next
-  const gb = $('kGrow'), have = free + ageN('worker', selAge) + ageN('warrior', selAge), armed = performance.now() - growArm < 4000;
+  const gb = $('kGrow'), have = JOBS.reduce((n, j) => n + ageN(j, selAge), 0), armed = performance.now() - growArm < 4000;
   gb.style.display = selAge >= 2 ? 'none' : '';
   if (selAge < 2) {
     const N = AGES[selAge + 1];
@@ -1003,7 +1030,7 @@ function refreshKits(fs, capN) {
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} become 1 ${N[0]}<small>This can't be undone.</small>`
       : `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · frees ${GROW_N - 1} 🐟 · can't be undone</small>`;
   }
-  $('kAll').disabled = !(roleN('worker') || roleN('warrior'));
+  $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer'));
 }
 function refreshTracks(safeNow) {
   TRACKS.forEach((tr, i) => {
@@ -1052,7 +1079,7 @@ let lockNag = -9;
 const btns = UPS.map((u, i) => {
   const b = document.createElement('button');
   b.className = 'up';
-  b.innerHTML = `<span class="ic">${u.ic}</span><span><div class="nm">${u.nm} <span class="lv"></span></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${TRACKS.length + i + 1}]</div></span>`;
+  b.innerHTML = `<span class="ic">${u.ic}</span><span><div class="nm">${u.nm} <span class="lv"></span></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(u.id) + 1}]</div></span>`;
   b.onclick = () => buy(u);
   (u.id === 'dam' ? secDam : secFam).appendChild(b);
   return b;
@@ -1123,6 +1150,7 @@ function refreshUI() {
   badge('fam', 0, ` ${fs} / ${capN} 🐟`);
   badge('work', canBuy(tb('worker')));
   badge('fight', canBuy(tb('warrior')));
+  badge('arch', canBuy(tb('archer')));
   badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
   $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood));
   const fol = byState('follow').length, nests = byState('nest');
@@ -1504,7 +1532,7 @@ function hurtBeaver(t, amt, src) {
   t.hp -= amt;
   floatText(t.x, t.y - 26, '-' + amt, '#ff5a4a', 14);
   if (t.hp <= 0) killKit(t);
-  else if (!t.down && t.hp <= maxHpOf(t) * WOUNDED) { t.down = true; t.target = null; floatText(t.x, t.y - 44, (t.job === 'warrior' ? 'fighter' : 'worker') + ' wounded! limping home', '#ff8a6b', 13); }
+  else if (!t.down && t.hp <= maxHpOf(t) * WOUNDED) { t.down = true; t.target = null; floatText(t.x, t.y - 44, JOB_NM[t.job] + ' wounded! limping home', '#ff8a6b', 13); }
 }
 // Kits die for good: the family shrinks and only a new female can replace them.
 const graves = [];
@@ -1516,7 +1544,7 @@ function killKit(b, quiet) {
   buddies.splice(i, 1); state.lost++; refreshTally();
   state.fam[b.job] = Math.max(0, state.fam[b.job] - 1);
   graves.push({ x: b.x, y: b.y, t0: now });
-  if (!quiet) floatText(b.x, b.y - 44, '💀 ' + (b.job === 'warrior' ? 'fighter' : b.job === 'worker' ? 'worker' : 'kit') + ' lost!', '#ff5a4a', 18);
+  if (!quiet) floatText(b.x, b.y - 44, '💀 ' + JOB_NM[b.job] + ' lost!', '#ff5a4a', 18);
   for (let k = 0; k < 10; k++) chip(b.x + (Math.random() - .5) * 24, b.y - 8, k % 2 ? '#7d6a5a' : '#ff5a4a');
   shake = Math.max(shake, 5);
   refreshUI(); save();
@@ -1835,8 +1863,8 @@ function updateHunters(dt) {
 }
 
 const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: first rank this far behind you, ranks and files this far apart
-function warriorAI(b, dt) {
-  const spd = FIGHTER_SPEED * (1 + 0.06 * gearLv('boots'));
+// The foe a fighter goes for, and what kind it is. swat: wasps count too (a warrior's job; arrows can't hit them).
+function pickFoe(b, swat) {
   let foe = null, kind = 'wolf', best = 520;
   for (const w of wolves) {
     if (w.leaving) continue;
@@ -1868,7 +1896,25 @@ function warriorAI(b, dt) {
       if (d < best) { best = d; foe = e; kind = 'eagle'; }
     }
   }
-  if (!foe) { best = 240; for (const w of wasps) { const d = Math.hypot(w.x - b.x, w.y - b.y); if (d < best) { best = d; foe = w; kind = 'wasp'; } } }
+  if (!foe && swat) { best = 240; for (const w of wasps) { const d = Math.hypot(w.x - b.x, w.y - b.y); if (d < best) { best = d; foe = w; kind = 'wasp'; } } }
+  return [foe, kind];
+}
+// A fighter's place when there's nothing to fight: ranks stacked straight behind you (opposite the workers' fan),
+// a few abreast. Warriors take the front ranks and archers the ranks behind them; within each, kits stand in
+// front, then teens, then adults, and the ranks open up to fit the biggest beaver in them.
+function escortSpot(b) {
+  const of = j => buddies.filter(o => o.job === j && !o.down && o.following).sort((p, q) => (p.age || 0) - (q.age || 0));
+  const W = of('warrior'), A = of('archer'), n = W.length + A.length;
+  let big = 0; for (const o of W) big = Math.max(big, o.age || 0); for (const o of A) big = Math.max(big, o.age || 0);
+  const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt(n * 1.5))));
+  const mine = b.job === 'archer' ? A : W, k = Math.max(0, mine.indexOf(b)), r = Math.floor(k / wide);
+  const row = (b.job === 'archer' ? Math.ceil(W.length / wide) : 0) + r, inRow = Math.min(wide, mine.length - r * wide), col = k % wide;
+  const ha = fanA === null ? player.a : fanA, back = ESCORT_BACK + row * gap, side = (col - (inRow - 1) / 2) * gap;
+  return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
+}
+function warriorAI(b, dt) {
+  const spd = FIGHTER_SPEED * (1 + 0.06 * gearLv('boots'));
+  const [foe, kind] = pickFoe(b, true);
   b.following = !foe;
   b.foe = kind === 'wasp' ? null : foe;
   let tx, ty, reach;
@@ -1883,15 +1929,7 @@ function warriorAI(b, dt) {
     tx = foe.target.x + Math.cos(ga) * 22; ty = foe.target.y + Math.sin(ga) * 22; reach = 8;
   }
   else if (!foe) {
-    // escort: ranks stacked straight behind you (opposite the workers' fan), ESCORT_GAP apart, a few abreast
-    // (kits in the front ranks, then teens, then adults; the ranks open up to fit the biggest of them)
-    const fol = buddies.filter(o => o.job === 'warrior' && !o.down && o.following).sort((p, q) => (p.age || 0) - (q.age || 0));
-    const gap = ESCORT_GAP * AGE_SC[fol.length ? fol[fol.length - 1].age || 0 : 0];
-    const k = Math.max(0, fol.indexOf(b)), wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt(fol.length * 1.5))));
-    const row = Math.floor(k / wide), inRow = Math.min(wide, fol.length - row * wide), col = k % wide;
-    const ha = fanA === null ? player.a : fanA, back = ESCORT_BACK + row * gap, side = (col - (inRow - 1) / 2) * gap;
-    tx = player.x - Math.cos(ha) * back - Math.sin(ha) * side; ty = player.y - Math.sin(ha) * back + Math.cos(ha) * side; reach = 6;
-    b.escortA = ha;
+    [tx, ty, b.escortA] = escortSpot(b); reach = 6;
   }
   const fromP = Math.hypot(b.x - player.x, b.y - player.y);
   // escorting: the farther it has dropped behind its place, the faster it runs (up to 1.7×), so the ranks keep up with you
@@ -1918,6 +1956,53 @@ function warriorAI(b, dt) {
   }
   if (foe && kind !== 'wasp') gearShots(b, foe);
   if (Math.hypot(b.x - player.x, b.y - player.y) > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
+}
+// ---------- archers ----------
+// An archer closes to bow range, then stands and shoots. It doesn't back away: whatever reaches it gets to bite,
+// and with a third of a warrior's health that's soon over. So it wants warriors in front to hold the foe.
+const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
+const foeAlive = f => zombies.includes(f) || wolves.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f);
+function archerAI(b, dt) {
+  const [foe] = pickFoe(b, false);
+  b.following = !foe; b.foe = null;
+  const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
+  if (!foe) {
+    const [tx, ty, ha] = escortSpot(b);
+    const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
+    kitWalk(b, tx, ty, FIGHTER_SPEED * far * (1 + 0.7 * lag), dt, 6);
+    if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
+    b.closing = false;
+  } else {
+    const fd = Math.hypot(foe.x - b.x, foe.y - b.y), los = clearLine(b.x, b.y, foe.x, foe.y, 4);
+    // walk in until well inside range, then hold until the foe gets out of it again (so it doesn't dither at the edge)
+    if (fd > BOW_RANGE || !los) b.closing = true; else if (fd < BOW_RANGE * 0.8) b.closing = false;
+    if (b.closing) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, 30); else b.moving = false;
+    if (!b.moving || fd < BOW_RANGE) b.a += angTo(b.a, Math.atan2(foe.y - b.y, foe.x - b.x)) * Math.min(1, 12 * dt);
+    if (b.jabCd <= 0 && fd < BOW_RANGE + 12 && los) {
+      b.jabCd = BOW_CD; b.jab = 1;
+      const a = Math.atan2(foe.y - b.y, foe.x - b.x);
+      arrows.push({ x: b.x + Math.cos(a) * 14, y: b.y - 10 + Math.sin(a) * 14, tx: foe.x, ty: foe.y - 10, foe, dmg: bowDmg() * ageX(b), by: b, a, t: 0, stone: tierOf('bow') === 0 });
+    }
+  }
+  if (fromP > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
+}
+function updateArrows(dt) {
+  for (let i = arrows.length - 1; i >= 0; i--) {
+    const s = arrows[i], live = foeAlive(s.foe);
+    if (live) { s.tx = s.foe.x; s.ty = s.foe.y - 10 - (s.foe.alt || 0) * 70; } // it follows its mark, up into the air too
+    const dx = s.tx - s.x, dy = s.ty - s.y, d = Math.hypot(dx, dy), step = ARROW_SPEED * dt;
+    s.t += dt;
+    if (d <= step + 8 || s.t > 2) { // there: it hits, or lands where the foe fell
+      arrows.splice(i, 1);
+      if (live && s.t <= 2) { // an arrow wounds but doesn't shove: unlike a spear thrust it neither knocks a foe back nor breaks its lunge
+        const f = s.foe, vx = f.vx, vy = f.vy, lt = f.lungeT;
+        hitFoe(f, s.dmg, s.by, true);
+        if (vx !== undefined) { f.vx = vx; f.vy = vy; } if (lt !== undefined) f.lungeT = lt;
+      }
+      continue;
+    }
+    s.a = Math.atan2(dy, dx); s.x += dx / d * step; s.y += dy / d * step;
+  }
 }
 // ranged gear: the musket fires at the foe (eagles up high too); the satchel lobs a bomb into the crowd
 function gearShots(b, foe) {
@@ -2852,7 +2937,7 @@ function update(dt) {
     }
   }
 
-  // family: kits rest at home, workers chop, haul and chip rock, fighters fight. You only lead.
+  // family: kits rest at home, workers chop, haul and chip rock, warriors and archers fight. You only lead.
   const rock = rockSpot(); // the cliff block you're facing
   let rockN = 0;
   const fan = workFan(dt);
@@ -2882,6 +2967,7 @@ function update(dt) {
       continue;
     }
     if (b.job === 'warrior') { warriorAI(b, dt); continue; }
+    if (b.job === 'archer') { archerAI(b, dt); continue; }
     const fromP = Math.hypot(b.x - player.x, b.y - player.y);
     const kcap = capOf(b), load = Math.min(1, (b.carry || 0) / kcap);
     const heavy = 1 - kitHeavy() * Math.pow(load, 1.3); // a full load slows it 30% (15% with a wheelbarrow or better)
@@ -2968,6 +3054,7 @@ function update(dt) {
   updateWolves(dt);
   updateZombies(dt);
   updateGearFx(dt);
+  updateArrows(dt);
   updateChests();
   updateEagles(dt);
   updateHunters(dt);
@@ -3475,6 +3562,30 @@ function drawBeaver(b, scale, tint) {
     }
     if (gearLv('torch') && b.jab > 0.3) { ctx.fillStyle = Math.random() < 0.5 ? '#ffb347' : '#ffe14d'; ctx.beginPath(); ctx.arc(42 + ex, 15, 4 + Math.random() * 2, 0, 7); ctx.fill(); }
   }
+  if (b.job === 'archer') {
+    // Garb tier shows as a cloak over the back and a hood (green at first, so archers never look like the
+    // red-banded warriors); Bows tier as what's in hand: a sling, a short bow, a longbow. A quiver once they have a bow.
+    const gT = tierOf('garb'), wT = tierOf('bow'), col = ['#6f9a3c', '#b39468', '#8a6a48', '#5a4434', '#2f7a72'][gT];
+    ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(-15, -9, 15 + gT, 18, 6); ctx.fill();
+    if (gT >= 3) { ctx.fillStyle = gT === 4 ? '#e8f4f0' : '#c9b08a'; for (const [px, py] of [[-10, -5], [-10, 5], [-4, 0]]) { ctx.beginPath(); ctx.arc(px, py, 1.4, 0, 7); ctx.fill(); } }
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx - 2, 0, 9.5, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+    ctx.lineCap = 'round';
+    if (wT >= 1) { // quiver across the back
+      ctx.strokeStyle = '#5e3a1a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-14, -11); ctx.lineTo(-3, -4); ctx.stroke();
+      ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 1.6; for (const o of [-1.5, 1.5]) { ctx.beginPath(); ctx.moveTo(-16 + o, -12 - o); ctx.lineTo(-19 + o, -14 - o); ctx.stroke(); }
+    }
+    const pull = (b.jab || 0) * 5; // just loosed: the string snaps forward
+    if (wT === 0) { // sling: a strap and a stone, whirled out on a shot
+      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, 12); ctx.lineTo(17 + pull * 2, 16); ctx.stroke();
+      ctx.fillStyle = '#8d8d95'; ctx.beginPath(); ctx.arc(18 + pull * 2, 16, 3, 0, 7); ctx.fill();
+    } else {
+      const R = wT >= 2 ? 17 : 12, bx = 12;
+      ctx.strokeStyle = wT >= 2 ? '#c9a15a' : '#7a4b25'; ctx.lineWidth = wT >= 2 ? 3 : 2.5;
+      ctx.beginPath(); ctx.arc(bx, 0, R, -1.15, 1.15); ctx.stroke();                 // the stave, bowed forward across the body
+      const ex = bx + Math.cos(1.15) * R, ey = Math.sin(1.15) * R;
+      ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ex, -ey); ctx.lineTo(ex - 4 + pull, 0); ctx.lineTo(ex, ey); ctx.stroke(); // the string
+    }
+  }
   if (b.bow) {
     ctx.fillStyle = '#ff6fb0';
     ctx.beginPath(); ctx.moveTo(hx - 5, 0); ctx.lineTo(hx - 11, -7); ctx.lineTo(hx - 1, -6); ctx.closePath(); ctx.fill();
@@ -3737,8 +3848,8 @@ function draw() {
     ctx.globalAlpha = 1;
   } });
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
-    const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : 0.8) * AGE_SC[age];
-    drawBeaver(b, sc, b.down ? FUR_DOWN : AGE_FUR[b.job === 'warrior' ? 'warrior' : 'worker'][age]);
+    const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
+    drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
     if (b.down || (b.job !== 'idle' && state.buddyMode === 'sleep' && !b.moving)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
@@ -3780,6 +3891,14 @@ function draw() {
     const BR = B.r || BLAST_R;
     ctx.fillStyle = `rgba(255,220,120,${0.85 * (1 - k)})`; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.3 + k * BR * 1.3, 0, 7); ctx.fill();
     ctx.strokeStyle = `rgba(255,140,40,${1 - k})`; ctx.lineWidth = 6 * (1 - k) + 1; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.4 + k * BR * 1.6, 0, 7); ctx.stroke();
+  }
+  for (const s of arrows) { // archers' shots in flight: a slung stone, or an arrow with a pale fletching
+    if (s.stone) { ctx.fillStyle = '#8d8d95'; ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fill(); continue; }
+    const cx = Math.cos(s.a), cy = Math.sin(s.a);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s.x - cx * 14, s.y - cy * 14); ctx.lineTo(s.x, s.y); ctx.stroke();
+    ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(s.x - cx * 14, s.y - cy * 14); ctx.lineTo(s.x - cx * 9, s.y - cy * 9); ctx.stroke();
+    ctx.fillStyle = '#dfe6ee'; ctx.beginPath(); ctx.arc(s.x + cx * 1.5, s.y + cy * 1.5, 2, 0, 7); ctx.fill();
   }
   for (let i = bolts.length - 1; i >= 0; i--) { // musket tracers
     const B = bolts[i], k = (now - B.t0) / 0.18;
@@ -3863,7 +3982,7 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
 // buttons under every dam: SLEEP / WORK for the family (once you have workers or warriors),
 // and UPGRADES below them, which opens the Family & Upgrades panel
 function buddyIcons() {
-  const out = [], fam = state.fam.worker || state.fam.warrior;
+  const out = [], fam = state.fam.worker || state.fam.warrior || state.fam.archer;
   for (const d of allDams()) {
     if (fam) out.push(
       { mode: 'sleep', x: d.x - 30, y: d.y + 66, ic: '💤', lbl: 'SLEEP' },
@@ -3932,7 +4051,7 @@ function drawNight(camX, camY) {
   };
   light(player.x, player.y, 210);
   for (const e of eagles) if (e.st !== 'circle') light(e.x, e.y - e.alt * 70, 60);
-  for (const b of buddies) light(b.x, b.y, b.job === 'warrior' ? 110 : 80);
+  for (const b of buddies) light(b.x, b.y, isFighter(b) ? 110 : 80);
   for (const m of state.females) if (m.st !== 'wild') light(m.x, m.y, 80);
   for (const d of allDams()) light(d.x, d.y, d.r + 60);
   for (const c of camps) if (c.hunters.length) light(c.x, c.y, 170 + Math.sin(now * 9) * 6); // campfire
@@ -4165,7 +4284,7 @@ refreshUI();
 requestAnimationFrame(frame);
 
 // debug hook for testing
-window.__beaver = { growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
