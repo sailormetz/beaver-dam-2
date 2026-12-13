@@ -75,6 +75,30 @@
   .kAll { width: 100%; min-height: 42px; margin-top: 8px; border: 2px solid #3b2412; border-radius: 10px; background: #6b4220; color: #fff3dc; font: 900 13px Trebuchet MS, sans-serif; cursor: pointer; }
   .famVeh { font-size: 12px; margin-top: 6px; color: #bfefff; }
   .famVeh:empty { display: none; }
+  .tCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
+  .tCard.out { border-color: #7fd37a; }
+  .tTop { display: flex; align-items: center; gap: 8px; }
+  .tIc { font-size: 30px; width: 38px; text-align: center; flex: none; }
+  .tTx { flex: 1; min-width: 0; }
+  .tNm { font-size: 15px; }
+  .tNow { font-size: 12px; opacity: .9; line-height: 1.3; }
+  .tLv { font-size: 17px; color: #ffd98a; white-space: nowrap; }
+  .tLadder { display: flex; gap: 2px; margin: 7px 0 4px; }
+  .tLadder span { flex: 1; min-width: 0; height: 26px; display: grid; place-items: center; font-size: 14px; border-radius: 6px; background: #3b2412; opacity: .4; overflow: hidden; }
+  .tLadder span.done { opacity: .8; background: #4d6b2c; }
+  .tLadder span.cur { opacity: 1; background: #8a5a2e; box-shadow: inset 0 0 0 2px #ffd98a; }
+  .tLadder span.mach { margin-left: 5px; }
+  .tPips { display: flex; gap: 3px; margin-bottom: 7px; }
+  .tPips i { flex: 1; height: 7px; border-radius: 4px; background: #3b2412; }
+  .tPips i.on { background: #ffd23f; }
+  .tCard .tBuy { margin-bottom: 0; min-height: 52px; }
+  .tCard .tBuy.grow { background: #2f7f4a; border-color: #b8ffcb; box-shadow: 0 3px 0 #17402a, 0 0 12px #7fffa0aa; }
+  .tMach { display: flex; align-items: center; gap: 8px; margin-top: 7px; background: #3b2412; border-radius: 10px; padding: 6px 6px 6px 10px; }
+  .tMachTx { flex: 1; font-size: 12px; line-height: 1.3; }
+  .tPark, .tMove { min-height: 44px; min-width: 84px; border: 2px solid #3b2412; border-radius: 10px; background: #8a5a2e; color: #fff3dc; font: 900 13px Trebuchet MS, sans-serif; cursor: pointer; box-shadow: 0 3px 0 #2a180b; flex: none; }
+  .tPark.run, .tMove.run { background: #3f8f35; }
+  .tMove { width: 100%; margin-top: 8px; }
+  .tMove:disabled { opacity: .45; cursor: default; }
   .vCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
   .vCard.out { border-color: #7fd37a; }
   .vTop { display: flex; align-items: center; gap: 8px; }
@@ -206,7 +230,7 @@
     <div><div id="wood">🪵 0</div><div id="trees"><span id="treeN">🌲 0</span> · <span id="famHud">🦫 0/2</span></div><div id="tally">☠️ 0 killed · 🪦 0 lost</div></div>
   </div>
   <div class="bar" id="hp" title="Health"><span>❤️</span><div class="track"><div class="fill" id="hpFill"></div></div></div>
-  <div class="bar" id="carry" title="Carrying"><span>🎒</span><div class="track"><div class="fill" id="carryFill"></div></div></div>
+  <div class="bar" id="carry" title="What your kits and machines are carrying"><span>🧺</span><div class="track"><div class="fill" id="carryFill"></div></div></div>
   <div id="storm" class="hidden"></div>
 </div>
 <div id="panel">
@@ -231,9 +255,9 @@
   <canvas id="mapCv"></canvas>
   <div id="mapKey"><span><i style="background:#2f7d44"></i>Trees</span><span><i style="background:#7eb25a"></i>Open ground</span><span><i style="background:#dcc28c"></i>Cleared by you</span><span><i style="background:#4a9fd8"></i>Water</span><span><i style="background:#8d8d92"></i>Cliffs</span><span>❓ Treasure</span></div>
 </div>
-<button id="gearBtn" aria-label="Warrior gear" title="Warrior Gear [G]">⚔️</button>
+<button id="gearBtn" aria-label="Fighter gear" title="Fighter Gear [G]">⚔️</button>
 <div id="gearMenu" class="hidden">
-  <div class="gTop"><b>⚔️ Warrior Gear</b><span class="gCtl"><button id="gearX" aria-label="Close gear">✕</button></span></div>
+  <div class="gTop"><b>⚔️ Fighter Gear</b><span class="gCtl"><button id="gearX" aria-label="Close gear">✕</button></span></div>
   <div id="gearList"></div>
 </div>
 <button id="helpBtn" aria-label="How to play">?</button>
@@ -241,19 +265,20 @@
   <button id="helpX" aria-label="Close help">✕</button>
   <h3>How to play</h3>
   <ul>
-    <li><span class="desk">WASD / arrows to waddle</span><span class="mob">Hold &amp; drag anywhere to steer</span> · walk into trees to chomp</li>
-    <li>Haul wood back to a dam to stash it</li>
+    <li><span class="desk">WASD / arrows to waddle</span><span class="mob">Hold &amp; drag anywhere to steer</span> · you only lead: your kits do all the work</li>
+    <li>🪓 Workers chop the trees near you and haul the wood to the nearest dam. 🗡️ Fighters guard you</li>
+    <li>🛠️ At a dam (the button under it<span class="desk"> or U</span>): give free kits a job, and upgrade their tools. Every 10th upgrade is a new tier: teeth → axes → saws → chainsaws → machines they crew by themselves</li>
+    <li>⛏️ Face a cliff up close and your workers chip through it</li>
+    <li>💕 More kits: find females (faint pink arrows) and lead up to 3 home at once. Grow the dam for more fish</li>
     <li>🐝 avoid wasp nests · 🦅 steer clear of eagles · 🎯 stay out of hunters' vision cones</li>
     <li>🐺 wolves come at night: hide inside a dam ring</li>
-    <li>💕 find females (faint pink arrows), lead up to 3 home at once for kits</li>
-    <li>🛠️ upgrades and family jobs: the button under a dam<span class="desk"> or U</span> (inside a dam ring)</li>
-    <li>🔨 Build: dig canals, new dams, 🧨 blow up cliffs</li>
+    <li>🔨 Build: dig canals, new dams (shorter hauls), nurseries</li>
     <li>🌩️ every 7th day a storm hits the biome you're in for a day and a night: ❄️ blizzard (wolverines), ⛈️ thunder (bears), 🌫️ flood &amp; fog (gators), 🌬️ wind (raccoons). Walk out of the biome to escape it</li>
-    <li>🧟 zombie hordes rise at night: slow but tough. ❓ treasure chests far out hold warrior gear, guarded by zombies. Equip one armor and one weapon in the ⚔️ menu</li>
+    <li>🧟 zombie hordes rise at night: slow but tough. ❓ treasure chests far out hold fighter gear, guarded by zombies. Equip one armor and one weapon in the ⚔️ menu</li>
     <li>🗺️ the dam button above ? opens the map<span class="desk"> (or M)</span>: drag to pan, pinch<span class="desk"> or scroll</span> to zoom</li>
-    <li class="desk">Keys: Q/E worker/warrior · R/T/Y/X/F truck/harvester/war wagon/grinder/Earth Mover out or park · G gear · M map · B build · C canal · V dam · N nursery · 1–9 buy</li>
+    <li class="desk">Keys: Q/E worker/fighter · 1–5 upgrade Chop/Haul/Rock/Arms/Armor · 6 Zoomies · 7 dam · R/T/X/Y park or run the truck/harvester/grinder/war wagon · F Earth Mover · G gear · M map · B build · C canal · V dam · N nursery</li>
   </ul>
 </div>
-<script src="game.js?v=1797128175"></script>
+<script src="game.js?v=1797133434"></script>
 </body>
 </html>
