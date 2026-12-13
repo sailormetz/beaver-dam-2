@@ -188,7 +188,7 @@ function updateTrucks(dt) {
       shake = Math.max(shake, 3);
     }
     const fromP = Math.hypot(t.x - player.x, t.y - player.y);
-    const sp = 200 * Math.pow(1.08, state.lv.speed) * (fromP > 350 || t.hauling ? 1.8 : 1) * stormSlow(t.x, t.y, true);
+    const sp = VEH_SPEED * (fromP > 350 || t.hauling ? 1.8 : 1) * stormSlow(t.x, t.y, true);
     if (t.down || state.buddyMode === 'sleep') {
       const hd = nearestDam(t.x, t.y), ang = 0.4 + i * 0.9;
       kitWalk(t, hd.x + Math.cos(ang) * (hd.r * 0.55), hd.y + Math.sin(ang) * (hd.r * 0.35) + 10, t.down ? 130 : sp, dt);
@@ -218,6 +218,44 @@ function updateTrucks(dt) {
     if (t.kind === 'gunner') updateWarWagon(t, dt);
     for (const b of t.kits) { b.x = t.x; b.y = t.y; }
   });
+}
+// ---------- the work fan ----------
+// Workers on foot hold a fan of spots in front of you: arcs FAN_RING apart, spots FAN_GAP apart along them, ring
+// after ring as the crew grows. Each worker chops the trees around its own spot, so the crew sweeps a swath
+// ahead of you as you walk and follows wherever you turn. Stand still for a moment and the fan opens into a
+// full circle that turns slowly, so they munch all the way round you.
+const FAN_R0 = 64, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 72, FAN_LEASH = 150, FAN_SPIN = 0.3, FAN_LEAD = 80; // FAN_HALF: half the fan's angle (109°); FAN_SPIN rad/s; FAN_LEAD: how far ahead the whole fan runs while you walk (px)
+let fanA = null, fanHalf = FAN_HALF, fanLead = 0;
+const angTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // shortest turn from a to b
+function workFan(dt) {
+  // the fan swings round to your heading rather than snapping, and opens to a circle while you stand
+  if (fanA === null) fanA = player.a;
+  const goal = playerIdle > 0.8 && !riding() ? Math.PI : FAN_HALF;
+  fanHalf += Math.max(-2.5 * dt, Math.min(2.5 * dt, goal - fanHalf));
+  const open = (fanHalf - FAN_HALF) / (Math.PI - FAN_HALF); // 0 = fan, 1 = full circle
+  if (open > 0.99) fanA += FAN_SPIN * dt;                   // standing: the circle turns slowly, so they get to every tree in reach
+  else { const turn = angTo(fanA, player.a), step = 5 * dt; fanA += Math.abs(turn) <= step ? turn : Math.sign(turn) * step; }
+  // while you walk the whole fan runs out ahead of you, so the trees they start on are still in front when you get there
+  fanLead += Math.max(-240 * dt, Math.min(240 * dt, (player.moving && !riding() ? FAN_LEAD : 0) - fanLead));
+  const ox = player.x + Math.cos(fanA) * fanLead, oy = player.y + Math.sin(fanA) * fanLead;
+  const ws = buddies.filter(b => b.job === 'worker' && !b.down);
+  const at = new Map(), pts = [], claim = new Map();
+  const r0 = FAN_R0 + (riding() ? MOVER_R + 20 : 0); // round the Earth Mover, not inside it
+  let i = 0, k = 0, r = r0;
+  while (i < ws.length) {
+    r = r0 + k * FAN_RING;
+    const capN = Math.max(2, Math.floor(2 * FAN_HALF * r / FAN_GAP)), m = Math.min(capN, ws.length - i);
+    // spread along the arc; a few workers bunch toward the front while you walk, and space evenly round you when you stop
+    const gap = Math.min(2 * fanHalf / m, 0.9 + open * (2 * Math.PI / m - 0.9));
+    for (let j = 0; j < m; j++, i++) {
+      const da = (j - (m - 1) / 2) * gap, a = fanA + da;
+      at.set(ws[i], i);
+      pts.push({ x: ox + Math.cos(a) * r, y: oy + Math.sin(a) * r, da });
+    }
+    k++;
+  }
+  for (const b of ws) if (b.target) claim.set(b.target.key, (claim.get(b.target.key) || 0) + 1);
+  return { a: fanA, half: fanHalf, r, lead: fanLead, at, pts, claim };
 }
 // the truck, if it's out, working and close enough to load (it isn't while it's away at the dam)
 const truckFor = (x, y, r) => { const t = state.buddyMode === 'work' && vehOut('trucker'); return t && !t.down && !t.hauling && Math.hypot(t.x - x, t.y - y) < r ? t : null; };
@@ -275,7 +313,7 @@ function updateHarvester(t, harvs, sp, fromP, dt) {
 }
 
 // ---------- the Earth Mover ----------
-// You ride inside: your stick turns it, and it rolls at MOVER_SPEED whatever your Zoomies or load.
+// You ride inside: your stick turns it, and it rolls at MOVER_SPEED whatever else is going on.
 // Cliffs stop it, but its grinder chews any cliff block in front (CLIFF_HP each, about 3s), and every
 // tree it reaches is flattened into the hopper. It does no damage to foes.
 const moverSmoke = []; // { x, y, r, t, life } big puffs from the stacks (no gravity, unlike chips)
@@ -778,9 +816,8 @@ const kitHeavy = () => handLv('haul') >= 3 * TIER_N ? 0.15 : 0.3;
 // the block you're facing. +7% a level inside a tier.
 const ROCK_DPS = [0.5, 0.9, 1.6, 2.8, 5], ROCK_CREW = 6;
 const kitRock = (l = state.lv.rock) => { l = handLv('rock', l); return ROCK_DPS[Math.floor(l / TIER_N)] * Math.pow(1.07, l % TIER_N); };
-// Family-wide upgrades that aren't a kit track
+// Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
-  { id: 'speed',  ic: '💨', nm: 'Zoomies',       ds: l => `The whole family moves faster: you and machines +8%, kits +5%`, base: 15, g: 1.6, max: 15 },
   { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +6 kits of fish · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 50, g: 1.55, max: 9999 },
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
@@ -829,7 +866,7 @@ const MACH = { harvester: 'chop', trucker: 'haul', grinder: 'rock', gunner: 'arm
 const WORK_MACH = ['trucker', 'harvester', 'grinder'];                                // crewed in this order
 const homeJob = kind => kind === 'gunner' ? 'warrior' : 'worker';                     // who crews it, and what they go back to
 // The Earth Mover: a factory on wheels crewed by 100 workers, the capstone (needs the Harvester tier, 🪵1M).
-// You ride inside and steer; it rolls at its own fixed speed (Zoomies don't change it), flattens every tree it
+// You ride inside and steer; it rolls at its own fixed speed, flattens every tree it
 // touches into its hopper and grinds through cliffs (about 3s a block). It doesn't hurt foes.
 const MOVER_SPEED = 200, MOVER_TURN = 2.6, MOVER_R = 104, MOVER_SC = 1.25; // px/s, rad/s, body radius against cliffs, drawing scale
 const CLIFF_HP = 100, MOVER_CLIFF_DPS = 34;                 // a block lasts CLIFF_HP / MOVER_CLIFF_DPS ≈ 2.9s
@@ -902,7 +939,7 @@ const cost = (u, l) => Math.ceil(u.base * Math.pow(u.g, l));
 
 const state = {
   wood: 0, carry: 0, total: 0, felledCount: 0, hp: 100, cycle: 0, buddyMode: 'work',
-  lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, speed: 0, dam: 0 }, // track levels (TRACKS) plus Zoomies and the home dam
+  lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   mover: 0,                           // the Earth Mover is built (0 / 1)
   park: { trucker: 0, harvester: 0, grinder: 0, gunner: 0 }, // machines you've parked (their crews work on foot)
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
@@ -931,7 +968,12 @@ const field = { load: 0, cap: 0 }; // everything being carried right now, and ho
 const MAX_HP = 100, WASP_DMG = 5, WASP_LIFE = 10, NEST_CHANCE = 0.025;
 
 // ---------- day / night + wolves ----------
-const DAY_LEN = 60, NIGHT_LEN = 60, CYCLE = DAY_LEN + NIGHT_LEN;
+const DAY_LEN = 120, NIGHT_LEN = 120, CYCLE = DAY_LEN + NIGHT_LEN; // two minutes of day, two of night
+// One fixed pace for the whole family: there is no speed upgrade. SPEED is how fast you walk (px/s); kits,
+// fighters, machines, females and wasps keep their ratios to it, so tuning this one number retunes them all.
+// 214 is what the old Zoomies upgrade gave at level 3 (170 × 1.08³).
+const SPEED = 214;
+const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, VEH_SPEED = SPEED * 1.18, MATE_SPEED = SPEED * 0.94, WASP_PACE = SPEED / 196;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
 const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
@@ -1090,7 +1132,7 @@ function load() {
     } catch (e) {}
     const lv = s.lv || {};
     for (const t of TRACKS) state.lv[t.id] = Math.max(0, Math.min(trackMax(t.id), lv[t.id] | 0));
-    state.lv.speed = Math.max(0, Math.min(15, lv.speed | 0)); state.lv.dam = Math.max(0, lv.dam | 0);
+    state.lv.dam = Math.max(0, lv.dam | 0);
     // kits: only free / workers / fighters are saved; the machines crew themselves again (autoCrew)
     const fam = s.fam || {};
     state.fam.idle = Math.max(0, fam.idle | 0); state.fam.worker = Math.max(0, fam.worker | 0); state.fam.warrior = Math.max(0, fam.warrior | 0);
@@ -1107,7 +1149,9 @@ function load() {
     if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: ST[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
     state.buddyMode = s.buddyMode === 'sleep' ? 'sleep' : 'work';
     state.cycle = typeof s.cycle === 'number' ? s.cycle % CYCLE : 0;
-    state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = s.wood || 0; state.carry = s.carry || 0; state.total = s.total || 0; state.felledCount = s.felledCount || 0;
+    state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = s.wood || 0; state.carry = s.carry || 0;
+    // Zoomies was removed (everyone moves at one fixed pace now): a save that bought it gets that wood back, once
+    for (let l = 0, n = Math.min(15, (s.lv && s.lv.speed) | 0); l < n; l++) state.wood += Math.ceil(15 * Math.pow(1.6, l)); state.total = s.total || 0; state.felledCount = s.felledCount || 0;
     state.felled = new Set(felled);
     if (typeof s.px === 'number') { state.px = s.px; state.py = s.py; }
   } catch (e) {}
@@ -1677,7 +1721,7 @@ function refreshUI() {
   const badge = (id, n, extra = '') => { $('sb_' + id).textContent = (n ? `${n} ⬆` : '') + extra; };
   const ub = id => btns[UPS.findIndex(u => u.id === id)];
   const tb = job => trackCards.filter((el, i) => TRACKS[i].job === job).map(el => el.querySelector('.tBuy'));
-  badge('fam', canBuy([ub('speed')]), ` ${fs} / ${capN} 🐟`);
+  badge('fam', 0, ` ${fs} / ${capN} 🐟`);
   badge('work', canBuy(tb('worker')) + (!state.mover && !moverEl.querySelector('.tMove').disabled ? 1 : 0));
   badge('fight', canBuy(tb('warrior')));
   badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
@@ -2415,7 +2459,7 @@ function updateHunters(dt) {
 }
 
 function warriorAI(b, dt) {
-  const spd = 175 * Math.pow(1.05, state.lv.speed) * (1 + 0.06 * gearLv('boots'));
+  const spd = FIGHTER_SPEED * (1 + 0.06 * gearLv('boots'));
   let foe = null, kind = 'wolf', best = 520;
   for (const w of wolves) {
     if (w.leaving) continue;
@@ -3218,7 +3262,7 @@ function updateMate(dt) {
       const tx = lead.x - Math.cos(la) * gap, ty = lead.y - Math.sin(la) * gap;
       const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy);
       if (d > 10) {
-        const sp = Math.min(d / dt, 160 * Math.pow(1.08, state.lv.speed) * (d > 120 ? 1.3 : 1) * swim(m.x, m.y));
+        const sp = Math.min(d / dt, MATE_SPEED * (d > 120 ? 1.3 : 1) * swim(m.x, m.y));
         m.a = Math.atan2(dy, dx); moveCollide(m, m.x + dx / d * sp * dt, m.y + dy / d * sp * dt, 12);
         m.moving = true; m.walk += dt * sp * 0.08;
       }
@@ -3399,7 +3443,7 @@ function update(dt) {
   else if (ml > 0) {
     mx /= ml; my /= ml;
     const inWater = inWaterAt(player.x, player.y);
-    const sp = 170 * Math.pow(1.08, state.lv.speed) * (inWater ? SWIM : stormSlow(player.x, player.y));
+    const sp = SPEED * (inWater ? SWIM : stormSlow(player.x, player.y));
     if (inWater && Math.random() < dt * 14) parts.push({ x: player.x - mx * 18 + (Math.random() - .5) * 14, y: player.y - my * 18 + 4, vx: -mx * 40 + (Math.random() - .5) * 30, vy: -my * 40 - 30, life: 0.4, t: 0, c: 'rgba(220,240,255,0.8)', s: 3 }); // wake
     moveCollide(player, player.x + mx * sp * dt, player.y + my * sp * dt, 16);
     player.a = Math.atan2(my, mx);
@@ -3435,7 +3479,7 @@ function update(dt) {
     let tx = player.x + Math.cos(w.ph * 0.7) * 18, ty = player.y - 10 + Math.sin(w.ph) * 18;
     if (leaving) { tx = w.x + (w.x - player.x); ty = w.y - 300; }
     const dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy) || 1;
-    const sp = w.sp * Math.pow(1.03, state.lv.speed);
+    const sp = w.sp * WASP_PACE;
     w.vx += (dx / d * sp - w.vx) * Math.min(1, dt * 3);
     w.vy += (dy / d * sp - w.vy) * Math.min(1, dt * 3);
     w.x += w.vx * dt + Math.sin(w.ph * 2.3) * 0.8; w.y += w.vy * dt + Math.cos(w.ph * 1.9) * 0.8;
@@ -3453,6 +3497,7 @@ function update(dt) {
   // family: kits rest at home, workers chop, haul and chip rock, fighters fight. You only lead.
   const rock = vehOut('grinder') ? null : rockSpot(); // the cliff block you're facing (the grinder takes over once it's out)
   let rockN = 0;
+  const fan = workFan(dt);
   for (const b of buddies) {
     if (b.carry > 0) {
       const dd = damAt(b.x, b.y);
@@ -3490,15 +3535,15 @@ function update(dt) {
       const tk = truckFor(b.x, b.y, 700);
       if (tk && truckBed(tk.step) - tk.carry > 0.5) {
         if (Math.hypot(tk.x - b.x, tk.y - b.y) < 50 * vehScale(tk)) { loadTruck(b, tk); b.moving = false; }
-        else kitWalk(b, tk.x, tk.y, 150 * Math.pow(1.05, state.lv.speed) * heavy, dt, 34);
+        else kitWalk(b, tk.x, tk.y, KIT_SPEED * heavy, dt, 34);
       } else {
         const hd = nearestDam(b.x, b.y);
-        kitWalk(b, hd.x, hd.y, 150 * Math.pow(1.05, state.lv.speed) * heavy, dt, 0);
+        kitWalk(b, hd.x, hd.y, KIT_SPEED * heavy, dt, 0);
       }
       continue;
     }
     b.hauling = false;
-    const wsp = 150 * Math.pow(1.05, state.lv.speed) * (fromP > 350 ? 1.8 : 1) * heavy;
+    const wsp = KIT_SPEED * (fromP > 350 ? 1.8 : 1) * heavy;
     // you're facing a cliff up close: up to ROCK_CREW workers line up along it and chip at that block
     if (rock && rockN < ROCK_CREW && fromP < 700) {
       const k = rockN++, off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 16;
@@ -3513,14 +3558,29 @@ function update(dt) {
     }
     // far behind (you fainted, or ran off): catch up fast instead of teleporting, so hauls take real time
     if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; b.target = null; }
-    if (b.target && state.felled.has(b.target.key)) b.target = null;
-    if (!b.target) {
+    // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
+    const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
+    if (b.target) {
+      // drop a tree that's felled, that you've left behind, or (while you walk) that you've walked past
+      const tx = b.target.x - player.x, ty = b.target.y - player.y;
+      const past = player.moving && tx * Math.cos(fan.a) + ty * Math.sin(fan.a) < -(0.33 * fan.r + 40);
+      if (state.felled.has(b.target.key) || past || Math.hypot(tx, ty) > FAN_LEASH + fan.r + fan.lead) b.target = null;
+    }
+    // (while you walk, a worker that's well out of place gets back to its spot before it starts another tree)
+    if (!b.target && !(player.moving && ds > 90) && (b.pickT = (b.pickT || 0) - dt) <= 0) {
+      b.pickT = 0.2 + Math.random() * 0.15;
       if (b.skip && b.skip.size > 40) b.skip.clear();
-      const opts = nearbyTrees(player.x, player.y, 320).filter(t => !(b.skip && b.skip.has(t.key)) && !buddies.some(o => o !== b && o.job === 'worker' && o.target && o.target.key === t.key));
-      if (opts.length) {
-        opts.sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
-        b.target = opts[Math.floor(Math.random() * Math.min(3, opts.length))];
+      // the nearest tree to its spot that nobody has yet; failing that, lend a tooth on a neighbour's
+      let best = null, bs = 1e9;
+      for (const t of nearbyTrees(slot.x, slot.y, FAN_REACH)) {
+        if (b.skip && b.skip.has(t.key)) continue;
+        if (player.moving && (t.x - player.x) * Math.cos(fan.a) + (t.y - player.y) * Math.sin(fan.a) < 0) continue; // on the move: only what's still ahead of you
+        const n = fan.claim.get(t.key) || 0;
+        if (n >= 2) continue;
+        const sc = t.d + n * 1000;
+        if (sc < bs) { bs = sc; best = t; }
       }
+      if (best) { b.target = best; fan.claim.set(best.key, (fan.claim.get(best.key) || 0) + 1); }
     }
     b.moving = false;
     if (b.target) {
@@ -3528,8 +3588,7 @@ function update(dt) {
       const want = TYPES[b.target.t].r * 0.4 + 18;
       if (d <= want) b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x);
       if (d > want) {
-        const sp = 150 * Math.pow(1.05, state.lv.speed) * (fromP > 350 ? 1.8 : 1) * heavy;
-        if (!kitWalk(b, b.target.x, b.target.y, sp, dt, want)) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } // walled in by cliffs
+        if (!kitWalk(b, b.target.x, b.target.y, wsp * (d > 60 ? 1.5 : 1), dt, want)) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } // walled in by cliffs
         // still stuck (path too long, squeezed by other kits)? give up on that tree
         b.stuck = (b.stuck || 0) + dt;
         if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } b.stuck = 0; b.sx = b.x; b.sy = b.y; }
@@ -3543,8 +3602,13 @@ function update(dt) {
           if (c.n > 1) for (const tr of nearbyTrees(b.x, b.y, 54).filter(o => o.key !== tg.key).slice(0, c.n - 1)) damage(tr, c.dmg, b.x, b);
         }
       }
-    } else if (fromP > 90) {
-      kitWalk(b, player.x, player.y, 160 * (fromP > 350 ? 1.8 : 1) * heavy, dt, 90);
+    } else {
+      // nothing to chop at its spot: keep formation. The farther it has fallen behind its spot, the faster it runs
+      // (up to 2.5× a kit's pace, so it out-runs you and the fan closes up again)
+      const scx = Math.floor(slot.x / CELL), scy = Math.floor(slot.y / CELL);
+      if (isCliff(scx, scy)) { if (fromP > 60) kitWalk(b, player.x, player.y, wsp * 1.3, dt, 60); } // its spot is inside a cliff: tuck in behind you
+      else if (ds > 8) kitWalk(b, slot.x, slot.y, KIT_SPEED * heavy * (1 + 1.5 * Math.min(1, ds / 120)), dt, 6);
+      else if (!player.moving) b.a = fan.a + (slot.da || 0); // in place: face outward
     }
   }
 
@@ -5154,7 +5218,7 @@ refreshUI();
 requestAnimationFrame(frame);
 
 // debug hook for testing
-window.__beaver = { PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, autoCrew, togglePark, rideMover, buildMover, restAll, roleN, vlvOf, rebuildT, stowed, truckBed, harvHopper, harvTrees, harvReach, field, rockSpot, hurtTruck, vehStep, parkVehicle, update, save, updateGrinder, grindHalfW, grindDps, chewCliff, sizeOfLv, riding, moverBlocked, moverGrind, cliffDmg, openCliff, MOVER_SPEED, CLIFF_HP, unlocked, drawWarWagon, WW, wwTier, wwRange, crewOf, vehScale, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, vehHp, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, vehicles, harvDmg, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, cap, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA, half: fanHalf }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, autoCrew, togglePark, rideMover, buildMover, restAll, roleN, vlvOf, rebuildT, stowed, truckBed, harvHopper, harvTrees, harvReach, field, rockSpot, hurtTruck, vehStep, parkVehicle, update, save, updateGrinder, grindHalfW, grindDps, chewCliff, sizeOfLv, riding, moverBlocked, moverGrind, cliffDmg, openCliff, MOVER_SPEED, CLIFF_HP, unlocked, drawWarWagon, WW, wwTier, wwRange, crewOf, vehScale, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, vehHp, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, vehicles, harvDmg, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, cap, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
