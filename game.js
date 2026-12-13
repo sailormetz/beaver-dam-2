@@ -472,14 +472,14 @@ const CHOP = [[1, 0.45, 1], [3, 0.45, 1], [9, 0.45, 1], [25, 0.45, 2], [70, 0.3,
 const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * Math.pow(1.07, l % TIER_N), cd: c[1], n: c[2] }; };
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
-// Haul, per hand tier: what one worker carries. +8% a level inside a tier. A wheelbarrow halves the load slowdown.
+// Haul, per hand tier: what one worker carries. +8% a level inside a tier.
 const HAUL = [8, 28, 90, 280, 800];
 const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * Math.pow(1.08, l % TIER_N)); };
-// A load only slows a worker on its walk to the dam to drop it off, and less the older it is: a full load costs a
-// kit BURDEN[0] 50% of its pace, a teen 25%, an adult nothing (a wheelbarrow or better halves that). Once it has
-// dumped its wood it runs back to the crew at RETURN_X × a kit's pace: kits 1.5×, teens 2×, adults 3×.
-const BURDEN = [0.5, 0.25, 0], RETURN_X = [1.5, 2, 3];
-const kitHeavy = b => BURDEN[b.age || 0] * (handLv('haul') >= 3 * TIER_N ? 0.5 : 1);
+// The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_X × a
+// kit's pace: kits 1.25×, teens 1.75×, adults 2.25×, the same both ways. There is no slowdown for the load any
+// more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
+// wanted drop-offs and returns fast and equal, for more action).
+const HAUL_X = [1.25, 1.75, 2.25];
 // Rock, per hand tier: cliff damage a second per worker (a block has CLIFF_HP 100). Up to ROCK_CREW workers chip
 // the block you're facing. +7% a level inside a tier.
 const ROCK_DPS = [0.5, 0.9, 1.6, 2.8, 5], ROCK_CREW = 6;
@@ -968,7 +968,7 @@ secFam.appendChild(famEl);
 function trackDesc(id, l) {
   const T = tierOf(id, l);
   if (id === 'chop') { const c = chopHand(l); return `${dmgStr(c.dmg)} dmg a swing${c.n > 1 ? ` · ${c.n} trees at once` : ''}${c.cd < 0.4 ? ' · fast' : ''}`; }
-  if (id === 'haul') return `each worker carries ${fmt(kitCap(l))}${T >= 3 ? ' · half the haul slowdown' : ''}`;
+  if (id === 'haul') return `each worker carries ${fmt(kitCap(l))}`;
   if (id === 'rock') { const d = kitRock(l); return `${d.toFixed(2)} rock dmg/s a worker · ${Math.round(CLIFF_HP / (d * ROCK_CREW))}s a block with ${ROCK_CREW}`; }
   if (id === 'arms') return `jab ${spearDmg(l)} dmg`;
   if (id === 'armor') return `warriors have ${armorHp(l)} HP`;
@@ -2944,7 +2944,7 @@ function update(dt) {
       if (dd) {
         const paid = b.carry * damMult(dd.lv);
         state.wood += paid; state.total += paid; b.carry = 0;
-        if (b.hauling) b.back = true; // dumped: now it runs back to the crew (RETURN_X)
+        if (b.hauling) b.back = true; // dumped: now it runs back to the crew (HAUL_X)
         floatText(b.x, b.y - 36, '+' + fmt(Math.max(1, paid)) + ' 🪵', '#7fffa0', 15);
         for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
       }
@@ -2969,7 +2969,6 @@ function update(dt) {
     if (b.job === 'demo') { demoAI(b, dt); continue; }
     const fromP = Math.hypot(b.x - player.x, b.y - player.y);
     const kcap = capOf(b), load = Math.min(1, (b.carry || 0) / kcap);
-    const heavy = 1 - kitHeavy(b) * Math.pow(load, 1.3); // only used on the haul to the dam (see BURDEN)
     b.rocking = false;
     if (herding()) {
       // Defensive / Retreat: no chopping, rock or hauling. Hold its place in the herd behind you; the farther it is from
@@ -2986,12 +2985,12 @@ function update(dt) {
     if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
       if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
       const hd = nearestDam(b.x, b.y);
-      kitWalk(b, hd.x, hd.y, KIT_SPEED * heavy, dt, 0);
+      kitWalk(b, hd.x, hd.y, KIT_SPEED * HAUL_X[b.age || 0], dt, 0);
       continue;
     }
     b.hauling = false;
     // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace
-    const wsp = b.back ? KIT_SPEED * RETURN_X[b.age || 0] : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
+    const wsp = b.back ? KIT_SPEED * HAUL_X[b.age || 0] : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
     // you're facing a cliff up close: up to ROCK_CREW workers line up along it and chip at that block
     if (rock && rockN < ROCK_CREW && fromP < 700) {
       const k = rockN++, off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 16;
