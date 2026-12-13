@@ -496,7 +496,12 @@ const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, rock, jab) and load, so four-into-one gives up a quarter of the raw output and
 // frees three places at the fish. b.age: 0 kit, 1 teen, 2 adult.
-const GROW_N = 4, AGE_X = [1, 3, 9], AGE_SC = [1, 1.3, 1.65];
+const GROW_N = 4, AGE_X = [1, 3, 9];
+// How each age looks, so you can tell them apart at a glance: kits are small and light tan, teens a true brown and
+// 25% bigger, adults a deep brownish gray and 25% bigger again. (Fighters are a shade darker than workers.)
+const AGE_SC = [0.9, 1.125, 1.4];
+const AGE_FUR = { worker: ['#d6aa72', '#8b5a2b', '#5d524a'], warrior: ['#cb9c64', '#7f5027', '#544a43'] };
+const FUR_DOWN = '#a39a92'; // wounded: ashen, paler than any healthy coat
 const AGES = [['kit', 'kits', 'Kits'], ['teen', 'teens', 'Teens'], ['adult', 'adults', 'Adults']];
 const ageX = b => AGE_X[b.age || 0];
 const capOf = b => kitCap() * ageX(b);                                         // what one worker carries
@@ -3717,7 +3722,7 @@ function draw() {
   } });
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
     const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : 0.8) * AGE_SC[age];
-    drawBeaver(b, sc, b.down ? '#7d6a5a' : (b.job === 'warrior' ? ['#8f5f33', '#7a4c26', '#5e3718'] : ['#9c6a3a', '#84552b', '#66401f'])[age]);
+    drawBeaver(b, sc, b.down ? FUR_DOWN : AGE_FUR[b.job === 'warrior' ? 'warrior' : 'worker'][age]);
     if (b.down || (b.job !== 'idle' && state.buddyMode === 'sleep' && !b.moving)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
