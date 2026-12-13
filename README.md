@@ -6,7 +6,7 @@ Play: https://sailormetz.github.io/beaver-dam-2/
 
 This is a rework of the original game, which is still at https://sailormetz.github.io/beaver-dam/. The rework keeps its own save (it never reads or changes the original game's save), so everyone starts a new game.
 
-- Desktop: WASD / arrows to walk, 1–5 to buy Chop / Haul / Rock / Arms / Armor, 6 Grow the Dam, 7 / 8 Bows / Garb, Q / E / R to make a free kit a worker / warrior / archer, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
+- Desktop: WASD / arrows to walk, 1–5 to buy Chop / Haul / Rock / Arms / Armor, 6 Grow the Dam, 7 / 8 Bows / Garb, 9 Blast, Q / E / R / T to make a free kit a worker / warrior / archer / demolition beaver, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
 - Phone: hold & drag anywhere to steer.
 - 📊 **Tallies**: under the tree and family counts, the HUD keeps a running count of ☠️ enemies killed (wolves, zombies, hunters, eagles, storm beasts and wasps, by anyone: fighters or lightning) and 🪦 beavers lost (every kit that dies). They're saved with your game.
 - 🗺️ **Map**: the round dam button above the ? (or M) opens a big overhead map: the river, your canals and ponds, every dam with its level, cliffs, and where the forest still stands versus where you've cleared it. Drag to pan, pinch (or scroll) or use −/+ to zoom, 🎯 to jump back to yourself. The game pauses while it's open.
@@ -22,7 +22,7 @@ This is a rework of the original game, which is still at https://sailormetz.gith
   - The mode is saved with your game. Wounded beavers still limp home in any mode, and stepping into a dam still sends everyone in to sleep.
 - You have 100 HP. Heal at any dam. Faint and you just wake up at the nearest dam.
 - Outside the quiet woods (below), wasp nests hang in about 2% of trees. When one is chopped, a swarm comes out for 10s (5 a sting). Fighters swat them.
-- There are **three jobs**, set in the 🦫 Family section (or Q / E / R): 🪓 **Workers**, and two kinds of fighter, 🗡️ **Warriors** and 🏹 **Archers**. A big number shows your **free beavers** of the picked kind (resting at a dam), and a colour bar shows the split. **+ takes a free kit, − frees one.** 🏠 Everyone rests frees every kit at once.
+- There are **four jobs**, set in the 🦫 Family section (or Q / E / R / T): 🪓 **Workers**, two kinds of fighter, 🗡️ **Warriors** and 🏹 **Archers**, and 🧨 **Demolition** beavers, who blast cliffs. A big number shows your **free beavers** of the picked kind (resting at a dam), and a colour bar shows the split. **+ takes a free kit, − frees one.** 🏠 Everyone rests frees every kit at once.
 - 🌱 **Growing up.** Four kits can grow into one **teen**, and four teens into one **adult** (🌱 Grow up, in the 🦫 Family section at a dam). It can't be undone. A teen has **3× a kit's health, damage and load**, and an adult 3× a teen's (9× a kit's): chopping, rock chipping, spear jabs and how much wood they carry all scale. They also **act faster**: a teen swings, jabs and shoots at **1.25×** a kit's rate and an adult at **1.5×** (a kit warrior jabs once a second, a teen every 0.8 s, an adult every 0.67 s; archers shoot every 1.5 / 1.2 / 1.0 s; chopping and rock chipping speed up the same way). So four kits into one teen keeps about 94% of their combined output, and sixteen kits into one adult about 84%, and it frees 3 places at the fish each time, so the same dams feed a much stronger family. Free beavers are used first, then workers, then fighters, and the grown one takes the job most of the four had. You can tell them apart at a glance: **kits** are small and light tan, **teens** are a true brown and about 25% bigger, and **adults** are a deep brownish gray and 25% bigger again (bigger than you).
 - The 🦫 Family section has three tabs, **Kits / Teens / Adults**. The tab you pick is the kind that + and − (and Q / E) move, so you can put, say, adults on the spears and kits on the axes. Each job row lists how many of each kind it has.
 - 🧺 The bar under your HP is the **field load**: all the wood your workers are carrying right now, against how much they can hold.
@@ -56,6 +56,14 @@ Every track is a long row of small upgrades. **Ten upgrades make a tier**: nine 
 
 The archers' two tracks have the same number of tiers and upgrades as the warriors' two, at the same prices.
 
+**Demolition** (job: demolition beaver)
+
+| Track | Tiers | First step of each tier costs |
+|---|---|---|
+| 🧨 **Blast** (50 upgrades) | Dynamite stick 20 cliff damage a throw · Twin sticks 36 · Dynamite bundle 65 · Powder keg 115 · Nitro barrel 200. +7% a step. A blast's leftover damage spills into the cliff blocks around it: 1 block out at first, +1 a tier (5 at the top). | 75 · 375 · 1,875 · 6,250 · 17,500 |
+
+Blast costs the same as the workers' Rock track.
+
 There are no machines: an older version had trucks, harvesters, grinders, war machines and an Earth Mover. A save from then keeps its tracks at their top hand tier and gets back the wood it spent on machine tiers and the Earth Mover.
 
 Rough pace with no fights, leading the crew through fresh forest in short walks (measured before prices went up 25%): 2 workers with teeth bring in about 30–50 wood a minute; 6 with flint hatchets up to about 200; 16 with iron axes about 800–1,500; 30 with chainsaws about 7,000–20,000. How you lead matters a lot: the numbers swing by 2–3× with how often you move on.
@@ -65,6 +73,16 @@ Rough pace with no fights, leading the crew through fresh forest in short walks 
 - 🪓 **Chopping: the fan.** Workers follow you in a **fan in front of you**: arcs of spots, ring after ring as the crew grows, each worker chopping the trees around its own spot. Walk and the fan sweeps a swath in the direction you're heading; turn and it swings round. **Stand still** and the fan stays where it is: each worker clears the trees farther out around its spot (up to about 175 px from it, including trees beside you and just behind you), comes back, and then stands and waits for you to lead on. While you walk they only take trees ahead of you, within about 100 px of their spots. They never go far (about 250–300 px from you at most), so you clear land by pointing them at it: walk nonstop with weak tools and they can't keep up with the chopping; pause and they finish what's in reach. The wood goes into each worker's own load. When it's full they walk the load to the nearest dam themselves, stash it at that dam's bonus, and hurry back. Kits find their way around cliffs. A worker that dies loses what it was carrying.
 - 🧺 **Hauling.** A worker with a full load walks it to the nearest dam, and that walk is the only time its load slows it down. How much depends on how grown it is: a full load costs a **kit 50%** of its pace, a **teen 25%** and an **adult nothing** (a wheelbarrow or better halves that). Once it has dumped the wood it runs back to the crew faster than it walks: a **kit at 1.5×** a kit's normal pace, a **teen at 2×**, an **adult at 3×**. Over a 1,300 px trip a kit takes about 15 s out and 5 s back, a teen 10 s and 3.6 s, an adult 8 s and 2.4 s. A load doesn't slow a worker while it follows you, chops, or holds formation in Defensive or Retreat.
 - ⛏️ **Chipping rock on foot.** Cliffs have 100 HP a block. Walk up to a cliff and face it: up to **6 workers** line up and chip the block in front of you. With stone picks that's 33 seconds a block for a full crew of 6; with rock drills about 3. The block turns to rubble you can walk, swim and dig canals through, for good. A half-chipped block heals if you reload.
+
+## Demolition beavers
+
+- 🧨 A demolition beaver does one thing: it **throws dynamite at cliff blocks**. It can't chop, carry or fight, and it has a worker's health (45 as a kit).
+- With nothing to blast it stands in the ranks behind you, after the archers. When a cliff block is within about **190 px of you** it walks to the open ground beside it and throws from up to **120 px** away, once every **3 seconds**. While you walk it only blasts what's ahead of you; while you stand it blasts all round.
+- A cliff block has 100 HP and a stick does **20**, so a single kit with no upgrades clears a block in **5 throws** (about 13 seconds). For comparison, a full crew of 6 workers with stone picks takes 33 seconds a block, so one demolition kit is worth about 13 workers at rock, but it brings in no wood.
+- It grows up like the others: a teen does 3× the damage and throws every 2.4 s (a block in 2 throws), an adult 9× every 2 s (a block a throw, with 80 left over).
+- **Leftover damage spills**: whatever a blast has left after its block is gone goes into the cliff blocks around it, nearest first. An adult with a Nitro barrel can open about 14 blocks with one throw.
+- Dynamite hurts nothing but rock: not trees, not enemies, not your family.
+- In 🛡️ Defensive and 🏃 Retreat they hold their ranks and throw nothing. Inside a dam they sleep with everyone else.
 
 ## Fighters
 

@@ -431,8 +431,8 @@ function treeAt(cx, cy) {
 }
 
 // ---------- state ----------
-// Kits do everything: you only lead. Three jobs: workers, and two kinds of fighter (warriors up close, archers
-// from range), each with long upgrade tracks.
+// Kits do everything: you only lead. Four jobs: workers, two kinds of fighter (warriors up close, archers from
+// range) and demolition beavers (dynamite for cliffs), each with long upgrade tracks.
 // A track's level l is the number of upgrades bought. Every TIER_N levels is a new tier: a better hand tool.
 const TIER_N = 10;
 const TRACKS = [
@@ -451,9 +451,12 @@ const TRACKS = [
     tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🎯', 'Longbow']] },
   { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', costs: [50, 200, 800, 3000, 10000],
     tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Studded leather'], ['🪶', 'Feather mantle']] },
+  // demolition beavers: one track, priced like the workers' Rock
+  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', costs: [60, 300, 1500, 5000, 14000],
+    tiers: [['🧨', 'Dynamite stick'], ['🧨', 'Twin sticks'], ['🎇', 'Dynamite bundle'], ['💣', 'Powder keg'], ['🛢️', 'Nitro barrel']] },
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it
-const HOTKEYS = ['chop', 'haul', 'rock', 'arms', 'armor', 'dam', 'bow', 'garb'];
+const HOTKEYS = ['chop', 'haul', 'rock', 'arms', 'armor', 'dam', 'bow', 'garb', 'blast'];
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
 const trackMax = id => TR[id].tiers.length * TIER_N - 1;                      // the last level: top tier, 10/10
 const tierOf = (id, l = state.lv[id]) => Math.floor(l / TIER_N);
@@ -481,6 +484,13 @@ const kitHeavy = b => BURDEN[b.age || 0] * (handLv('haul') >= 3 * TIER_N ? 0.5 :
 // the block you're facing. +7% a level inside a tier.
 const ROCK_DPS = [0.5, 0.9, 1.6, 2.8, 5], ROCK_CREW = 6;
 const kitRock = (l = state.lv.rock) => { l = handLv('rock', l); return ROCK_DPS[Math.floor(l / TIER_N)] * Math.pow(1.07, l % TIER_N); };
+// Blast, per tier: cliff damage one stick of dynamite does (a block has CLIFF_HP 100), × the thrower's age. +7% a
+// level inside a tier. A kit at level 0 does 20, so a block takes 5 throws; a worker kit with a stone pick does 0.5
+// a second. What a blast has left over after its block spills into the cliff blocks around it, nearest first, as
+// far as blastReach() blocks out (1 at first, +1 a tier).
+const BLAST_DMG = [20, 36, 65, 115, 200];
+const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * Math.pow(1.07, l % TIER_N); };
+const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
   { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +6 kits of fish · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 50, g: 1.55, max: 9999 },
@@ -506,8 +516,8 @@ const garbHp = (l = state.lv.garb) => Math.round(BOW_HP * baseHp(l));
 // BOW_CD seconds, flying at ARROW_SPEED. Arrows reach an eagle at any height, but can't hit wasps.
 const BOW_RANGE = 230, BOW_CD = 1.5, ARROW_SPEED = 640;
 const isFighter = b => b.job === 'warrior' || b.job === 'archer';
-const JOBS = ['idle', 'worker', 'warrior', 'archer']; // the order jobs are saved in
-const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer' };
+const JOBS = ['idle', 'worker', 'warrior', 'archer', 'demo']; // the order jobs are saved in (new ones go on the end)
+const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer', demo: 'blaster' };
 // Warriors surround a foe: RING_N evenly spaced slots in reach (RING_R out), extras wait on an outer
 // ring. FOE_GUARD caps jabs per foe to about one per slot per second, however many crowd in.
 const RING_N = 6, RING_R = 38, RING_OUT_R = 74, FOE_GUARD = 0.16;
@@ -532,12 +542,12 @@ const cost = (u, l) => Math.ceil(UP_X * u.base * Math.pow(u.g, l));
 
 const state = {
   wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
-  lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, bow: 0, garb: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
+  lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
-  fam: { idle: 0, worker: 2, warrior: 0, archer: 0 }, // kits by job; a new game starts with 2 workers
+  fam: { idle: 0, worker: 2, warrior: 0, archer: 0, demo: 0 }, // kits by job; a new game starts with 2 workers
   mates: 0,      // females found so far (each one is farther out)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, up to FOLLOW_MAX following
   felled: new Set(),
@@ -567,7 +577,7 @@ const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night c
 const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
 const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
-const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer;
+const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, rock, jab) and load, so four-into-one gives up a quarter of the raw output and
 // frees three places at the fish. b.age: 0 kit, 1 teen, 2 adult.
@@ -687,7 +697,7 @@ function decodeFelled(str) {
 
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
-const famAge = { idle: [0, 0, 0], worker: [2, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
+const famAge = { idle: [0, 0, 0], worker: [2, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0], demo: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
@@ -739,7 +749,7 @@ function load() {
     state.lv.dam = Math.max(0, lv.dam | 0);
     const fam = s.fam || {};
     // fa: [idle, worker, warrior, archer] × [kits, teens, adults]. A save without it (before growing up) is all
-    // kits, and one from before archers has no fourth row (no archers).
+    // kits, and one from before archers or demolition beavers has no row for them (none of that kind).
     JOBS.forEach((j, i) => {
       const a = Array.isArray(s.fa) && Array.isArray(s.fa[i]) ? s.fa[i] : [fam[j] | 0, 0, 0];
       famAge[j] = [0, 1, 2].map(k => Math.max(0, a[k] | 0));
@@ -767,7 +777,7 @@ function save() {
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
     v: 3, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
-    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
+    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
@@ -800,13 +810,13 @@ function newKit(job, x, y, age = 0) {
 // Build the family from the saved job counts.
 function syncBuddies() {
   buddies.length = 0;
-  for (const job of ['worker', 'warrior', 'archer', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
+  for (const job of ['worker', 'warrior', 'archer', 'demo', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
     newKit(job, DAM_X + (Math.random() - .5) * 80, DAM_Y + (Math.random() - .5) * 40, age);
   }
 }
 syncBuddies();
 const nag = (msg) => { if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, msg, '#ffd678', 15); } };
-// You hand out three jobs: + makes a free kit a worker, a warrior or an archer, − sends one home to rest.
+// You hand out four jobs: + makes a free kit a worker, a warrior, an archer or a demolition beaver, − sends one home to rest.
 const onFoot = (job, age) => buddies.filter(b => b.job === job && (age === undefined || (b.age || 0) === age)).sort((p, q) => (p.down - q.down) || (inSafeZone(q.x, q.y) - inSafeZone(p.x, p.y)));
 // age: which kind to move (0 kit, 1 teen, 2 adult); the panel passes the one picked in its tabs
 let selAge = 0;
@@ -821,21 +831,21 @@ function assign(job, dir, age = selAge) {
   }
   const to = dir > 0 ? job : 'idle', f = b.hp / maxHpOf(b);
   state.fam[b.job]--; state.fam[to]++;
-  b.job = to; b.target = null; b.hauling = false; b.hp = f * maxHpOf(b);
-  floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ warrior!' : to === 'archer' ? '🏹 archer!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : to === 'archer' ? '#a8d8ff' : '#fff3a0', 13);
+  b.job = to; b.target = null; b.hauling = false; b.rockT = null; b.hp = f * maxHpOf(b);
+  floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ warrior!' : to === 'archer' ? '🏹 archer!' : to === 'demo' ? '🧨 demolition!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : to === 'archer' ? '#a8d8ff' : '#fff3a0', 13);
   refreshUI(); save();
 }
 // Growing up: GROW_N of one kind become one of the next, for good. Free ones go first, then workers, then
 // warriors, then archers; the grown one takes the job most of them had (a tie: worker, then warrior, then archer), keeps their wood, and steps out beside you at full health.
 function growUp(age = selAge) {
   if (age >= 2) return;
-  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age)];
+  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age), ...onFoot('demo', age)];
   if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
-  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0 };
+  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 };
   let carry = 0;
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
-  const job = ['warrior', 'archer', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then warrior, then archer
+  const job = ['warrior', 'archer', 'demo', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then warrior, then archer, then demolition
   const b = newKit(job, player.x + (Math.random() - .5) * 40, player.y + 26, age + 1);
   state.fam[job]++; b.carry = Math.min(carry, capOf(b));
   floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} grew into ${age ? 'an' : 'a'} ${AGES[age + 1][0]}!`, '#9bffb0', 19);
@@ -845,7 +855,7 @@ function growUp(age = selAge) {
 }
 // everyone rests: every kit is free
 function restAll() {
-  for (const b of buddies) if (b.job !== 'idle') { state.fam[b.job]--; state.fam.idle++; b.job = 'idle'; b.target = null; b.hauling = false; b.hp = Math.min(b.hp, maxHpOf(b)); }
+  for (const b of buddies) if (b.job !== 'idle') { state.fam[b.job]--; state.fam.idle++; b.job = 'idle'; b.target = null; b.hauling = false; b.rockT = null; b.hp = Math.min(b.hp, maxHpOf(b)); }
   refreshUI(); save();
 }
 
@@ -868,6 +878,7 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'q') assign('worker', 1);
   if (e.key.toLowerCase() === 'e') assign('warrior', 1);
   if (e.key.toLowerCase() === 'r') assign('archer', 1);
+  if (e.key.toLowerCase() === 't') assign('demo', 1);
   if (e.key.toLowerCase() === 'f') cycleStance();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
 });
@@ -919,7 +930,7 @@ function section(id, title, openByDefault) {
   upsEl.appendChild(el);
   return el.querySelector('.secBody');
 }
-const secFam = section('fam', '🦫 Family', true), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Warriors', true), secArch = section('arch', '🏹 Archers', true),
+const secFam = section('fam', '🦫 Family', true), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Warriors', true), secArch = section('arch', '🏹 Archers', true), secDemo = section('demo', '🧨 Demolition', true),
   secDam = section('dam', '🏗️ This Dam', false);
 // Family: who's in the family and what they do
 const famEl = document.createElement('div');
@@ -930,6 +941,7 @@ const KJOBS = [
   { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040' },
   { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a' },
   { j: 'archer', ic: '🏹', nm: 'Archers', key: 'R', col: '#4f9fd8' },
+  { j: 'demo', ic: '🧨', nm: 'Demolition', key: 'T', col: '#a070e0' },
 ];
 // The three tabs pick which kind of beaver (kits, teens, adults) the + and − buttons and Grow up act on.
 famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge" data-a="${a}"><span class="kAgeIc" style="font-size:${[15, 21, 28][a]}px">🦫</span><span class="kAgeTx"><b>${g[2]}</b><small></small></span></button>`).join('')}</div>
@@ -943,11 +955,11 @@ famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge"
   <button class="kAll" id="kAll">🏠 Everyone rests (free every beaver)</button>
   <div class="famNote" id="famNote"></div>`;
 famEl.querySelectorAll('.kB').forEach(b => { b.onclick = () => assign(b.dataset.j, +b.dataset.d); });
-famEl.querySelectorAll('.kAge').forEach(b => { b.onclick = () => { selAge = +b.dataset.a; growArm = -9; refreshUI(); }; });
+famEl.querySelectorAll('.kAge').forEach(b => { b.onclick = () => { selAge = +b.dataset.a; growArm = -1e9; refreshUI(); }; });
 // growing up can't be undone, so the button asks for a second tap
-let growArm = -9;
+let growArm = -1e9; // (not -9: performance.now() starts near 0, so the button looked armed for 4s after loading)
 famEl.querySelector('#kGrow').onclick = () => {
-  if (performance.now() - growArm < 4000) { growArm = -9; growUp(); }
+  if (performance.now() - growArm < 4000) { growArm = -1e9; growUp(); }
   else { growArm = performance.now(); refreshUI(); }
 };
 famEl.querySelector('#kAll').onclick = restAll;
@@ -961,6 +973,7 @@ function trackDesc(id, l) {
   if (id === 'arms') return `jab ${spearDmg(l)} dmg`;
   if (id === 'armor') return `warriors have ${armorHp(l)} HP`;
   if (id === 'bow') return `${T ? 'arrow' : 'stone'} ${bowDmg(l)} dmg, from range`;
+  if (id === 'blast') { const d = demoDmg(l), R = blastReach(l); return `${dmgStr(d)} dmg a stick · ${Math.ceil(CLIFF_HP / d)} to a block · spills ${R} block${R > 1 ? 's' : ''} out`; }
   return `archers have ${garbHp(l)} HP`;
 }
 const trackCards = TRACKS.map((tr, i) => {
@@ -970,7 +983,7 @@ const trackCards = TRACKS.map((tr, i) => {
     <div class="tLadder"></div><div class="tPips">${'<i></i>'.repeat(TIER_N)}</div>
     <button class="up tBuy"><span class="ic">⬆</span><span><div class="nm"></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(tr.id) + 1}]</div></span></button>`;
   el.querySelector('.tBuy').onclick = () => buyTrack(tr.id);
-  ({ worker: secWork, warrior: secFight, archer: secArch })[tr.job].appendChild(el);
+  ({ worker: secWork, warrior: secFight, archer: secArch, demo: secDemo })[tr.job].appendChild(el);
   return el;
 });
 function buyTrack(id) {
@@ -1006,7 +1019,7 @@ function refreshKits(fs, capN) {
     row.querySelector('.kN').textContent = n;
     row.classList.toggle('zero', !n);
     const mix = AGES.map((g, a) => [ageN(k.j, a), g]).filter(x => x[0]).map(([c, g]) => `${c} ${c === 1 ? g[0] : g[1]}`).join(' · ');
-    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop, haul and chip rock near you' : k.j === 'warrior' ? 'tough: fight up close' : 'frail: shoot hard from range');
+    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop, haul and chip rock near you' : k.j === 'warrior' ? 'tough: fight up close' : k.j === 'demo' ? 'blast the cliffs near you' : 'frail: shoot hard from range');
     row.querySelector('[data-d="-1"]').disabled = !n;
     row.querySelector('[data-d="1"]').disabled = !free;
   }
@@ -1021,7 +1034,7 @@ function refreshKits(fs, capN) {
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} become 1 ${N[0]}<small>This can't be undone.</small>`
       : `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} 🐟 · can't be undone</small>`;
   }
-  $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer'));
+  $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer') || roleN('demo'));
 }
 function refreshTracks(safeNow) {
   TRACKS.forEach((tr, i) => {
@@ -1124,6 +1137,7 @@ function refreshUI() {
   badge('work', canBuy(tb('worker')));
   badge('fight', canBuy(tb('warrior')));
   badge('arch', canBuy(tb('archer')));
+  badge('demo', canBuy(tb('demo')));
   badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
   $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood));
   const fol = byState('follow').length, nests = byState('nest');
@@ -1873,11 +1887,12 @@ function pickFoe(b, swat) {
 // front, then teens, then adults, and the ranks open up to fit the biggest beaver in them.
 function escortSpot(b) {
   const of = j => buddies.filter(o => o.job === j && !o.down && o.following).sort((p, q) => (p.age || 0) - (q.age || 0));
-  const W = of('warrior'), A = of('archer'), n = W.length + A.length;
-  let big = 0; for (const o of W) big = Math.max(big, o.age || 0); for (const o of A) big = Math.max(big, o.age || 0);
+  const groups = [of('warrior'), of('archer'), of('demo')], n = groups[0].length + groups[1].length + groups[2].length;
+  let big = 0; for (const g of groups) for (const o of g) big = Math.max(big, o.age || 0);
   const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt(n * 1.5))));
-  const mine = b.job === 'archer' ? A : W, k = Math.max(0, mine.indexOf(b)), r = Math.floor(k / wide);
-  const row = (b.job === 'archer' ? Math.ceil(W.length / wide) : 0) + r, inRow = Math.min(wide, mine.length - r * wide), col = k % wide;
+  const gi = b.job === 'demo' ? 2 : b.job === 'archer' ? 1 : 0, mine = groups[gi], k = Math.max(0, mine.indexOf(b)), r = Math.floor(k / wide);
+  let row = r; for (let i = 0; i < gi; i++) row += Math.ceil(groups[i].length / wide); // each kind starts a new rank behind the last
+  const inRow = Math.min(wide, mine.length - r * wide), col = k % wide;
   const ha = fanA === null ? player.a : fanA, back = (herdBack ? herdBack + gap : ESCORT_BACK) + row * gap, side = (col - (inRow - 1) / 2) * gap;
   return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
 }
@@ -1944,6 +1959,108 @@ function archerAI(b, dt) {
     }
   }
   if (fromP > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
+}
+// ---------- demolition ----------
+// Demolition beavers do one thing: they throw dynamite at cliff blocks. With nothing to blast they stand in the ranks
+// behind you, after the archers (escortSpot). In Natural, each picks a cliff block within DEMO_SEEK px of you (only
+// ahead of you while you walk; all round while you stand), walks to the open ground beside it and throws from up to
+// DEMO_RANGE away, every DEMO_CD seconds (÷ its action speed). A stick does demoDmg() × its age; see blastAt for the
+// spill. In Defensive and Retreat they hold their ranks and blast nothing; in a dam they nap with everyone else.
+// They have a worker's health (BUDDY_HP) and no way to fight.
+const DEMO_RANGE = 120, DEMO_CD = 3, DEMO_SEEK = 190, DEMO_FLY = 0.55;
+const dynas = [];            // dynamite in the air
+const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
+function demoPick(b) {
+  const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL);
+  const ha = fanA === null ? player.a : fanA, ca = Math.cos(ha), sa = Math.sin(ha);
+  let best = null, bs = 1e9;
+  for (let cx = pcx - R; cx <= pcx + R; cx++) for (let cy = pcy - R; cy <= pcy + R; cy++) {
+    if (!isCliff(cx, cy)) continue;
+    const key = cx + ',' + cy, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, dp = Math.hypot(x - player.x, y - player.y);
+    if (dp > DEMO_SEEK || (b.skip && b.skip.has(key))) continue;
+    if (player.moving && (x - player.x) * ca + (y - player.y) * sa < 0) continue;            // walking: only what's ahead
+    if ((cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= CLIFF_HP) continue;          // as good as gone
+    // somewhere to stand: the open cell beside it that's nearest this beaver (none = it's buried inside the cliff)
+    let sx = 0, sy = 0, sd = 1e9;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (isCliff(cx + dx, cy + dy)) continue;
+      const ox = (cx + dx + 0.5) * CELL, oy = (cy + dy + 0.5) * CELL, d = Math.hypot(ox - b.x, oy - b.y);
+      if (d < sd) { sd = d; sx = ox; sy = oy; }
+    }
+    if (sd > 1e8) continue;
+    const sc = sd + dp * 0.5;
+    if (sc < bs) { bs = sc; best = { cx, cy, key, x, y, sx, sy }; }
+  }
+  return best;
+}
+function demoAI(b, dt) {
+  const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
+  let t = b.rockT;
+  if (herding()) t = b.rockT = null;
+  const ha0 = fanA === null ? player.a : fanA;
+  if (t && (!isCliff(t.cx, t.cy) || Math.hypot(t.x - player.x, t.y - player.y) > DEMO_SEEK + 70
+      || (player.moving && (t.x - player.x) * Math.cos(ha0) + (t.y - player.y) * Math.sin(ha0) < -60)
+      || (cliffDmg.get(t.key) || 0) + (blastPend.get(t.key) || 0) >= CLIFF_HP)) t = b.rockT = null; // gone, left behind, walked past, or already dealt with
+  if (!t && !herding() && (b.pickT = (b.pickT || 0) - dt) <= 0) {
+    b.pickT = 0.3 + Math.random() * 0.2;
+    if (b.skip && b.skip.size > 40) b.skip.clear();
+    t = b.rockT = demoPick(b);
+  }
+  b.following = !t;
+  if (!t) {
+    const [tx, ty, ha] = escortSpot(b);
+    const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
+    kitWalk(b, tx, ty, FIGHTER_SPEED * far * (1 + 0.7 * lag), dt, 6);
+    if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
+  } else {
+    const d = Math.hypot(t.x - b.x, t.y - b.y);
+    if (d > DEMO_RANGE) {
+      // off to the open ground beside the block (each beaver a little apart, so a crew doesn't stand in one heap)
+      const j = buddies.indexOf(b) * 2.4;
+      if (!kitWalk(b, t.sx + Math.cos(j) * 14, t.sy + Math.sin(j) * 14, FIGHTER_SPEED * far, dt, 8)) { (b.skip || (b.skip = new Set())).add(t.key); b.rockT = null; } // walled off
+    } else {
+      b.moving = false;
+      b.a += angTo(b.a, Math.atan2(t.y - b.y, t.x - b.x)) * Math.min(1, 12 * dt);
+      if (b.jabCd <= 0) {
+        const dmg = demoDmg() * ageX(b);
+        b.jabCd = DEMO_CD / ageSpd(b); b.jab = 1;
+        dynas.push({ x0: b.x, y0: b.y - 10, x: b.x, y: b.y - 10, tx: t.x, ty: t.y, cx: t.cx, cy: t.cy, key: t.key, dmg, t: 0, sz: AGE_SC[b.age || 0] });
+        blastPend.set(t.key, (blastPend.get(t.key) || 0) + dmg);
+      }
+    }
+  }
+  if (fromP > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; b.rockT = null; }
+}
+// A blast: dmg goes into the block it lands on; whatever is left over after that block is gone carries on into the
+// cliff blocks around it, nearest first, out to blastReach() blocks.
+function blastAt(cx, cy, dmg) {
+  const R = blastReach(), cells = [];
+  for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) {
+    const d = Math.hypot(dx, dy);
+    if (d <= R + 0.5 && isCliff(cx + dx, cy + dy)) cells.push([cx + dx, cy + dy, d]);
+  }
+  cells.sort((p, q) => p[2] - q[2]);
+  for (const [x, y] of cells) {
+    if (dmg <= 0.01) break;
+    const use = Math.min(dmg, CLIFF_HP - (cliffDmg.get(x + ',' + y) || 0));
+    chewCliff(x, y, use, 5); dmg -= use;
+  }
+}
+function updateDynas(dt) {
+  for (let i = dynas.length - 1; i >= 0; i--) {
+    const s = dynas[i];
+    s.t += dt;
+    const k = Math.min(1, s.t / DEMO_FLY);
+    s.x = s.x0 + (s.tx - s.x0) * k; s.y = s.y0 + (s.ty - s.y0) * k - Math.sin(k * Math.PI) * 46; // a lobbed arc
+    if (k < 1) continue;
+    dynas.splice(i, 1);
+    const left = (blastPend.get(s.key) || 0) - s.dmg;
+    if (left > 0.01) blastPend.set(s.key, left); else blastPend.delete(s.key);
+    blastAt(s.cx, s.cy, s.dmg);
+    booms.push({ x: s.tx, y: s.ty, t0: now, r: 30 + 8 * blastReach() });
+    for (let j = 0; j < 8; j++) { const a = Math.random() * 7, v = 60 + Math.random() * 160; parts.push({ x: s.tx, y: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.4 + Math.random() * 0.3, t: 0, c: j % 2 ? '#ffb347' : '#ffe9a8', s: 2 + Math.random() * 4 }); }
+    shake = Math.max(shake, 3);
+  }
 }
 function updateArrows(dt) {
   for (let i = arrows.length - 1; i >= 0; i--) {
@@ -2840,6 +2957,7 @@ function update(dt) {
     }
     if (b.job === 'warrior') { warriorAI(b, dt); continue; }
     if (b.job === 'archer') { archerAI(b, dt); continue; }
+    if (b.job === 'demo') { demoAI(b, dt); continue; }
     const fromP = Math.hypot(b.x - player.x, b.y - player.y);
     const kcap = capOf(b), load = Math.min(1, (b.carry || 0) / kcap);
     const heavy = 1 - kitHeavy(b) * Math.pow(load, 1.3); // only used on the haul to the dam (see BURDEN)
@@ -2939,6 +3057,7 @@ function update(dt) {
   updateWolves(dt);
   updateZombies(dt);
   updateArrows(dt);
+  updateDynas(dt);
   updateEagles(dt);
   updateHunters(dt);
   updateMate(dt);
@@ -3456,6 +3575,27 @@ function drawBeaver(b, scale, tint) {
       ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ex, -ey); ctx.lineTo(ex - 4 + pull, 0); ctx.lineTo(ex, ey); ctx.stroke(); // the string
     }
   }
+  if (b.job === 'demo') {
+    // a hi-vis vest and a yellow hard hat, and what it's about to throw: sticks of dynamite, a keg or a barrel by Blast tier
+    const T = tierOf('blast');
+    ctx.fillStyle = '#f08a24'; ctx.beginPath(); ctx.roundRect(-14, -9, 15, 18, 6); ctx.fill();
+    ctx.fillStyle = '#ffe14d'; ctx.fillRect(-11, -9, 2.5, 18); ctx.fillRect(-5, -9, 2.5, 18);
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(hx - 1, 0, 10, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+    ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(hx - 1, -11); ctx.lineTo(hx - 1, 11); ctx.stroke();      // the brim
+    ctx.beginPath(); ctx.moveTo(hx - 10, 0); ctx.lineTo(hx - 2, 0); ctx.stroke();         // the ridge
+    if (!(b.jab > 0.35)) { // in hand (it has just left the hand right after a throw)
+      if (T >= 3) {
+        ctx.fillStyle = T === 4 ? '#3d4a5c' : '#7a4b25'; ctx.beginPath(); ctx.roundRect(8, 9, 13, 11, 3); ctx.fill();
+        ctx.strokeStyle = T === 4 ? '#ffd23f' : '#3b2412'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(12, 9); ctx.lineTo(12, 20); ctx.moveTo(17, 9); ctx.lineTo(17, 20); ctx.stroke();
+      } else {
+        ctx.fillStyle = '#d5352b';
+        for (let i = 0; i <= T; i++) { ctx.beginPath(); ctx.roundRect(7, 10 + i * 3.4, 14, 3.2, 1.4); ctx.fill(); }
+      }
+      ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(21, 12); ctx.lineTo(25, 10); ctx.stroke();
+      ctx.fillStyle = Math.sin(now * 30 + b.x) > 0 ? '#fff3a0' : '#ff9a3c'; ctx.beginPath(); ctx.arc(25.5, 9.5, 2, 0, 7); ctx.fill(); // the fuse, lit
+    }
+  }
   if (b.bow) {
     ctx.fillStyle = '#ff6fb0';
     ctx.beginPath(); ctx.moveTo(hx - 5, 0); ctx.lineTo(hx - 11, -7); ctx.lineTo(hx - 1, -6); ctx.closePath(); ctx.fill();
@@ -3742,6 +3882,13 @@ function draw() {
     ctx.fillStyle = `rgba(255,220,120,${0.85 * (1 - k)})`; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.3 + k * BR * 1.3, 0, 7); ctx.fill();
     ctx.strokeStyle = `rgba(255,140,40,${1 - k})`; ctx.lineWidth = 6 * (1 - k) + 1; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.4 + k * BR * 1.6, 0, 7); ctx.stroke();
   }
+  for (const s of dynas) { // dynamite in the air: a red stick tumbling end over end, fuse sparking
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.t * 14); ctx.scale(s.sz, s.sz);
+    ctx.fillStyle = '#d5352b'; ctx.beginPath(); ctx.roundRect(-7, -2.5, 14, 5, 2); ctx.fill();
+    ctx.fillStyle = '#8f1f18'; ctx.fillRect(-2, -2.5, 1.5, 5); ctx.fillRect(2, -2.5, 1.5, 5);
+    ctx.fillStyle = Math.sin(now * 40) > 0 ? '#fff3a0' : '#ff9a3c'; ctx.beginPath(); ctx.arc(8.5, 0, 2.6, 0, 7); ctx.fill();
+    ctx.restore();
+  }
   for (const s of arrows) { // archers' shots in flight: a slung stone, or an arrow with a pale fletching
     if (s.stone) { ctx.fillStyle = '#8d8d95'; ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fill(); continue; }
     const cx = Math.cos(s.a), cy = Math.sin(s.a);
@@ -3825,7 +3972,7 @@ function updateNap() {
   else if (napDam && Math.hypot(player.x - napDam.x, player.y - napDam.y) > napDam.r + NAP_OUT) napDam = null;
   if (was === !!napDam) return;
   for (const b of buddies) { b.target = null; b.pickT = 0; }
-  if (state.fam.worker || state.fam.warrior || state.fam.archer)
+  if (state.fam.worker || state.fam.warrior || state.fam.archer || state.fam.demo)
     floatText(player.x, player.y - 40, napDam ? 'Family: nap time 💤' : 'Family: back to work! 🪓', napDam ? '#c9d6ff' : '#fff3a0', 16);
 }
 // one button under every dam: UPGRADES, which opens the Family & Upgrades panel
@@ -4106,7 +4253,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
