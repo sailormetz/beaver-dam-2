@@ -60,7 +60,7 @@ Nothing reads the original game's `db_*` keys. From here on, treat these as play
 
 ## Core systems in `game.js` (search for the `// ----------` section headers)
 
-- **Player:** `update()` handles movement (keys, mouse-hold, touch joystick) and healing. The player never chops, carries or deposits (no auto-chomp, no `weightMult`).
+- **Player:** `update()` handles movement (keys, mouse-hold, touch joystick) and healing. The player never chops, carries or deposits (no auto-chomp, no `weightMult`). `drawBeaver` ends with `drawCrown` when `b === player`: a golden crown on the head, drawn upright on screen whichever way the beaver faces, so the leader stands out from teens (the same brown).
   - **One fixed pace, no speed upgrade.** `SPEED` = 214 px/s is the player's walking speed (× `SWIM` 1.6 in water × storm slow). Everything else is a ratio of it, so tuning that one constant retunes the family: `KIT_SPEED` × 0.81, `FIGHTER_SPEED` × 0.95, `MATE_SPEED` × 0.94, `WASP_PACE` = `SPEED` / 196 (a multiplier on each wasp's own speed). 214 is what the removed Zoomies upgrade gave at level 3; the owner is tuning this number. `load()` refunds the wood an old save spent on Zoomies (`lv.speed`), once.
 - **Upgrade tracks (`TRACKS`, `TR[id]`):** `chop`, `haul`, `rock` (job `worker`) and `arms`, `armor` (job `warrior`). `state.lv[id]` = upgrades bought (0-based).
   - `TIER_N` = 10 upgrades a tier: `tierOf` = floor(l/10), `stepOf` = l % 10, `trackMax` = tiers × 10 − 1, `isTierUp` when the next upgrade starts a new tier. Each track has `tiers: [[icon, name], ...]`, `costs` (the first step of each tier) and `job`. Chop, Haul, Rock and Armor have 5 tiers (levels 0–49), Arms 3 (0–29).

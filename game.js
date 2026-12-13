@@ -3482,6 +3482,22 @@ function drawBeaver(b, scale, tint) {
     ctx.fillStyle = '#d94f93'; ctx.beginPath(); ctx.arc(hx - 5, 0, 2.2, 0, 7); ctx.fill();
   }
   ctx.restore();
+  if (b === player) drawCrown(b.x + Math.cos(b.a) * hx * scale, b.y + bob - 4 + Math.sin(b.a) * hx * scale - 7 * scale, scale);
+}
+// The golden crown on your own beaver's head, so you can pick the leader out of the family at a glance. It's
+// drawn upright whichever way the beaver faces (a crown lying on its side or upside down doesn't read as one).
+function drawCrown(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.beginPath(); // band and three points
+  ctx.moveTo(-9, 4); ctx.lineTo(-10, -5); ctx.lineTo(-5, -0.5); ctx.lineTo(0, -8); ctx.lineTo(5, -0.5); ctx.lineTo(10, -5); ctx.lineTo(9, 4); ctx.closePath();
+  ctx.fillStyle = '#ffd23f'; ctx.fill();
+  ctx.strokeStyle = '#a8740f'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = '#fff1a8'; ctx.fillRect(-8, 1.2, 16, 1.6); // shine along the band
+  ctx.fillStyle = '#ffe680';                                  // a ball on each point
+  for (const [px, py] of [[-10, -5.5], [0, -8.5], [10, -5.5]]) { ctx.beginPath(); ctx.arc(px, py, 1.7, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = '#e0304a'; ctx.beginPath(); ctx.arc(0, -1.5, 1.9, 0, 7); ctx.fill(); // the jewel
+  ctx.restore();
 }
 
 // zombie beaver: grey-green, arms out, red eyes, a ragged lurch; claws up out of the ground when it rises

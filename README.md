@@ -14,6 +14,7 @@ This is a rework of the original game, which is still at https://sailormetz.gith
 ## You only lead
 
 - **Your beaver can't chop or carry.** A new game starts with **2 worker kits**. They work the trees around wherever you stand, so the game is walking your crew to fresh forest, keeping them alive, and choosing what to upgrade.
+- Your beaver is the one wearing the **golden crown** 👑, so you can always pick it out of the family.
 - You have 100 HP. Heal at any dam. Faint and you just wake up at the nearest dam.
 - Outside the quiet woods (below), wasp nests hang in about 2% of trees. When one is chopped, a swarm comes out for 10s (5 a sting). Fighters swat them.
 - There are only **two jobs**, set in the 🦫 Family section (or Q / E): 🪓 **Workers** and 🗡️ **Fighters**. A big number shows your **free beavers** of the picked kind (resting at a dam), and a colour bar shows the split. **+ takes a free kit, − frees one.** 🏠 Everyone rests frees every kit at once.
