@@ -2506,8 +2506,10 @@ function drawStormSky() {
 // Touch one and she follows you; lead up to FOLLOW_MAX at
 // once. Inside any dam ring each takes her own nest spot and they're pregnant at the same time
 // (as long as there's fish for all their kits). After GESTATION each has LITTER kits (one) and wanders off.
-const WILD_N = 4, FOLLOW_MAX = 3, MATE_NEAR = 8, MATE_DROP = 4;
-const mateFar = () => Math.min(24, 16 + state.mates * 0.5);
+// MATE_X pushes the whole ring out: the owner found 8–16 cells too close and asked for about 15% further
+const MATE_X = 1.15;
+const WILD_N = 4, FOLLOW_MAX = 3, MATE_NEAR = 8 * MATE_X, MATE_DROP = 4 * MATE_X;
+const mateFar = () => Math.min(24, 16 + state.mates * 0.5) * MATE_X;
 const mateSide = f => Math.floor(((Math.atan2(f.y - player.y, f.x - player.x) + Math.PI * 2.25) % (Math.PI * 2)) / (Math.PI / 2)); // 0 E, 1 S, 2 W, 3 N
 const onScreen = (x, y, pad = 120) => Math.abs(x - player.x) < VW() / 2 + pad && Math.abs(y - player.y) < VH() / 2 + pad;
 const leavers = [];
