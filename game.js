@@ -69,7 +69,6 @@ const outposts = [];               // built dams: { cx, cy, x, y, lv, pd: [dx, d
 const campOver = new Map();       // hunter camps changed by the player (see huntCamp)
 let campDebt = [];                 // seconds until each razed camp is replaced somewhere new
 let campsDirty = false;
-const chestClear = new Set();      // 'cx,cy' cells kept clear around treasure chests
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
 const CANAL_COST = 100, DAM_MIN_GAP = 12 * CELL;
 const outpostCost = () => Math.round(2000 * Math.pow(1.8, outposts.length));
@@ -371,7 +370,7 @@ function treeAt(cx, cy) {
   if (hash(cx, cy, 1) > 0.62) return null;
   if (campClearing(cx, cy)) return null;
   const key = cx + ',' + cy;
-  if (state.felled.has(key) || chestClear.has(key)) return null;
+  if (state.felled.has(key)) return null;
   const x = (cx + 0.2 + hash(cx, cy, 2) * 0.6) * CELL;
   const y = (cy + 0.2 + hash(cx, cy, 3) * 0.6) * CELL;
   const d = Math.hypot(cx, cy);
@@ -410,7 +409,7 @@ const tierOf = (id, l = state.lv[id]) => Math.floor(l / TIER_N);
 const stepOf = (id, l = state.lv[id]) => l % TIER_N;
 const isTierUp = (id, l = state.lv[id]) => l % TIER_N === TIER_N - 1 && l < trackMax(id); // the next upgrade is a new tier
 // price of going from level l to l + 1: each tier has its own starting price (`costs`), every step inside it is 10%
-// dearer than the last, and the step into a new tier costs 3×. UP_X scales every upgrade price in the game (tracks, dams, gear).
+// dearer than the last, and the step into a new tier costs 3×. UP_X scales every upgrade price in the game (tracks and dams).
 const TRACK_G = 1.1, TIER_X = 3, UP_X = 1.25;
 const trackCost = (id, l = state.lv[id]) => Math.ceil(UP_X * TR[id].costs[tierOf(id, l)] * Math.pow(TRACK_G, stepOf(id, l)) * (isTierUp(id, l) ? TIER_X : 1));
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
@@ -480,10 +479,8 @@ const state = {
   wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0, buddyMode: 'work',
   lv: { chop: 0, haul: 0, rock: 0, arms: 0, armor: 0, bow: 0, garb: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
-  gear: Array(10).fill(0),            // warrior gear levels, one per GEAR item (0 = not found yet)
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
-  equip: { armor: -1, weapon: -1 }, // GEAR index worn in each slot (-1 = none)
   fam: { idle: 0, worker: 2, warrior: 0, archer: 0 }, // kits by job; a new game starts with 2 workers
   mates: 0,      // females found so far (each one is farther out)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, up to FOLLOW_MAX following
@@ -530,31 +527,11 @@ const capOf = b => kitCap() * ageX(b);                                         /
 const ageN = (job, age) => { let n = 0; for (const b of buddies) if (b.job === job && (b.age || 0) === age) n++; return n; };
 const wolves = [];
 // Zombies: slow, tanky undead beavers that come in hordes. Lots of HP, weak bites, shamble at well
-// under half your speed. Two hordes rise each night (at dusk and at midnight) and crumble at dawn;
-// guards rise around every unopened treasure chest whenever you come near, day or night.
+// under half your speed. Two hordes rise each night (at dusk and at midnight) and crumble at dawn.
 const ZOMBIE_HP = 220, ZOMBIE_DMG = 6, ZOMBIE_BITE_CD = 1.2, ZOMBIE_SPEED = 70, ZOMBIE_AGGRO = 650, ZOMBIE_MAX = 90;
 const zombies = [];
-// Warrior gear: 10 treasures out in the wild, each farther than the last (marked ❓ on the map).
-// Opening one unlocks that gear at Lv1 for every warrior; upgrade it to Lv10 at any dam.
-const GEAR = [
-  { id: 'armor', slot: 'armor',  ic: '🛡️', nm: 'Bark Armor',    d: 50,  base: 150, ds: l => `Warriors take ${l * 5}% less damage` },
-  { id: 'sword', slot: 'weapon',  ic: '⚔️', nm: 'Iron Sword',    d: 75,  base: 200, ds: l => `+${l * 3} damage per jab` },
-  { id: 'helm', slot: 'armor',   ic: '⛑️', nm: 'Acorn Helmet',  d: 100,  base: 220, ds: l => `+${l * 15} warrior HP` },
-  { id: 'boots', slot: 'armor',  ic: '👢', nm: 'Swift Boots',   d: 130,  base: 250, ds: l => `+${l * 6}% speed, jabs ${l * 4}% faster` },
-  { id: 'moss', slot: 'armor',   ic: '🌿', nm: 'Moss Cloak',    d: 160,  base: 300, ds: l => `Warriors heal ${(0.5 + 0.5 * l).toFixed(1)} HP/s anywhere` },
-  { id: 'thorns', slot: 'armor', ic: '🌵', nm: 'Thorn Mail',    d: 190, base: 350, ds: l => `Biters take ${3 + 3 * l} back` },
-  { id: 'torch', slot: 'weapon',  ic: '🔥', nm: 'Torch',         d: 225, base: 450, ds: l => `Jabs set foes on fire: ${2 * l}/s for 3s (zombies ×1.5)` },
-  { id: 'musket', slot: 'weapon', ic: '🔫', nm: 'Beaver Musket', d: 260, base: 550, ds: l => `A ${6 + 4 * l}-dmg shot every 2.5s, hits eagles up high` },
-  { id: 'bombs', slot: 'weapon',  ic: '💣', nm: 'Bomb Satchel',  d: 300, base: 650, ds: l => `Lob a bomb every 8s: ${10 + 5 * l} to every foe it lands near` },
-  { id: 'saber', slot: 'weapon',  ic: '✨', nm: 'Glow Saber',    d: 350, base: 800, ds: l => `+${l * 3} dmg, each jab also slices 2 more foes in reach` },
-];
-const GEAR_MAX = 10, GEAR_G = 1.55;
-const gearIx = Object.fromEntries(GEAR.map((g, i) => [g.id, i]));
-// Warriors wear one armor and wield one weapon at a time (state.equip); only those two take effect.
-const gearLv = id => { const i = gearIx[id]; return state.equip[GEAR[i].slot] === i ? state.gear[i] : 0; };
-const equippedSum = () => ['armor', 'weapon'].reduce((a, k) => a + (state.equip[k] >= 0 ? state.gear[state.equip[k]] : 0), 0);
-const gearCost = (g, l) => Math.ceil(UP_X * g.base * Math.pow(GEAR_G, l - 1)); // l → l+1
-const jabDmg = () => spearDmg() + 3 * gearLv('sword') + 3 * gearLv('saber');
+// (Treasure chests and the warrior gear they held are gone: a fighter is what its two tracks make it.)
+const jabDmg = () => spearDmg();
 // Eagles: always out, day and night. Each one owns a territory and circles over it; get too close
 // and it dive-bombs you (or any beaver). Tougher than wolves: more HP, bigger hits, and spears only
 // reach it when it swoops low.
@@ -596,7 +573,7 @@ function pushOutOfZones(e, pad) {
 // ---------- the quiet woods ----------
 // An invisible circle around the home dam where nothing hostile ever appears: the place to learn and build.
 // No wasp nests inside it; eagle territories and hunter camps start far enough past its edge that they can't
-// notice you inside; and no wolf pack, zombie horde, storm beast or chest guard spawns while you are in it
+// notice you inside; and no wolf pack, zombie horde, or storm beast spawns while you are in it
 // (or at a spot inside it). Foes you pick up outside can still follow you in. Nothing is drawn for it.
 const PEACE_R = 40;                                                            // cells from the home dam
 const PEACE_EAGLE = PEACE_R + 6, PEACE_HUNTER = PEACE_R + 9;                   // + an eagle's circle and aggro / a hunter's sight
@@ -689,6 +666,14 @@ function load() {
       for (const id in OLD) for (let l = trackMax(id); l < Math.min((lv[id] | 0), OLD[id].length * TIER_N - 1); l++) back += Math.ceil(OLD[id][Math.floor(l / TIER_N)] * Math.pow(1.1, l % TIER_N) * (l % TIER_N === TIER_N - 1 ? 3 : 1));
       s.wood = (s.wood || 0) + back;
     }
+    // v3 removed treasure chests and warrior gear: the wood a save spent upgrading gear (saved as `g`, one level
+    // per piece, 1 = just found) comes back, once
+    if ((s.v | 0) < 3 && Array.isArray(s.g)) {
+      const BASE = [150, 200, 220, 250, 300, 350, 450, 550, 650, 800];
+      let back = 0;
+      s.g.forEach((lvl, i) => { for (let l = 1; l < Math.min(10, lvl | 0) && i < BASE.length; l++) back += Math.ceil(UP_X * BASE[i] * Math.pow(1.55, l - 1)); });
+      s.wood = (s.wood || 0) + back;
+    }
     for (const t of TRACKS) state.lv[t.id] = Math.max(0, Math.min(trackMax(t.id), lv[t.id] | 0));
     state.lv.dam = Math.max(0, lv.dam | 0);
     const fam = s.fam || {};
@@ -699,11 +684,9 @@ function load() {
       famAge[j] = [0, 1, 2].map(k => Math.max(0, a[k] | 0));
       state.fam[j] = famAge[j][0] + famAge[j][1] + famAge[j][2];
     });
-    if (Array.isArray(s.g)) s.g.forEach((l, i) => { if (i < state.gear.length) state.gear[i] = Math.max(0, Math.min(GEAR_MAX, l | 0)); });
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
     if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(CYCLE, s.st[1]) };
-    if (Array.isArray(s.eq)) { state.equip.armor = s.eq[0]; state.equip.weapon = s.eq[1]; }
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
     const ST = ['wild', 'follow', 'nest'];
@@ -721,10 +704,10 @@ const roleN = j => state.fam[j]; // kits in a role
 function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 2, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
+    v: 3, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle), buddyMode: state.buddyMode,
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0, g: state.gear, eq: [state.equip.armor, state.equip.weapon],
+    dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
   if (buildDirty || nurseries.length) { // nurseries tick, so their progress is written every save
@@ -746,7 +729,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 if (isCliff(Math.floor(state.px / CELL), Math.floor(state.py / CELL))) { state.px = (START_CX + 0.5) * CELL; state.py = 0.5 * CELL; }
 const player = { x: state.px, y: state.py, a: 0, moving: false, chomp: 0, chompT: 0, walk: 0, hp: state.hp };
-const maxHpOf = b => (b.job === 'warrior' ? armorHp() + 15 * gearLv('helm') : b.job === 'archer' ? garbHp() : BUDDY_HP) * ageX(b);
+const maxHpOf = b => (b.job === 'warrior' ? armorHp() : b.job === 'archer' ? garbHp() : BUDDY_HP) * ageX(b);
 function newKit(job, x, y, age = 0) {
   const b = { job, age, hp: 0, down: false, carry: 0, logs: 0, x, y, a: Math.random() * 7, target: null, chompT: Math.random(), chomp: 0, jab: 0, jabCd: 0, walk: 0, moving: false };
   b.hp = maxHpOf(b);
@@ -810,8 +793,7 @@ function restAll() {
 const keys = {};
 window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'm' || (e.key === 'Escape' && mapOpen)) { setMap(!mapOpen); return; }
-  if (e.key.toLowerCase() === 'g' || (e.key === 'Escape' && gearMenuOpen)) { setGearMenu(!gearMenuOpen); return; }
-  if (mapOpen || gearMenuOpen) return;
+  if (mapOpen) return;
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key, 10);
   const hk = HOTKEYS[n - 1];
@@ -908,59 +890,6 @@ famEl.querySelector('#kGrow').onclick = () => {
 };
 famEl.querySelector('#kAll').onclick = restAll;
 secFam.appendChild(famEl);
-// Warrior Gear lives in its own menu (⚔️ button, or G): equip anywhere, upgrade at a dam.
-// The dam panel just links to it.
-const gearEl = document.createElement('button');
-gearEl.className = 'up gearLink';
-gearEl.innerHTML = `<span class="ic">⚔️</span><span><div class="nm">Warrior Gear</div><div class="ds" id="gearLinkDs"></div></span><span><div class="cost">Open ›</div><div class="key">[G]</div></span>`;
-gearEl.onclick = () => setGearMenu(true);
-secFight.appendChild(gearEl);
-const gearMenuEl = document.getElementById('gearMenu'), gearListEl = document.getElementById('gearList');
-let gearMenuOpen = false;
-function setGearMenu(open) {
-  gearMenuOpen = open;
-  gearMenuEl.classList.toggle('hidden', !open);
-  if (open) {
-    if (typeof mapOpen !== 'undefined' && mapOpen) setMap(false);
-    document.getElementById('help').classList.add('hidden');
-    for (const k in keys) keys[k] = false;
-    renderGearMenu();
-  }
-  last = performance.now();
-}
-function equipGear(i) {
-  const g = GEAR[i];
-  if (!state.gear[i]) return;
-  state.equip[g.slot] = state.equip[g.slot] === i ? -1 : i; // tap the worn one again to take it off
-  renderGearMenu(); refreshUI(); save();
-}
-function renderGearMenu() {
-  if (!gearMenuOpen) return;
-  const safe = inSafeZone(player.x, player.y);
-  const slotBox = slot => {
-    const i = state.equip[slot], g = GEAR[i];
-    return `<div class="gSlot"><div class="gSlotT">${slot === 'armor' ? '🛡️ Armor' : '⚔️ Weapon'}</div>` +
-      (g ? `<div class="gSlotI">${g.ic}</div><div class="gSlotN">${g.nm} Lv${state.gear[i]}</div><div class="gSlotD">${g.ds(state.gear[i])}</div>` : `<div class="gSlotI">—</div><div class="gSlotN">Nothing ${slot === 'armor' ? 'worn' : 'equipped'}</div>`) + '</div>';
-  };
-  const card = i => {
-    const g = GEAR[i], l = state.gear[i];
-    if (!l) return `<div class="gCard unknown"><div class="gIc">❓</div><div class="gTx"><b>Unknown treasure</b><span>Somewhere ~${g.d} cells from home · look for ❓ on the 🗺️ map</span></div></div>`;
-    const on = state.equip[g.slot] === i, maxed = l >= GEAR_MAX, c = gearCost(g, l);
-    const upOk = !maxed && safe && state.wood >= c;
-    return `<div class="gCard${on ? ' on' : ''}"><div class="gIc">${g.ic}</div><div class="gTx"><b>${g.nm} <i>Lv${l}</i></b><span>${maxed ? g.ds(l) + ' · MAXED' : g.ds(l) + ' → ' + g.ds(l + 1)}</span></div>` +
-      `<div class="gBtns"><button data-eq="${i}" class="${on ? 'on' : ''}">${on ? '✓ Equipped' : 'Equip'}</button>` +
-      `<button data-up="${i}" ${upOk ? '' : 'disabled'}>${maxed ? 'Maxed' : `⬆ 🪵${fmt(c)}`}</button></div></div>`;
-  };
-  const list = slot => GEAR.map((g, i) => g.slot === slot ? card(i) : '').join('');
-  const found = state.gear.filter(l => l).length;
-  gearListEl.innerHTML = `<div class="gSlots">${slotBox('armor')}${slotBox('weapon')}</div>` +
-    `<div class="gNote">All your warriors wear the same loadout: one armor and one weapon (archers travel light and wear none). ${found}/${GEAR.length} treasures found. ${safe ? 'You\'re at a dam: upgrades available.' : '⬆ Upgrades only at a dam.'}</div>` +
-    `<h4>🛡️ Armor</h4>${list('armor')}<h4>⚔️ Weapons</h4>${list('weapon')}`;
-  gearListEl.querySelectorAll('[data-eq]').forEach(b => { b.onclick = () => equipGear(+b.dataset.eq); });
-  gearListEl.querySelectorAll('[data-up]').forEach(b => { b.onclick = () => { buyGear(+b.dataset.up); renderGearMenu(); }; });
-}
-document.getElementById('gearBtn').onclick = () => setGearMenu(true);
-document.getElementById('gearX').onclick = () => setGearMenu(false);
 // Tracks: one card each. What the tool does at level l, in a few words (used for "now → next").
 function trackDesc(id, l) {
   const T = tierOf(id, l);
@@ -1058,23 +987,6 @@ function refreshTracks(safeNow) {
     ub.disabled = maxed || state.wood < c || !safeNow;
   });
 }
-function buyGear(i) {
-  const g = GEAR[i], l = state.gear[i];
-  if (!l || l >= GEAR_MAX) return;
-  if (!inSafeZone(player.x, player.y)) {
-    if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, '🔒 Upgrades only in a safe zone', '#ffd678', 15); }
-    return;
-  }
-  const c = gearCost(g, l);
-  if (state.wood < c) return;
-  state.wood -= c; state.gear[i]++;
-  floatText(player.x, player.y - 50, `${g.ic} ${g.nm} Lv${state.gear[i]}!`, '#ffe08a', 18);
-  refreshUI(); save();
-}
-function refreshGear() {
-  const nm = slot => state.equip[slot] >= 0 ? `${GEAR[state.equip[slot]].ic} Lv${state.gear[state.equip[slot]]}` : '—';
-  $('gearLinkDs').textContent = `Armor ${nm('armor')} · Weapon ${nm('weapon')} · ${state.gear.filter(l => l).length}/${GEAR.length} found`;
-}
 let lockNag = -9;
 const btns = UPS.map((u, i) => {
   const b = document.createElement('button');
@@ -1135,7 +1047,6 @@ function refreshUI() {
     b.querySelector('.cost').textContent = maxed ? '—' : '🪵' + fmt(c);
     b.disabled = maxed || state.wood < c || !safeNow;
   });
-  refreshGear();
   refreshTracks(safeNow);
   refreshBuild();
   $wood.textContent = '🪵 ' + fmt(Math.floor(state.wood));
@@ -1522,13 +1433,9 @@ function biteBeaver(w, t) {
   w.biteCd = WOLF_BITE_CD; w.bite = 1; w.lungeT = 0;
   hurtBeaver(t, WOLF_DMG, w);
 }
-// src: whoever did it, so Thorn Mail can hit back
+// src: whoever did it (not used now; callers still pass it)
 function hurtBeaver(t, amt, src) {
   if (t === player) { hurtPlayer(amt); return; }
-  if (t.job === 'warrior') {
-    amt = Math.max(1, Math.round(amt * (1 - 0.05 * gearLv('armor'))));
-    if (src && gearLv('thorns')) hitFoe(src, 3 + 3 * gearLv('thorns'), t);
-  }
   t.hp -= amt;
   floatText(t.x, t.y - 26, '-' + amt, '#ff5a4a', 14);
   if (t.hp <= 0) killKit(t);
@@ -1913,7 +1820,7 @@ function escortSpot(b) {
   return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
 }
 function warriorAI(b, dt) {
-  const spd = FIGHTER_SPEED * (1 + 0.06 * gearLv('boots'));
+  const spd = FIGHTER_SPEED;
   const [foe, kind] = pickFoe(b, true);
   b.following = !foe;
   b.foe = kind === 'wasp' ? null : foe;
@@ -1940,21 +1847,11 @@ function warriorAI(b, dt) {
   const fd = foe ? Math.hypot(foe.x - b.x, foe.y - b.y) : Infinity;
   if (foe && b.jabCd <= 0 && fd < (kind === 'wasp' ? 32 : 46) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
       && (kind === 'wasp' || !(foe.guardT > now))) { // no gang-jabbing: one jab per FOE_GUARD per foe
-    b.jabCd = JAB_CD * (1 - 0.04 * gearLv('boots')); b.jab = 1;
+    b.jabCd = JAB_CD; b.jab = 1;
     if (kind !== 'wasp') foe.guardT = now + FOE_GUARD;
     if (kind === 'wasp') { wasps.splice(wasps.indexOf(foe), 1); tally(); floatText(foe.x, foe.y - 10, 'splat!', '#ffe14d', 13); }
-    else {
-      const dmgNow = jabDmg() * ageX(b), torch = gearLv('torch');
-      const struck = [foe];
-      // Glow Saber: the swing slices every other foe within reach too
-      if (gearLv('saber')) struck.push(...foesNear(b.x, b.y, 58).filter(o => o !== foe).slice(0, 2));
-      for (const o of struck) {
-        if (torch) { o.burnT = 3; o.burnDps = 2 * torch; o.burnBy = b; }
-        hitFoe(o, o === foe ? dmgNow : Math.round(dmgNow * 0.5), b);
-      }
-    }
+    else hitFoe(foe, jabDmg() * ageX(b), b);
   }
-  if (foe && kind !== 'wasp') gearShots(b, foe);
   if (Math.hypot(b.x - player.x, b.y - player.y) > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
 }
 // ---------- archers ----------
@@ -2004,25 +1901,8 @@ function updateArrows(dt) {
     s.a = Math.atan2(dy, dx); s.x += dx / d * step; s.y += dy / d * step;
   }
 }
-// ranged gear: the musket fires at the foe (eagles up high too); the satchel lobs a bomb into the crowd
-function gearShots(b, foe) {
-  const fd = Math.hypot(foe.x - b.x, foe.y - b.y), gun = gearLv('musket'), bomb = gearLv('bombs');
-  b.gunCd = (b.gunCd || 0); b.bombCd = (b.bombCd || 0);
-  if (gun && b.gunCd <= 0 && fd < 260) {
-    b.gunCd = 2.5;
-    const fy = foe.y - 10 - (foe.alt || 0) * 70;
-    bolts.push({ x1: b.x, y1: b.y - 12, x2: foe.x, y2: fy, t0: now });
-    for (let i = 0; i < 4; i++) parts.push({ x: b.x, y: b.y - 12, vx: (Math.random() - .5) * 60, vy: -30 - Math.random() * 40, life: 0.4, t: 0, c: '#d8d8d8', s: 3 });
-    hitFoe(foe, 6 + 4 * gun, b, true);
-  }
-  if (bomb && b.bombCd <= 0 && fd < 240 && (!foe.alt || foe.alt < 0.5)) {
-    b.bombCd = 8;
-    bombs.push({ x0: b.x, y0: b.y - 10, x1: foe.x, y1: foe.y, t: 0, dmg: 10 + 5 * bomb, by: b });
-  }
-}
-
-// ---------- foes (shared by gear) ----------
-// every foe a warrior's gear can hit: risen zombies, wolves still fighting, hunters, eagles low enough
+// ---------- foes ----------
+// every foe near a spot that can be hit from the ground (lightning uses it): risen zombies, wolves still fighting, hunters, eagles low enough
 function foesNear(x, y, r) {
   const out = [];
   for (const z of zombies) if (z.rise >= 1 && Math.hypot(z.x - x, z.y - y) < r) out.push(z);
@@ -2032,7 +1912,7 @@ function foesNear(x, y, r) {
   for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk') && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
   return out;
 }
-// air: the musket can hit an eagle at any height
+// air: an arrow can hit an eagle at any height
 function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
   if (zombies.includes(f)) hitZombie(f, amt, from);
@@ -2041,30 +1921,6 @@ function hitFoe(f, amt, from, air) {
   else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt, from);
   else if (beasts.includes(f)) hitBeast(f, amt, from);
 }
-const bolts = [];  // musket tracers
-const bombs = [];  // { x0, y0, x1, y1, t, dmg, by } in flight
-function updateGearFx(dt) {
-  for (const b of buddies) { if (b.gunCd > 0) b.gunCd -= dt; if (b.bombCd > 0) b.bombCd -= dt; }
-  for (let i = bombs.length - 1; i >= 0; i--) {
-    const m = bombs[i]; m.t += dt;
-    if (m.t < 0.6) continue;
-    bombs.splice(i, 1);
-    for (const f of foesNear(m.x1, m.y1, 60)) hitFoe(f, m.dmg, m.by);
-    booms.push({ x: m.x1, y: m.y1, t0: now, r: 45 });
-    for (let k = 0; k < 18; k++) { const a = Math.random() * 7, v = 80 + Math.random() * 160; parts.push({ x: m.x1, y: m.y1 - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.5 + Math.random() * 0.4, t: 0, c: k % 3 ? '#ffb347' : '#555', s: 3 + Math.random() * 3 }); }
-    shake = Math.max(shake, 3);
-  }
-  // burning foes (Torch)
-  for (const arr of [zombies, wolves, hunters, eagles, beasts]) for (const f of arr.slice()) {
-    if (!(f.burnT > 0)) continue;
-    f.burnT -= dt;
-    f.burnAcc = (f.burnAcc || 0) + f.burnDps * dt * (arr === zombies ? 1.5 : 1);
-    if (Math.random() < 0.3) parts.push({ x: f.x + (Math.random() - .5) * 16, y: f.y - 14, vx: (Math.random() - .5) * 20, vy: -50, life: 0.4, t: 0, c: Math.random() < 0.5 ? '#ff8a3d' : '#ffe14d', s: 3 });
-    if (f.burnAcc >= 6) { const n = Math.floor(f.burnAcc); f.burnAcc -= n; hitFoe(f, n, f.burnBy || player, true); }
-  }
-}
-// Healing Moss: warriors heal a little everywhere, not just at a dam
-function mossHeal(b, dt) { const l = gearLv('moss'); if (l && b.job === 'warrior') b.hp = Math.min(maxHpOf(b), b.hp + (0.5 + 0.5 * l) * dt); }
 
 // ---------- zombies ----------
 function spawnZombie(x, y, extra) {
@@ -2075,8 +1931,8 @@ function spawnZombie(x, y, extra) {
 }
 // a horde rises out of the ground off-screen, in one clump, and shambles toward you
 function spawnHorde() {
-  // bigger families and better-armed warriors draw bigger hordes (Lv10 armor + Lv10 weapon adds 25)
-  const n = Math.min(45, 6 + Math.floor(famSize() / 3) + Math.floor(equippedSum() * 1.25));
+  // bigger families draw bigger hordes
+  const n = Math.min(45, 6 + Math.floor(famSize() / 3));
   for (let tries = 0; tries < 20; tries++) {
     const a = Math.random() * Math.PI * 2, dist = 760 + Math.random() * 200;
     const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
@@ -2113,8 +1969,8 @@ function updateZombies(dt) {
     const z = zombies[i];
     z.biteCd -= dt; z.bite = Math.max(0, z.bite - dt * 4); z.hurt = Math.max(0, z.hurt - dt);
     const pd = Math.hypot(z.x - player.x, z.y - player.y);
-    // night hordes crumble in the morning sun; guards sink back once you've left their chest
-    if ((z.night && day) || (z.guard !== undefined && pd > 1700)) {
+    // night hordes crumble in the morning sun
+    if (z.night && day) {
       z.dust = (z.dust || 0) + dt;
       if (Math.random() < 0.4) parts.push({ x: z.x + (Math.random() - .5) * 16, y: z.y - 10, vx: (Math.random() - .5) * 30, vy: -30, life: 0.6, t: 0, c: '#8a8a7a', s: 4 });
       if (z.dust > 1.6 || pd > 1700) { zombies.splice(i, 1); continue; }
@@ -2130,11 +1986,6 @@ function updateZombies(dt) {
       for (const t of targets) { const d = Math.hypot(t.x - z.x, t.y - z.y); if (d < best) { best = d; z.target = t; } }
     }
     let tx, ty, sp = ZOMBIE_SPEED;
-    if (z.guard !== undefined) {
-      const c = chests[z.guard], cd = Math.hypot(z.x - c.x, z.y - c.y);
-      if (cd > 480) z.target = null; // guards don't stray far from their chest
-      if (!z.target) { z.lurch += dt * 0.3; tx = c.x + Math.cos(z.lurch + i) * 110; ty = c.y + Math.sin(z.lurch + i) * 110; sp *= 0.5; }
-    }
     if (z.target) {
       tx = z.target.x; ty = z.target.y;
       if (Math.hypot(tx - z.x, ty - z.y) < 26 && z.biteCd <= 0) { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(z.target, ZOMBIE_DMG, z); }
@@ -2604,66 +2455,6 @@ function drawStormSky() {
   }
 }
 
-// ---------- treasure chests (warrior gear) ----------
-// One chest per gear item, at a fixed spot GEAR[i].d cells from home, spread around the compass.
-const chests = [];
-function placeChests() {
-  GEAR.forEach((g, i) => {
-    const ang = i * 2.39996 + hash(i, 3, 977) * 0.6; // golden-angle spread so they're all over the map
-    let best = null;
-    for (let k = 0; k < 400 && !best; k++) {
-      const rr = g.d + (k % 20) * 0.6 - 6, a = ang + Math.floor(k / 20) * 0.05 * (k % 2 ? 1 : -1);
-      const cx = Math.round(Math.cos(a) * rr), cy = Math.round(Math.sin(a) * rr);
-      if (Math.abs(cx - riverXf(cy)) < 5) continue;
-      let ok = true;
-      for (let oy = -1; oy <= 1 && ok; oy++) for (let ox = -1; ox <= 1 && ok; ox++) if (rawTerrain(cx + ox, cy + oy) === T_CLIFF || isWater(cx + ox, cy + oy)) ok = false;
-      if (ok) best = { cx, cy };
-    }
-    best = best || { cx: Math.round(Math.cos(ang) * g.d), cy: Math.round(Math.sin(ang) * g.d) };
-    chests.push({ i, cx: best.cx, cy: best.cy, x: (best.cx + 0.5) * CELL, y: (best.cy + 0.5) * CELL, guarded: false });
-    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) chestClear.add((best.cx + ox) + ',' + (best.cy + oy));
-  });
-}
-placeChests();
-// saves from before slots: wear the best-levelled armor and weapon you've found; drop anything invalid
-for (const slot of ['armor', 'weapon']) {
-  const cur = state.equip[slot];
-  if (!(cur >= 0 && GEAR[cur] && GEAR[cur].slot === slot && state.gear[cur] > 0)) {
-    let best = -1; GEAR.forEach((g, i) => { if (g.slot === slot && state.gear[i] > 0 && (best < 0 || state.gear[i] > state.gear[best])) best = i; });
-    state.equip[slot] = best;
-  }
-}
-const chestOpen = c => state.gear[c.i] > 0;
-function updateChests() {
-  for (const c of chests) {
-    if (chestOpen(c)) continue;
-    const pd = Math.hypot(c.x - player.x, c.y - player.y);
-    // guards rise when you come near (again, if you left and came back)
-    const alive = zombies.some(z => z.guard === c.i);
-    if (pd < 750 && !alive && !c.guarded && !inPeace(player.x, player.y)) {
-      c.guarded = true;
-      const n = 4 + c.i * 2; // 4 at the nearest chest, 22 at the farthest
-      for (let k = 0; k < n; k++) {
-        const a = k / n * Math.PI * 2, rr = 70 + Math.random() * 90;
-        spawnZombie(c.x + Math.cos(a) * rr, c.y + Math.sin(a) * rr, { guard: c.i });
-      }
-      floatText(player.x, player.y - 100, `🧟 Treasure guards are rising! (${n})`, '#b6e388', 20);
-    }
-    if (pd > 1700) c.guarded = false;
-    if (pd < 44) openChest(c);
-  }
-}
-function openChest(c) {
-  const g = GEAR[c.i];
-  state.gear[c.i] = 1;
-  const slotFree = state.equip[g.slot] < 0;
-  if (slotFree) state.equip[g.slot] = c.i;
-  for (let k = 0; k < 40; k++) { const a = Math.random() * 7, v = 60 + Math.random() * 200; parts.push({ x: c.x, y: c.y - 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, life: 0.9 + Math.random() * 0.6, t: 0, c: k % 3 ? '#ffd23f' : '#fff3a0', s: 3 + Math.random() * 3 }); }
-  floatText(c.x, c.y - 70, `${g.ic} FOUND: ${g.nm.toUpperCase()}!`, '#ffd23f', 26);
-  floatText(c.x, c.y - 44, slotFree ? `Equipped! ${g.ds(1)}` : `New ${g.slot}: equip it in the ⚔️ Gear menu`, '#fff3dc', 15);
-  shake = Math.max(shake, 8);
-  refreshUI(); save();
-}
 
 // ---------- wild females ----------
 // WILD_N females wait out in the woods at a time, around a random dam: some close, some far (the far
@@ -2955,7 +2746,6 @@ function update(dt) {
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * (stormIs('S') ? 1 - 0.5 * stormAt(b.x, b.y) : 1) * dt);
-    mossHeal(b, dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
     if (b.down || state.buddyMode === 'sleep' || b.job === 'idle') {
       // go home to the dam: wounded kits until fully healed, sleeping/unassigned ones until given work
@@ -3053,9 +2843,7 @@ function update(dt) {
   updateCycle(dt);
   updateWolves(dt);
   updateZombies(dt);
-  updateGearFx(dt);
   updateArrows(dt);
-  updateChests();
   updateEagles(dt);
   updateHunters(dt);
   updateMate(dt);
@@ -3534,25 +3322,13 @@ function drawBeaver(b, scale, tint) {
     }
   }
   if (b.job === 'warrior') {
-    // their Armor tier shows as a vest (chest armor from a treasure is drawn over it), their Arms tier as the spear
+    // their Armor tier shows as a vest, their Arms tier as the spear
     const aT = tierOf('armor'), sT = Math.floor(handLv('arms') / TIER_N);
     if (aT >= 1) { ctx.fillStyle = ['', '#a8763e', '#6b4a2a', '#8a8f98', '#c9d2dc'][aT]; ctx.beginPath(); ctx.roundRect(-13, -10, 18, 20, 5); ctx.fill(); if (aT >= 3) { ctx.strokeStyle = '#5a6068'; ctx.lineWidth = 1; for (const py of [-4, 3]) { ctx.beginPath(); ctx.moveTo(-13, py); ctx.lineTo(5, py); ctx.stroke(); } } }
-    // gear shows on every warrior: armour plates, helmet (else the red headband), musket on the back,
-    // and the best blade they have (glow saber > iron sword > wooden spear), thrust forward on a jab
-    if (gearLv('armor')) { ctx.fillStyle = '#6b4a2a'; ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1; for (const py of [-7, 0, 7]) { ctx.beginPath(); ctx.roundRect(-12, py - 3, 16, 6, 2); ctx.fill(); ctx.stroke(); } }
-    if (gearLv('musket')) { ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-16, -12); ctx.lineTo(10, 8); ctx.stroke(); ctx.strokeStyle = '#888'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(4, 3); ctx.lineTo(14, 11); ctx.stroke(); }
-    if (gearLv('helm')) { ctx.fillStyle = '#9aa0a8'; ctx.beginPath(); ctx.arc(hx - 2, 0, 9, Math.PI / 2, Math.PI * 1.5); ctx.fill(); ctx.fillStyle = '#6d7279'; ctx.fillRect(hx - 3, -9, 3, 18); }
-    else { ctx.fillStyle = '#d0453a'; ctx.fillRect(hx - 4, -10, 3.5, 20); }
+    ctx.fillStyle = '#d0453a'; ctx.fillRect(hx - 4, -10, 3.5, 20); // the warriors' red headband
     const ex = (b.jab || 0) * 14;
     ctx.lineCap = 'round';
-    if (gearLv('saber')) {
-      ctx.strokeStyle = 'rgba(120,220,255,0.35)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(6 + ex, 15); ctx.lineTo(44 + ex, 15); ctx.stroke();
-      ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(6 + ex, 15); ctx.lineTo(44 + ex, 15); ctx.stroke();
-      ctx.strokeStyle = '#555'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-4 + ex, 15); ctx.lineTo(6 + ex, 15); ctx.stroke();
-    } else if (gearLv('sword')) {
-      ctx.strokeStyle = '#d6dbe0'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(4 + ex, 15); ctx.lineTo(34 + ex, 15); ctx.stroke();
-      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6 + ex, 15); ctx.lineTo(3 + ex, 15); ctx.moveTo(3 + ex, 10); ctx.lineTo(3 + ex, 20); ctx.stroke();
-    } else {
+    {
       // wooden spear (fire-hardened tip), flint spear, iron pike (longer, bright head)
       const tipX = sT >= 2 ? 38 : 30;
       ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3;
@@ -3560,7 +3336,6 @@ function drawBeaver(b, scale, tint) {
       ctx.fillStyle = sT === 0 ? '#5e3a1a' : sT === 1 ? '#4a4a55' : '#dfe6ee';
       ctx.beginPath(); ctx.moveTo(tipX - 1 + ex, 11); ctx.lineTo(tipX + (sT >= 2 ? 15 : 11) + ex, 15); ctx.lineTo(tipX - 1 + ex, 19); ctx.closePath(); ctx.fill();
     }
-    if (gearLv('torch') && b.jab > 0.3) { ctx.fillStyle = Math.random() < 0.5 ? '#ffb347' : '#ffe14d'; ctx.beginPath(); ctx.arc(42 + ex, 15, 4 + Math.random() * 2, 0, 7); ctx.fill(); }
   }
   if (b.job === 'archer') {
     // Garb tier shows as a cloak over the back and a hood (green at first, so archers never look like the
@@ -3623,7 +3398,7 @@ function drawZombie(z) {
   const reach = 26 + z.bite * 6 + Math.sin(now * 5 + z.lurch) * 2;
   ctx.beginPath(); ctx.moveTo(4, -10); ctx.lineTo(reach, -8); ctx.moveTo(4, 10); ctx.lineTo(reach - 2, 9); ctx.stroke();
   ctx.restore();
-  drawBeaver(fake, 0.95, z.hurt > 0 ? '#c86a5a' : z.burnT > 0 ? '#8a6a3a' : '#6f8a5a');
+  drawBeaver(fake, 0.95, z.hurt > 0 ? '#c86a5a' : '#6f8a5a');
   // red eyes and a stitch over the beaver's own face
   ctx.save(); ctx.translate(z.x, z.y - 4); ctx.rotate(fake.a); ctx.scale(0.95, 0.95);
   const hx = 15 + z.bite * 3;
@@ -3637,25 +3412,6 @@ function drawZombie(z) {
     ctx.fillStyle = '#0008'; ctx.fillRect(z.x - 16, z.y - 34, 32, 4);
     ctx.fillStyle = '#9be36a'; ctx.fillRect(z.x - 16, z.y - 34, 32 * Math.max(0, z.hp) / ZOMBIE_HP, 4);
   }
-}
-// treasure chest: wood and gold, glowing and sparkling until opened
-function drawChest(c) {
-  const open = chestOpen(c), g = GEAR[c.i];
-  ctx.save(); ctx.translate(c.x, c.y);
-  if (!open) {
-    const glow = 0.25 + Math.sin(now * 3) * 0.1;
-    ctx.fillStyle = `rgba(255,215,80,${glow})`; ctx.beginPath(); ctx.arc(0, -8, 36, 0, 7); ctx.fill();
-    if (Math.random() < 0.2) parts.push({ x: c.x + (Math.random() - .5) * 40, y: c.y - 10 - Math.random() * 20, vx: 0, vy: -20, life: 0.6, t: 0, c: '#fff3a0', s: 2.5 });
-  }
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 6, 22, 7, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#7a4b25'; ctx.beginPath(); ctx.roundRect(-18, -14, 36, 20, 3); ctx.fill();          // box
-  ctx.fillStyle = '#d9a52b'; ctx.fillRect(-18, -6, 36, 3); ctx.fillRect(-3, -14, 6, 20);              // gold bands
-  if (open) { ctx.fillStyle = '#5e3a1a'; ctx.beginPath(); ctx.roundRect(-18, -30, 36, 10, 3); ctx.fill(); } // lid flipped back
-  else { ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.roundRect(-19, -22, 38, 10, [6, 6, 2, 2]); ctx.fill(); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-3, -16, 6, 6); }
-  ctx.restore();
-  ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b2412';
-  const lbl = open ? `${g.ic} found` : '❓ treasure';
-  ctx.fillStyle = open ? '#e8d4b0' : '#ffd23f'; ctx.strokeText(lbl, c.x, c.y - 38); ctx.fillText(lbl, c.x, c.y - 38);
 }
 function drawMate(m) {
   drawBeaver(m, 0.85, '#a4683c');
@@ -3869,7 +3625,6 @@ function draw() {
     }
   } });
   for (const z of zombies) if (Math.abs(z.x - player.x) < VW() / 2 + 60 && Math.abs(z.y - player.y) < VH() / 2 + 60) sprites.push({ y: z.y, f: () => drawZombie(z) });
-  for (const c of chests) if (Math.abs(c.x - player.x) < VW() / 2 + 80 && Math.abs(c.y - player.y) < VH() / 2 + 80) sprites.push({ y: c.y, f: () => drawChest(c) });
   for (const w of wasps) sprites.push({ y: w.y + 30, f: () => drawWasp(w) });
   for (const e of beasts) if (Math.abs(e.x - player.x) < VW() / 2 + 80 && Math.abs(e.y - player.y) < VH() / 2 + 80) sprites.push({ y: e.kind === 'gator' && e.st === 'lurk' ? e.y - 40 : e.y, f: () => drawBeast(e) });
   for (const e of eagles) {
@@ -3899,16 +3654,6 @@ function draw() {
     ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s.x - cx * 14, s.y - cy * 14); ctx.lineTo(s.x, s.y); ctx.stroke();
     ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(s.x - cx * 14, s.y - cy * 14); ctx.lineTo(s.x - cx * 9, s.y - cy * 9); ctx.stroke();
     ctx.fillStyle = '#dfe6ee'; ctx.beginPath(); ctx.arc(s.x + cx * 1.5, s.y + cy * 1.5, 2, 0, 7); ctx.fill();
-  }
-  for (let i = bolts.length - 1; i >= 0; i--) { // musket tracers
-    const B = bolts[i], k = (now - B.t0) / 0.18;
-    if (k >= 1) { bolts.splice(i, 1); continue; }
-    ctx.strokeStyle = `rgba(255,240,180,${1 - k})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(B.x1, B.y1); ctx.lineTo(B.x2, B.y2); ctx.stroke();
-  }
-  for (const m of bombs) { // a lobbed bomb on its arc, fuse sparking
-    const k = m.t / 0.6, x = m.x0 + (m.x1 - m.x0) * k, y = m.y0 + (m.y1 - m.y0) * k - Math.sin(k * Math.PI) * 70;
-    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
-    ctx.fillStyle = Math.random() < 0.5 ? '#ffe14d' : '#ff8a3d'; ctx.beginPath(); ctx.arc(x + 4, y - 6, 2.5, 0, 7); ctx.fill();
   }
   for (const p of parts) {
     ctx.globalAlpha = 1 - p.t / p.life;
@@ -3949,13 +3694,7 @@ function draw() {
   // wild females: small faint arrows; only the nearest gets a distance label
   const wildF = byState('wild').filter(m => Math.abs(m.x - player.x) >= VW() / 2 || Math.abs(m.y - player.y) >= VH() / 2)
     .sort((p, q) => Math.hypot(p.x - player.x, p.y - player.y) - Math.hypot(q.x - player.x, q.y - player.y));
-  chestArrow();
   if (byState('follow').length < FOLLOW_MAX) wildF.forEach((m, i) => edgeArrow(m.x, m.y, '#ff6fb0', i ? null : '♀', false, 0.5, 0.55));
-}
-function chestArrow() {
-  let best = null, bd = 35 * CELL;
-  for (const c of chests) { if (chestOpen(c)) continue; const d = Math.hypot(c.x - player.x, c.y - player.y); if (d < bd) { bd = d; best = c; } }
-  if (best) edgeArrow(best.x, best.y, '#ffd23f', '❓', false, 0.6, 0.7);
 }
 function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
   const dx = wx - player.x, dy = wy - player.y, dd = Math.hypot(dx, dy);
@@ -4205,18 +3944,6 @@ function drawMap() {
     mctx.font = '900 12px Trebuchet MS, sans-serif'; mctx.textAlign = 'center'; mctx.lineWidth = 3; mctx.strokeStyle = '#3b2412'; mctx.fillStyle = '#fff3dc';
     mctx.strokeText(lbl, x, y - Math.max(rr, 9) - 5); mctx.fillText(lbl, x, y - Math.max(rr, 9) - 5);
   }
-  // treasure chests: ❓ until opened, then the gear's icon, faded
-  for (const c of chests) {
-    const [x, y] = mapToScreen(c.x, c.y, w, h);
-    if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
-    const open = chestOpen(c);
-    mctx.globalAlpha = open ? 0.6 : 1;
-    mctx.fillStyle = open ? '#e8d4b0' : '#ffd23f'; mctx.strokeStyle = '#3b2412'; mctx.lineWidth = 2;
-    mctx.beginPath(); mctx.arc(x, y, 11, 0, 7); mctx.fill(); mctx.stroke();
-    mctx.font = '13px sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
-    mctx.fillText(open ? GEAR[c.i].ic : '❓', x, y + 1); mctx.textBaseline = 'alphabetic';
-    mctx.globalAlpha = 1;
-  }
   // you: a pulsing dot with a heading arrow (pinned to the edge if you're off the map view)
   let [px, py] = mapToScreen(player.x, player.y, w, h);
   px = Math.max(10, Math.min(w - 10, px)); py = Math.max(10, Math.min(h - 10, py));
@@ -4233,7 +3960,6 @@ function setMap(open) {
   if (open) {
     if (!document.getElementById('panel').classList.contains('hidden')) setPanel(true);
     document.getElementById('help').classList.add('hidden');
-    if (gearMenuOpen) setGearMenu(false);
     mapCx = player.x / CELL; mapCy = player.y / CELL; mapBufs = []; mapRender();
     for (const k in keys) keys[k] = false;
   }
@@ -4274,7 +4000,6 @@ let last = performance.now();
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   if (mapOpen) { drawMap(); requestAnimationFrame(frame); return; } // the world waits while you read the map
-  if (gearMenuOpen) { requestAnimationFrame(frame); return; }        // and while you change gear
   update(dt);
   draw();
   drawJoystick();
@@ -4284,7 +4009,7 @@ refreshUI();
 requestAnimationFrame(frame);
 
 // debug hook for testing
-window.__beaver = { arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
