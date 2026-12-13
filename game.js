@@ -724,7 +724,7 @@ function load() {
     });
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
-    if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(CYCLE, s.st[1]) };
+    if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
     state.mates = s.mates || 0;
     if (Array.isArray(s.mc) && typeof s.mc[0] === 'number' && typeof s.mc[1] === 'number') { mateC.x = s.mc[0] * CELL; mateC.y = s.mc[1] * CELL; }
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
@@ -2053,14 +2053,15 @@ function updateZombies(dt) {
 }
 
 // ---------- weather ----------
-// Every STORM_EVERY-th day a storm rolls in at dawn and lasts one full day and night. It's regional:
+// Every STORM_EVERY-th day a storm rolls in at dawn and lasts STORM_LEN seconds (it was a whole day and night;
+// the owner found that too long). It's regional:
 // it hits the biome (direction from home) you're standing in at dawn, and only that biome. Home's
 // core and the other three biomes stay calm, so you can walk out of it.
 //   N ❄️ Blizzard:     -25% speed on land, water freezes (no swim boost), white-out haze. Wolverines.
 //   E ⛈️ Thunderstorm: telegraphed lightning (40) that sets trees ablaze. Bears.
 //   S 🌫️ Flood & fog:  the river swells 2 cells each side, thick fog, dam healing halved. Gators.
 //   W 🌬️ Windstorm:    wind shoves you around, your pouch leaks 1%/s, trees blow over (30). Raccoons.
-const STORM_EVERY = 7;
+const STORM_EVERY = 7, STORM_LEN = 60;
 const STORMS = {
   N: { ic: '❄️', nm: 'Blizzard', where: 'the snowy north', foe: 'wolverine' },
   E: { ic: '⛈️', nm: 'Thunderstorm', where: 'the eastern pines', foe: 'bear' },
@@ -2076,7 +2077,7 @@ const BEAST = {
 };
 const beasts = [], strikes = [], fires = new Map(), topples = [];
 let stormSpawnCd = 4, stormNext = 3, windA = Math.random() * 7, windTo = windA, windCd = 0, flash = 0, stormHud = '';
-function stormRamp() { return state.storm ? Math.max(0, Math.min(1, (CYCLE - state.storm.t) / 6, state.storm.t / 6)) : 0; }
+function stormRamp() { return state.storm ? Math.max(0, Math.min(1, (STORM_LEN - state.storm.t) / 6, state.storm.t / 6)) : 0; }
 // how hard the storm hits a cell: 0 outside its biome or near home, 1 deep inside
 function stormCell(cx, cy) {
   if (!state.storm) return 0;
@@ -2100,11 +2101,11 @@ function startStorm(k) {
     const b = biome(Math.floor(player.x / CELL), Math.floor(player.y / CELL));
     k = ['N', 'E', 'S', 'W'].sort((p, q) => b.dir[q] - b.dir[p])[0];
   }
-  state.storm = { k, t: CYCLE };
+  state.storm = { k, t: STORM_LEN };
   stormSpawnCd = 3; stormNext = 2;
   const S = STORMS[k];
   floatText(player.x, player.y - 110, `${S.ic} ${S.nm.toUpperCase()} hits ${S.where}!`, '#ffe08a', 24);
-  floatText(player.x, player.y - 82, `${BEAST[S.foe].ic} ${S.foe}s are out · it lasts a day and a night · leave the region to escape`, '#fff3dc', 14);
+  floatText(player.x, player.y - 82, `${BEAST[S.foe].ic} ${S.foe}s are out · it lasts ${STORM_LEN} seconds · leave the region to escape`, '#fff3dc', 14);
   shake = Math.max(shake, 6);
   save();
 }
