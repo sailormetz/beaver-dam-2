@@ -513,7 +513,7 @@ const armorHp = (l = state.lv.armor) => Math.round(WAR_HP * baseHp(l));
 const bowDmg = (l = state.lv.bow) => n1(BOW_DMG * baseDmg(handLv('bow', l)));
 const garbHp = (l = state.lv.garb) => Math.round(BOW_HP * baseHp(l));
 // Archers stand off and shoot: anything within BOW_RANGE and in a clear line (cliffs block it), one arrow every
-// BOW_CD seconds, flying at ARROW_SPEED. Arrows reach an eagle at any height, but can't hit wasps.
+// BOW_CD seconds, flying at ARROW_SPEED. Arrows reach an eagle at any height, and one shot drops a wasp (the owner asked for archers to shoot them; they used to ignore wasps).
 const BOW_RANGE = 230, BOW_CD = 1.5, ARROW_SPEED = 640;
 const isFighter = b => b.job === 'warrior' || b.job === 'archer';
 const JOBS = ['idle', 'worker', 'warrior', 'archer', 'demo']; // the order jobs are saved in (new ones go on the end)
@@ -1879,7 +1879,15 @@ function pickFoe(b, swat) {
       if (d < best) { best = d; foe = e; kind = 'eagle'; }
     }
   }
-  if (!foe && swat) { best = 240; for (const w of wasps) { const d = Math.hypot(w.x - b.x, w.y - b.y); if (d < best) { best = d; foe = w; kind = 'wasp'; } } }
+  if (!foe && swat) { // wasps, when there's nothing bigger. An archer skips one that already has a shot on its way, so a volley isn't spent on a single wasp
+    const arch = b.job === 'archer';
+    best = 240;
+    for (const w of wasps) {
+      if (arch && arrows.some(s => s.foe === w)) continue;
+      const d = Math.hypot(w.x - b.x, w.y - b.y);
+      if (d < best) { best = d; foe = w; kind = 'wasp'; }
+    }
+  }
   return [foe, kind];
 }
 // A fighter's place when there's nothing to fight: ranks stacked straight behind you (opposite the workers' fan),
@@ -1935,9 +1943,9 @@ function warriorAI(b, dt) {
 // An archer closes to bow range, then stands and shoots. It doesn't back away: whatever reaches it gets to bite,
 // and with a third of a warrior's health that's soon over. So it wants warriors in front to hold the foe.
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
-const foeAlive = f => zombies.includes(f) || wolves.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f);
+const foeAlive = f => zombies.includes(f) || wolves.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
 function archerAI(b, dt) {
-  const [foe] = noFight() ? [null] : pickFoe(b, false);
+  const [foe] = noFight() ? [null] : pickFoe(b, true);
   b.following = !foe; b.foe = null;
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
   if (!foe) {
@@ -2099,6 +2107,7 @@ function hitFoe(f, amt, from, air) {
   else if (hunters.includes(f)) hitHunter(f, amt, from && from !== f ? from : player);
   else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt, from);
   else if (beasts.includes(f)) hitBeast(f, amt, from);
+  else if (wasps.includes(f)) { wasps.splice(wasps.indexOf(f), 1); tally(); floatText(f.x, f.y - 10, 'splat!', '#ffe14d', 13); } // any hit kills a wasp
 }
 
 // ---------- zombies ----------
