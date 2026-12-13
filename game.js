@@ -663,6 +663,7 @@ function decodeFelled(str) {
 
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
+const mateC = { x: DAM_X, y: DAM_Y }; // the middle of the wild females' area (see wild females); saved as mc, in cells. Declared here because load() sets it
 const famAge = { idle: [0, 0, 0], worker: [2, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
@@ -725,6 +726,7 @@ function load() {
     state.kills = s.kk | 0; state.lost = s.kl | 0;
     if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(CYCLE, s.st[1]) };
     state.mates = s.mates || 0;
+    if (Array.isArray(s.mc) && typeof s.mc[0] === 'number' && typeof s.mc[1] === 'number') { mateC.x = s.mc[0] * CELL; mateC.y = s.mc[1] * CELL; }
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
     const ST = ['wild', 'follow', 'nest'];
     if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: ST[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
@@ -745,7 +747,7 @@ function save() {
     v: 3, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle), buddyMode: state.buddyMode,
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
+    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), mc: [Math.round(mateC.x / CELL), Math.round(mateC.y / CELL)], dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
   if (buildDirty || nurseries.length) { // nurseries tick, so their progress is written every save
@@ -2496,20 +2498,24 @@ function drawStormSky() {
 
 
 // ---------- wild females ----------
-// WILD_N females wait out in the woods at a time, around a random dam: some close, some far (the far
-// limit grows slowly with every litter). Touch one and she follows you; lead up to FOLLOW_MAX at
+// WILD_N females wait out in the woods at a time, in a ring around `mateC`, the middle of the part of the map
+// you're working: MATE_NEAR to mateFar() cells out (the far limit grows slowly with every litter). mateC starts
+// at the home dam. Walk more than MATE_ROAM cells from it and it moves to where you are, and every wild female
+// left outside the new ring is put back somewhere inside it, so they follow you as you explore instead of
+// waiting in woods you've left. Nobody appears or vanishes on screen. Touch one and she follows you; lead up to FOLLOW_MAX at
 // once. Inside any dam ring each takes her own nest spot and they're pregnant at the same time
 // (as long as there's fish for all their kits). After GESTATION each has LITTER kits (one) and wanders off.
-const WILD_N = 4, FOLLOW_MAX = 3;
+const WILD_N = 4, FOLLOW_MAX = 3, MATE_NEAR = 14, MATE_ROAM = 40;
+const mateFar = () => Math.min(60, 22 + state.mates * 2);
+const onScreen = (x, y, pad = 120) => Math.abs(x - player.x) < VW() / 2 + pad && Math.abs(y - player.y) < VH() / 2 + pad;
 const leavers = [];
 const byState = st => state.females.filter(f => f.st === st);
 function spawnMate() {
-  const dams = allDams(), home = dams[Math.floor(Math.random() * dams.length)];
-  const far = Math.min(60, 22 + state.mates * 2);
+  const far = mateFar();
   for (let i = 0; i < 60; i++) {
-    const a = Math.random() * Math.PI * 2, r = (14 + Math.random() * (far - 14)) * CELL;
-    const x = home.x + Math.cos(a) * r, y = home.y + Math.sin(a) * r, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-    if (isCliff(cx, cy) || isWater(cx, cy) || treeAt(cx, cy) || inSafeZone(x, y)) continue;
+    const a = Math.random() * Math.PI * 2, r = (MATE_NEAR + Math.random() * (far - MATE_NEAR)) * CELL;
+    const x = mateC.x + Math.cos(a) * r, y = mateC.y + Math.sin(a) * r, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    if (isCliff(cx, cy) || isWater(cx, cy) || treeAt(cx, cy) || inSafeZone(x, y) || onScreen(x, y)) continue;
     if (state.females.some(f => Math.hypot(f.x - x, f.y - y) < CELL * 10)) continue; // spread out
     state.females.push({ st: 'wild', x, y, t: 0 });
     return;
@@ -2523,6 +2529,14 @@ function nestHasRoom(m) {
   return famRoom() - LITTER * Math.max(0, ahead) >= LITTER;
 }
 function updateMate(dt) {
+  // you've left the area the females are spread over: it moves to you
+  if (Math.hypot(player.x - mateC.x, player.y - mateC.y) > MATE_ROAM * CELL) {
+    mateC.x = player.x; mateC.y = player.y;
+    floatText(player.x, player.y - 70, '💕 New woods: females live around here too', '#ff9ecf', 14);
+  }
+  // a wild one left outside the ring (the area moved, or an older save) goes back into it, unless you can see her
+  const lim = (mateFar() + 2) * CELL;
+  state.females = state.females.filter(f => f.st !== 'wild' || Math.hypot(f.x - mateC.x, f.y - mateC.y) <= lim || onScreen(f.x, f.y));
   let wild = byState('wild').length;
   while (wild++ < WILD_N) spawnMate();
   let lead = player, k = 0;
@@ -4064,7 +4078,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { mateC, mateFar, MATE_ROAM, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, restAll, roleN, field, rockSpot, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
