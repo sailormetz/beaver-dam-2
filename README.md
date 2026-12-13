@@ -2,7 +2,9 @@
 
 A stupid, mindless 2D web game about clearing land. You are a beaver who doesn't lift a paw: you lead a family of kits through an infinite forest, and **the kits do all the work**. They fell the trees, haul the wood to your dams, chip through cliffs and fight off everything that bites. You spend the wood on steadily better tools, and every tenth upgrade is a big jump: teeth to hatchets to chainsaws to a harvester, cheek pouches to wheelbarrows to a truck.
 
-This is the rework on the `rework/kits-do-everything` branch. It isn't published yet. The original game is at https://sailormetz.github.io/beaver-dam/. The rework keeps its own save (it never reads or changes the original game's save), so everyone starts a new game.
+Play: https://sailormetz.github.io/beaver-dam-2/
+
+This is a rework of the original game, which is still at https://sailormetz.github.io/beaver-dam/. The rework keeps its own save (it never reads or changes the original game's save), so everyone starts a new game.
 
 - Desktop: WASD / arrows to walk, 1–5 to buy Chop / Haul / Rock / Arms / Armor, 6 Zoomies, 7 Grow the Dam, Q / E to make a free kit a worker / fighter, R / T / X / Y to park or run the truck / harvester / grinder / war machine, F to board or leave the Earth Mover, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
 - Phone: hold & drag anywhere to steer.

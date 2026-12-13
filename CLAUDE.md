@@ -2,9 +2,10 @@
 
 A "stupid, mindless" 2D browser game about clearing land. The player's beaver is a **pure commander**: it can't chop or carry. Kits do everything: workers fell an infinite procedural forest, haul the wood to dams and chip through cliffs; fighters deal with wasps, wolves, eagles, hunters, zombies and storm beasts. Progress is five long upgrade tracks whose upper tiers are machines the kits crew by themselves. The player-facing rules are in `README.md`. This file covers how the code works and how to change it safely.
 
-- Branch: `rework/kits-do-everything`, cut from `main`. **Nothing from this branch is pushed (to `main` or anywhere) until the owner says so.** The owner plans to publish it as a separate GitHub page; that isn't set up yet.
+- Live: https://sailormetz.github.io/beaver-dam-2/ (GitHub Pages of the repo `sailormetz/beaver-dam-2`, `main` branch, repo root).
+- Local branch: `rework/kits-do-everything`, cut from the original game's `main`. It is pushed to the git remote `page2` as that repo's `main` (`git push page2 rework/kits-do-everything:main`). **Never push it to `origin` (`sailormetz/beaver-dam`), and never merge it into `main` there, unless the owner says so.**
 - The original game is live at https://sailormetz.github.io/beaver-dam/ (GitHub Pages, `main` branch, repo root). Its save uses `db_*` keys; this version uses `db2_*` so the two can share an origin.
-- Repo: `sailormetz/beaver-dam` (public)
+- Repos: `sailormetz/beaver-dam-2` (this version, public, remote `page2`) and `sailormetz/beaver-dam` (the original, public, remote `origin`).
 
 ## Files
 
@@ -24,9 +25,7 @@ A "stupid, mindless" 2D browser game about clearing land. The player's beaver is
 
 ## Deploying
 
-**This branch is not deployed and must not be pushed until the owner says.** Commit locally only. The notes below describe how the original game deploys from `main`, and will apply to the new page once the owner sets it up.
-
-On `main`: run `git commit` then `git push`. Pages updates in about a minute.
+Run `git commit`, then `git push page2 rework/kits-do-everything:main`. Pages updates in about a minute. Don't push to `origin`: that is the original game.
 
 - Pages serves files with `max-age=600`, so `index.html` loads `game.js?v=N`. The pre-commit hook bumps `N` to the current Unix time on every commit, so players get the new code right away.
 - The hook isn't installed by cloning. Install it with:
@@ -35,7 +34,7 @@ On `main`: run `git commit` then `git push`. Pages updates in about a minute.
   cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
   ```
 
-- To confirm a deploy, poll `curl -s "https://sailormetz.github.io/beaver-dam/game.js?v=$RANDOM" | grep -q "<new symbol>"`.
+- To confirm a deploy, poll `curl -s "https://sailormetz.github.io/beaver-dam-2/game.js?v=$RANDOM" | grep -q "<new symbol>"`.
 
 ## Saving
 
@@ -156,4 +155,4 @@ Sizes 4 and 5 haven't been measured. Real play with fights, detours and waiting 
 - The design rule for this version: **kits do everything, the player only leads.** New progression goes on the tracks as small steady steps with a big jump every tenth; don't add personal beaver upgrades or separate vehicle purchases.
 - The owner asks for features one at a time and plays mostly on a **phone** (mobile Chrome). Every UI change must work on touch and at 375px wide, with big tap targets.
 - Balance is meant to be challenging. When adding an enemy or cost, state its numbers relative to the existing ones (e.g. eagles are tougher than wolves).
-- After each change: test it in the browser via `window.__beaver`, update `README.md` if mechanics changed, and commit on this branch. **Do not push until the owner says.**
+- After each change: test it in the browser via `window.__beaver`, update `README.md` if mechanics changed, commit on this branch, push to `page2` (see Deploying), and confirm the live `game.js` contains the change.
