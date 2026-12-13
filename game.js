@@ -70,7 +70,7 @@ const campOver = new Map();       // hunter camps changed by the player (see hun
 let campDebt = [];                 // seconds until each razed camp is replaced somewhere new
 let campsDirty = false;
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
-const CANAL_COST = 100, DAM_MIN_GAP = 12 * CELL;
+const CANAL_COST = 50, DAM_MIN_GAP = 12 * CELL;
 const outpostCost = () => Math.round(2000 * Math.pow(1.8, outposts.length));
 const totalLv = () => state.lv.dam + outposts.reduce((n, o) => n + o.lv, 0);
 let buildDirty = false;
