@@ -1002,10 +1002,19 @@ function pushOutOfZones(e, pad) {
     if (zd < keep) { e.x = d.x + (e.x - d.x) / (zd || 1) * keep; e.y = d.y + (e.y - d.y) / (zd || 1) * keep; }
   }
 }
+// ---------- the quiet woods ----------
+// An invisible circle around the home dam where nothing hostile ever appears: the place to learn and build.
+// No wasp nests inside it; eagle territories and hunter camps start far enough past its edge that they can't
+// notice you inside; and no wolf pack, zombie horde, storm beast or chest guard spawns while you are in it
+// (or at a spot inside it). Foes you pick up outside can still follow you in. Nothing is drawn for it.
+const PEACE_R = 40;                                                            // cells from the home dam
+const PEACE_EAGLE = PEACE_R + 6, PEACE_HUNTER = PEACE_R + 9;                   // + an eagle's circle and aggro / a hunter's sight
+const inPeace = (x, y) => Math.hypot(x, y) < PEACE_R * CELL;                   // world px
+const peaceCell = (cx, cy) => Math.hypot(cx + 0.5, cy + 0.5) < PEACE_R;        // cell coords
 const wasps = [];
 const nestPopped = new Set();
 let hurtT = -9, invulnUntil = 0;
-const hasNest = t => t.t > 0 && hash(t.cx, t.cy, 30) < NEST_CHANCE && !nestPopped.has(t.key);
+const hasNest = t => t.t > 0 && hash(t.cx, t.cy, 30) < NEST_CHANCE && !nestPopped.has(t.key) && !peaceCell(t.cx, t.cy);
 
 // ---------- save (browser cookies) ----------
 const COOKIE_AGE = 60 * 60 * 24 * 365 * 2; // 2 years
@@ -2004,8 +2013,9 @@ function updateCycle(dt) {
     floatText(player.x, player.y - 80, '🌙 Night is falling... get to the dam!', '#c9d6ff', 18);
     if (!state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
-  if (isNight() && !nightSpawned) { spawnPack(); spawnHorde(); }
-  if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; spawnHorde(); } // a second horde at midnight
+  const quiet = inPeace(player.x, player.y); // the quiet woods: no pack, no horde. Step out at night and they come then
+  if (isNight() && !nightSpawned && !quiet) { spawnPack(); spawnHorde(); }
+  if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // a second horde at midnight
   if (wasNight && !isNight()) {
     nightSpawned = false; warned = false; hordeTwo = false;
     state.day++;
@@ -2018,7 +2028,9 @@ function updateCycle(dt) {
 
 function spawnPack() {
   nightSpawned = true;
-  const a = Math.random() * Math.PI * 2, dist = 620;
+  // never from inside the quiet woods: failing a few random sides, straight out from home (always outside)
+  let a = Math.random() * Math.PI * 2; const dist = 620;
+  for (let i = 0; i < 12 && inPeace(player.x + Math.cos(a) * dist, player.y + Math.sin(a) * dist); i++) a = i < 11 ? Math.random() * Math.PI * 2 : Math.atan2(player.y, player.x);
   const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
   const n = PACK + Math.floor(famSize() / 6); // bigger families draw bigger packs
   for (let i = 0; i < n; i++) {
@@ -2096,8 +2108,8 @@ function eagleTerritory(kx, ky) {
   const cx = kx * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 71) * (EAGLE_CHUNK - 6));
   const cy = ky * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 72) * (EAGLE_CHUNK - 6));
   const d = Math.hypot(cx, cy);
-  if (d < 22) return null;
-  const chance = Math.min(0.6, 0.2 + (d - 22) / 150 * 0.4);
+  if (d < PEACE_EAGLE) return null;
+  const chance = Math.min(0.6, 0.2 + (d - PEACE_EAGLE) / 150 * 0.4);
   if (hash(kx, ky, 70) > chance) return null;
   return { key: kx + ',' + ky, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
 }
@@ -2208,7 +2220,7 @@ const HUNTER_HP = 420, MUSKET_DMG = 40, CLUB_DMG = 18, CLUB_CD = 1.1, HUNTER_SIG
 // Aiming: AIM_T to fire (AIM_CLOSE within 120px). The last LOCK_T of it the aim is frozen, so that's your window to dodge.
 const AIM_T = 1.3, AIM_CLOSE = 0.8, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
-const HUNTER_CHUNK = 24, CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = 38;
+const HUNTER_CHUNK = 24, CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = PEACE_HUNTER;
 const camps = [];   // { key, x, y, hunters: [], dead }
 const hunters = [];
 const shots = [];   // musket tracers
@@ -2218,7 +2230,7 @@ const shots = [];   // musket tracers
 const campMemo = new Map();
 function huntCamp(kx, ky) {
   const ok = kx + ',' + ky;
-  if (campOver.has(ok)) return campOver.get(ok);
+  if (campOver.has(ok)) { const c = campOver.get(ok); return c && Math.hypot(c.cx, c.cy) < HUNTER_MIN_D ? null : c; } // (a saved camp from before the quiet woods)
   return rawCamp(kx, ky);
 }
 function rawCamp(kx, ky) {
@@ -2558,7 +2570,7 @@ function spawnHorde() {
   for (let tries = 0; tries < 20; tries++) {
     const a = Math.random() * Math.PI * 2, dist = 760 + Math.random() * 200;
     const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
-    if (inSafeZone(cx, cy) || damAt(cx, cy) || allDams().some(d => Math.hypot(d.x - cx, d.y - cy) < d.r + 150)) continue;
+    if (inPeace(cx, cy) || inSafeZone(cx, cy) || damAt(cx, cy) || allDams().some(d => Math.hypot(d.x - cx, d.y - cy) < d.r + 150)) continue;
     let made = 0;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = cx + (Math.random() - .5) * 200, y = cy + (Math.random() - .5) * 200, gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
@@ -2722,7 +2734,7 @@ function stormSpawn() {
   for (let tries = 0; tries < 40; tries++) {
     const a = Math.random() * 7, dist = kind === 'gator' ? 380 + Math.random() * 400 : 700 + Math.random() * 250;
     const x = player.x + Math.cos(a) * dist, y = player.y + Math.sin(a) * dist, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-    if (stormCell(cx, cy) < 0.5 || isCliff(cx, cy) || inSafeZone(x, y) || allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + 120)) continue;
+    if (stormCell(cx, cy) < 0.5 || isCliff(cx, cy) || inPeace(x, y) || inSafeZone(x, y) || allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + 120)) continue;
     if (kind === 'gator' ? !isWater(cx, cy) : isWater(cx, cy)) continue;
     for (let i = 0; i < n; i++) spawnBeast(kind, x + (Math.random() - .5) * 70, y + (Math.random() - .5) * 70);
     if (kind !== 'gator') floatText(player.x, player.y - 90, `${B.ic} ${n > 1 ? n + ' ' + kind + 's' : 'A ' + kind} in the storm!`, '#ffd0a0', 18);
@@ -2736,7 +2748,7 @@ function updateStorm(dt) {
     if (state.storm.t <= 0) endStorm();
   }
   const I = state.storm ? stormAt(player.x, player.y) : 0, k = state.storm && state.storm.k;
-  if (state.storm && I > 0.4 && (stormSpawnCd -= dt) <= 0) { stormSpawnCd = BEAST[STORMS[k].foe].every; stormSpawn(); }
+  if (state.storm && I > 0.4 && !inPeace(player.x, player.y) && (stormSpawnCd -= dt) <= 0) { stormSpawnCd = BEAST[STORMS[k].foe].every; stormSpawn(); }
   // ⛈️ lightning: a glowing circle, then the bolt
   if (k === 'E' && I > 0.3 && (stormNext -= dt) <= 0) {
     stormNext = 2.2 + Math.random() * 1.8;
@@ -3127,7 +3139,7 @@ function updateChests() {
     const pd = Math.hypot(c.x - player.x, c.y - player.y);
     // guards rise when you come near (again, if you left and came back)
     const alive = zombies.some(z => z.guard === c.i);
-    if (pd < 750 && !alive && !c.guarded) {
+    if (pd < 750 && !alive && !c.guarded && !inPeace(player.x, player.y)) {
       c.guarded = true;
       const n = 4 + c.i * 2; // 4 at the nearest chest, 22 at the farthest
       for (let k = 0; k < n; k++) {
@@ -5142,7 +5154,7 @@ refreshUI();
 requestAnimationFrame(frame);
 
 // debug hook for testing
-window.__beaver = { newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, autoCrew, togglePark, rideMover, buildMover, restAll, roleN, vlvOf, rebuildT, stowed, truckBed, harvHopper, harvTrees, harvReach, field, rockSpot, hurtTruck, vehStep, parkVehicle, update, save, updateGrinder, grindHalfW, grindDps, chewCliff, sizeOfLv, riding, moverBlocked, moverGrind, cliffDmg, openCliff, MOVER_SPEED, CLIFF_HP, unlocked, drawWarWagon, WW, wwTier, wwRange, crewOf, vehScale, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, vehHp, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, vehicles, harvDmg, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, cap, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, kitRock, armorHp, spearDmg, autoCrew, togglePark, rideMover, buildMover, restAll, roleN, vlvOf, rebuildT, stowed, truckBed, harvHopper, harvTrees, harvReach, field, rockSpot, hurtTruck, vehStep, parkVehicle, update, save, updateGrinder, grindHalfW, grindDps, chewCliff, sizeOfLv, riding, moverBlocked, moverGrind, cliffDmg, openCliff, MOVER_SPEED, CLIFF_HP, unlocked, drawWarWagon, WW, wwTier, wwRange, crewOf, vehScale, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, setGearMenu, equipGear, equippedSum, vehHp, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, chests, openChest, GEAR, gearLv, jabDmg, buyGear, setMap, mapCell, vehicles, harvDmg, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, cap, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, setBuddyMode, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
