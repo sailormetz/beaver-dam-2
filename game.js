@@ -538,7 +538,7 @@ const field = { load: 0, cap: 0 }; // everything being carried right now, and ho
 const MAX_HP = 100, WASP_DMG = 5, WASP_LIFE = 10, NEST_CHANCE = 0.025;
 
 // ---------- day / night + wolves ----------
-const DAY_LEN = 120, NIGHT_LEN = 120, CYCLE = DAY_LEN + NIGHT_LEN; // two minutes of day, two of night
+const DAY_LEN = 120, NIGHT_LEN = 60, CYCLE = DAY_LEN + NIGHT_LEN; // two minutes of day, one of night (the owner asked for the shorter night)
 // One fixed pace for the whole family: there is no speed upgrade. SPEED is how fast you walk (px/s); kits,
 // fighters, females and wasps keep their ratios to it, so tuning this one number retunes them all.
 // 214 is what the old Zoomies upgrade gave at level 3 (170 × 1.08³).
