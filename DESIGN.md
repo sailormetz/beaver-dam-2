@@ -1,0 +1,267 @@
+# Dam Beaver: design
+
+This is where the game is going. `README.md` describes what the game does today, and `CLAUDE.md` describes how the code does it. When this file and the build disagree, this file is the target and the difference is listed under [Where the build stands](#where-the-build-stands).
+
+The vision comes from the owner's notes (written with a co-designer after the first version, which was made in a flash). Sections marked **Open** are not decided yet; the full list is under [Open questions](#open-questions).
+
+## Essence
+
+Explore an open world by growing your family and devouring a forest for resources, to buy the upgrades that let you explore further.
+
+The loop:
+
+1. **Venture** into the wild toward an area of interest: unexplored territory, a treasure chest, an event icon.
+2. **Meet an obstacle** that challenges you: new or stronger enemies, a territory's own perils, tougher trees and new landscape.
+3. **Customise and upgrade** your beaver family to get past it.
+
+The big idea: a rich exploration game built from a few sound, simple mechanics. All the richness has to spring from these four, and the game stays simple at heart however much is added:
+
+- **Resource collection**
+- **Combat**
+- **Raising beavers**
+- **Environment creation** (building)
+
+**The game is infinite.** The map has no edge and there is no finish; don't design toward a "done" time. Felling trees is the thing players enjoy most as it stands (a six-hour session came nowhere near running out), so nothing should get in the way of it.
+
+**Mechanics first.** Areas of interest (chests, events) are downstream of getting the four mechanics right and can be added freely once they are. The first pull outward is simply a **fog of war**: unexplored land is hidden, and walking clears it.
+
+## The player
+
+The player's beaver is a **pure leader**. It doesn't chop, carry or fight, and has no upgrade ladder. Passive buffs to the family may come later.
+
+**Dying should cost something.** Not settled; the leaning is that the player loses half the beavers that were with them and everything not yet deposited (following females, later loot).
+
+## Beavers
+
+### Units
+
+Four basic units in two categories, for now:
+
+| Category | Unit | Does |
+|---|---|---|
+| Workers | **Logger** | Harvests wood from trees. |
+| Workers | **Demolitionist** | Clears hard landscape (boulders, cliffs and the like). |
+| Fighters | **Warrior** | Melee. Higher health, lower attack. |
+| Fighters | **Archer** | Ranged. Lower health, higher attack. |
+
+Possible later units:
+
+- **Berserker**: a tank with very high health, an aggro ability and modest damage.
+- **Healer**: heals beaver units and the player.
+
+### Upgrade ladders
+
+Every unit has its own upgrade ladders, all **the same shape**: **10 tiers of 5 levels** for now (50 upgrades a ladder; the named tools end at tier 10, and special upgrades may come after). A tier is a complete upgrade to the next tool (axe to hand saw) and costs a lot more; a level is a small, cheap buff to the tool you have.
+
+### Maturity
+
+Three basic maturity tiers, each with its own base stats:
+
+| Tier | Health, action damage, action speed, courage |
+|---|---|
+| **Kit** (child) | low |
+| **Teen** (adolescent) | mid |
+| **Adult** (mature) | high |
+
+Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. Special tiers will come from augmentation (a Berserker Beaver, for example).
+
+Moving the whole family up the maturity tiers is the intended long game: as breeding gets faster, teens and adults get easier to make, and more tiers will be added above adult.
+
+**Courage is parked.** The idea: some enemies scare kits into a frenzy, teens less, adults least. It may be more complication than it's worth.
+
+## Growing the family
+
+More ways will come, needing different resources and strategies. The basic ones:
+
+- **Wild females.** Female beavers always exist in the wild near the player. Run near one and she follows; deposit her at a dam and she starts making a kit. One female makes one kit after a set time.
+- **Nurseries.** A building the player staffs permanently with a female, who keeps making kits on a longer timer.
+- **Stranded beavers.** Out in the wild the player may find beavers, alone or in groups, that need help. Helping them wins their loyalty and they join the family.
+
+**Population.** The most beavers a player can have depends on how many dams they've built and what level those are. Production stops at the limit. Every beaver counts as 1, whatever its maturity.
+
+## Resources
+
+Wood is the primary resource. Loggers harvest it from trees, which come in types and levels that give more wood and take longer to fell. More resources come later (iron and ether, for rarer and stronger upgrades).
+
+## Building
+
+Expanding the dam and putting up buildings is a key part of the game. The basic buildings:
+
+- **Dam**: the main building. It
+  - accepts resource deposits,
+  - holds gestating females,
+  - grants a safe zone,
+  - gives access to upgrades,
+  - raises the population limit,
+  - defines the zone other buildings can be built in,
+  - heals hurt beavers.
+- **Canal**: water dug by the player, linking dams the way roads do in other games. Beavers swim faster than they walk, and haulers take canals when they can.
+- **Nursery**: houses females that keep raising kits.
+- **Watch tower**: shoots at enemies and helps ward them off an area. The only building that stands outside a safe zone.
+
+## Upgrades
+
+Every unit and building can be upgraded, at any dam. Upgrades cost mainly wood; rarer, stronger ones will need special resources (iron, ether).
+
+**Buildings**
+
+| Building | Upgrades improve |
+|---|---|
+| Canal | Width and speed boost. |
+| Dam | Population limit, safe-zone size, and how many other buildings fit around it. |
+| Nursery | Kit rate and how many females it houses. |
+
+**Units**: three upgrade categories each, improving how well they act and how long they last.
+
+| Unit | Categories |
+|---|---|
+| Logger | Damage to trees · wood carried before depositing · deposit and return-to-work speed |
+| Demolitionist | Damage to obstacles · which obstacle types it can destroy · blast radius |
+| Warrior | Damage (weapons) · health (armor) · a third, **open** |
+| Archer | The same pattern as the warrior |
+
+## Enemies
+
+Many species. Each has a damage type, belongs to a category with a weakness, and the common ones come in variants of rising difficulty. An incomplete list:
+
+| Species | Type | Variants |
+|---|---|---|
+| Wolves | melee | brown, gray, white |
+| Eagles | melee | brown, bald |
+| Bears | melee | brown, white |
+| Squirrels | ranged | brown, black, red |
+| Hunters | ranged | bow hunters, musket hunters, machine-gun soldiers |
+| Raccoons | special | melee resource thieves: light damage to workers, but they make them drop logs |
+
+The list will be long. Some species live in one biome, some come out only by day or by night, some have a special job (raccoons). This is a place to be creative. Everything in the build today stays (zombies, wasps, wolverines, gators included).
+
+**Enemies scale with distance** from the centre of the map (the starting point), the way trees get tougher: the farther out, the stronger and the more numerous. Nothing scales with the size of the family.
+
+- **Night creatures** (wolves, zombies) come to the player at night, wherever the player is. Night stays the more dangerous time. How many come, and how strong, depends on how far out the player is.
+- **Place enemies** (eagles, hunters) live somewhere and can be avoided. Theirs get stronger with distance too.
+
+### The threat curve
+
+Difficulty is a smooth curve with milestones on it, not fixed rings. One number, **threat**, is worked out from distance, and everything hostile reads it:
+
+`threat(d) = ((d − SAFE) / SPAN) ^ CURVE`, and 0 inside `SAFE`. `d` is the distance from the start in cells.
+
+| Knob | Does | Starting value |
+|---|---|---|
+| `SAFE` | Where threat starts. Inside it nothing hostile spawns. | 40 cells |
+| `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. | 30 cells |
+| `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.6 |
+| `HP_STEP`, `DMG_STEP` | How much tougher and harder-hitting an enemy is for each point of threat. | +25%, +15% |
+| `COUNT_STEP` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
+
+With those values:
+
+| Distance (cells) | 40 | 70 | 100 | 160 | 280 | 520 | 1,000 | 2,000 |
+|---|---|---|---|---|---|---|---|---|
+| Threat | 0 | 1 | 1.5 | 2.3 | 3.5 | 5.3 | 8 | 12.3 |
+| Wolf HP (120 now) | 120 | 150 | 165 | 189 | 225 | 279 | 360 | 489 |
+| Wolves a night (3 now, plus 1 per 6 beavers) | 3 | 4 | 4 | 5 | 6 | 8 | 11 | 15 |
+
+- **Smooth numbers**: health, damage and night counts follow the curve, with no steps.
+- **Milestones** sit at whole points of threat (a new enemy variant, a new species, a new tree), so they come farther apart the farther out you are, with no table to run out of.
+- **Biome picks the species, threat picks the strength.**
+- Start shallow: too easy is better than too hard, and the knobs are there to be turned.
+- To try other values without touching the code, put them in the address: `?span=50&curve=0.7&hp=0.3&dmg=0.2&wolf=1&zombie=2`. Add `threat` to see the threat where you stand. They last until the page is opened without them.
+
+## Environment
+
+A vast world, with a different biome in each cardinal direction, a day/night cycle and weather events.
+
+## Known problems
+
+From the owner's list, against the current build:
+
+- ~~Enemies should scale with distance, not population.~~ Done: see The threat curve. The values still need tuning in play.
+- **More and better upgrades.** Buildings should upgrade. Every unit should have more upgrade tiers.
+- **Scaling is off** across resources, damage and much else. Fighters are too strong too soon, and so are workers.
+- **Trees should have more life.**
+- **More ways to raise kits** (see Growing the family).
+- **More maturity levels.**
+- **Dams grant too much population.**
+- **Buildings need a rework** (see Building).
+- **More resources**, eventually.
+- **Save to a database.**
+
+## Future ideas
+
+- Vehicles
+- Loot found in the wild, from chests and enemies, that units and the player can equip
+- Events
+- More beaver tiers
+- More fighter units
+
+## Where the build stands
+
+Names differ in places: the code and the game's own screens still say **worker** for the Logger and **demolition beaver** for the Demolitionist, and the code calls every beaver a "kit" (`buddies`) and maturity `age`.
+
+| Vision | Build today | Gap |
+|---|---|---|
+| Four units | Worker, demolition beaver, warrior, archer | Names only. |
+| Ladders of one shape, three categories a unit | Seven tracks of 10 levels a tier. Chop, Haul, Armor, Garb, Blast have 5 tiers; Arms and Bows have 3. Loggers have 2 tracks, fighters 2 each, demolitionists 1. | The vision is 10 tiers on every ladder. No third category for anyone. Haul-and-return speed comes from maturity, not an upgrade. Blast radius grows with the Blast tier, not its own category. No obstacle types beyond cliffs. |
+| Kit / teen / adult at 4:1 | Built: 4:1, ×3 health, damage and load a step, action speed ×1.25 / ×1.5. | No **courage** stat. No special tiers. |
+| Wild females, 1 kit each | Built: 4 wild females kept near the player, up to 3 following, 45 s. | None. |
+| Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
+| Stranded beavers | Not built. | All of it. |
+| Population from dams, 1 a beaver | Built: 2 + 6 × the sum of dam levels. | Too generous (known problem). |
+| Wood, then more resources | Wood only. | Later. |
+| Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
+| Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. One width (2 cells), no upgrades. | Upgrades. Haulers don't seek canals out: they path around cliffs only. |
+| Watch towers | Not built. | All of it. |
+| Building upgrades | Dams only. | Canals, nurseries, towers. |
+| Species with type, weakness, variants | Wolves, eagles, hunters (muskets), zombies, wasps, and four storm beasts (wolverines, bears, gators, raccoons). One variant each, no types or weaknesses. No squirrels. | The whole system. Zombies, wasps, wolverines and gators aren't on the vision's list (it is incomplete). |
+| Enemies scale with distance | Built: the threat curve, with the starting values above, sets every enemy's health and damage and the size of wolf packs, zombie hordes and storm packs. Nothing reads family size. | No milestones yet (variants, new species by threat). Trees and cliffs have their own distance rule: a tree type every 20 cells, the toughest at 80. |
+| Fog of war | None. The map shows everything. | All of it. |
+| Dying costs the player | Fainting sends the player to the nearest dam at full health and costs nothing. | The cost. |
+| Areas of interest to walk toward | None. The old treasure chests and gear were removed. | Deliberately later. |
+| Biomes, day/night, weather | Built: four biomes (looks only), 2 min day + 1 min night, a regional storm every 7th day. | Biomes don't change stats or species, apart from storm beasts. |
+| Save to a database | Cookies and localStorage in the browser. | Later. |
+| Vehicles, loot | Both existed in the first version and were removed. | Future ideas; they come back in a new form, not as the old code. |
+
+## Open questions
+
+Answers get written into the sections above, and the question is deleted.
+
+**World and distance**
+
+1. Do trees and cliffs follow the same threat curve as enemies? Today a tree type unlocks every 20 cells (about 5 seconds' walk) and the toughest appears at 80.
+3. Fog of war: cleared for good, or does it close again behind the player? On the play view, the map, or both? Do dams, towers and beavers away from the player clear it?
+
+**Enemies**
+
+5. Which milestones sit at which threat (variants, new species), and does a variant bring a new trick or only a new look?
+6. Damage types and weaknesses: what are the categories, and which unit beats which?
+7. Does the quiet ring around home stay, and does each new dam get one?
+
+**Units**
+
+8. The third upgrade category for warriors and archers.
+9. Does haul-and-return speed stop coming from maturity once it is a Logger upgrade?
+10. What are the obstacle types a Demolitionist unlocks, beyond cliffs?
+11. How many maturity tiers in the end, and does 4:1 hold all the way up? How many beavers should be on screen late in the game?
+12. Control: the family is one group with three stances. As units multiply, does the player get more (split groups, a garrison left at a dam)?
+
+**The player**
+
+13. Death: which half of the beavers is lost, and do the rest come home with the player? What else is lost?
+
+**Family**
+
+14. Population targets: how big should the family be early, mid and late?
+15. The nursery's female: taken from the wild for good? Does she count toward population? How do the two timers compare?
+16. Stranded beavers: what does "helping" mean in play (fight off what has them cornered, clear a path, bring wood)? Do they arrive as kits, or at any maturity and job?
+
+**Building**
+
+17. Towers: can they go anywhere, or only near a dam? Do enemies attack them? Is there a limit per dam?
+18. Do enemies ever attack other buildings?
+19. Does a dam level still multiply deposited wood?
+
+**Resources and saving**
+
+20. Who gathers iron and ether, and from what? (Demolitionists from rock would give them an income.)
+21. Database saves: for playing across devices, or for something more (accounts, shared worlds)? It ends "one HTML file, one JS file, no server".
