@@ -769,7 +769,7 @@ function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
     for (const k of ['db2_forest', 'db2_build', 'db2_camps', 'db2_secs']) localStorage.removeItem(k);
-    history.replaceState(null, '', location.pathname);
+    { const q = new URLSearchParams(location.search); q.delete('reset'); const rest = q.toString(); history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')); }
     return;
   }
   try {
@@ -1255,9 +1255,28 @@ function fmt(n) {
 setInterval(refreshUI, 150);
 // help: hidden until you tap the little ? in the bottom-right corner
 const helpEl = document.getElementById('help');
-const setHelp = open => helpEl.classList.toggle('hidden', !open);
+const setHelp = open => { helpEl.classList.toggle('hidden', !open); if (!open) setRestart(false); };
 document.getElementById('helpBtn').onclick = e => { e.stopPropagation(); setHelp(helpEl.classList.contains('hidden')); };
 document.getElementById('helpX').onclick = e => { e.stopPropagation(); setHelp(false); };
+// Restart (at the bottom of the help card): wipes this game's save and starts over. It needs a second tap within 4s,
+// and not sooner than half a second after the first, because a fast double tap is turned into two clicks.
+let restartArm = -1e9, restartT = 0;
+const restartBtn = document.getElementById('restart');
+function setRestart(armed) {
+  restartArm = armed ? performance.now() : -1e9;
+  restartBtn.classList.toggle('armed', armed);
+  restartBtn.textContent = armed ? '⚠️ Tap again to erase your save' : '🔄 Restart game';
+  clearTimeout(restartT);
+  if (armed) restartT = setTimeout(() => setRestart(false), 4000);
+}
+restartBtn.onclick = e => {
+  e.stopPropagation();
+  const since = performance.now() - restartArm;
+  if (since > 4000) { setRestart(true); return; }
+  if (since < 500) return;
+  const q = new URLSearchParams(location.search); q.set('reset', '1');
+  location.search = q.toString(); // load() sees ?reset and wipes the save; the other settings in the address stay
+};
 
 // ---------- building: canals and new dams ----------
 // Canal digging is a toggle: while it's on, every dry cell you step onto that touches water becomes

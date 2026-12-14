@@ -179,6 +179,8 @@
   #help ul { margin: 0; padding-left: 16px; }
   #help li { margin: 4px 0; line-height: 1.35; }
   #helpX { position: absolute; top: 6px; right: 8px; width: 32px; height: 32px; background: none; border: 0; color: #ffd98a; font-size: 18px; cursor: pointer; }
+  #restart { display: block; width: 100%; min-height: 46px; margin: 10px 0 4px; border: 2px solid #3b2412; border-radius: 10px; background: #7a4a26; color: #ffe9c4; font: 800 15px inherit; font-family: inherit; cursor: pointer; }
+  #restart.armed { background: #c0392b; color: #fff; }
   #help .mob { display: none; }
   body.touch #help .mob { display: inline; }
   body.touch #help .desk { display: none; }
@@ -265,7 +267,8 @@
     <li>🗺️ the dam button above ? opens the map<span class="desk"> (or M)</span>: drag to pan, pinch<span class="desk"> or scroll</span> to zoom</li>
     <li class="desk">Keys: Q/E/R/T worker/warrior/archer/demolition · 1/2 upgrade Chop/Haul · 3 Blast · 4/5 Arms/Armor · 6 dam · 7/8 Bows/Garb · F strategy · M map · B build · C canal · V dam · N nursery</li>
   </ul>
+  <button id="restart">🔄 Restart game</button>
 </div>
-<script src="game.js?v=1797268556"></script>
+<script src="game.js?v=1797268648"></script>
 </body>
 </html>
