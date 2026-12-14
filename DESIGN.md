@@ -101,17 +101,17 @@ Wood is the primary resource. Loggers harvest it from trees, which come in types
 
 ## Trees
 
-Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats; past the Pine each has about 3.8× the life of the kind before and 3× the wood, so bigger trees pay more in total and less per bite.
+Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, in even steps: about 3.5× the life of the kind before and 3.7× the wood. **Bigger trees pay slightly better per bite** (0.30 wood per point of life for a Sapling, up about 5% a kind to 0.40 for an Ancient). The owner's rule: the payoff must get better as the game goes on, since going further should be worth it; what holds a player back from the big trees is the danger around them, the time they take and loads too small to carry them, not a worse rate. (Earlier the rate fell from 0.2 to 0.06, which made the Saplings by the dam the best trees in the game.)
 
 | Tree | Life | Wood | Starts at threat | Reaches its half at threat |
 |---|---|---|---|---|
-| Sapling | 10 | 2 | home | |
-| Pine | 25 | 5 | home, at 20% | 1.67 |
-| Birch | 90 | 14 | 0.83 | 3.33 |
-| Oak | 340 | 42 | 2.5 | 5 |
-| Cedar | 1,300 | 125 | 4.17 | 6.67 |
-| Redwood | 5,000 | 370 | 5.83 | 8.33 |
-| Ancient | 19,000 | 1,080 | 7.5 | 10 |
+| Sapling | 10 | 3 | home | |
+| Pine | 35 | 11 | home, at 20% | 1.67 |
+| Birch | 125 | 41 | 0.83 | 3.33 |
+| Oak | 440 | 155 | 2.5 | 5 |
+| Cedar | 1,500 | 550 | 4.17 | 6.67 |
+| Redwood | 5,400 | 2,050 | 5.83 | 8.33 |
+| Ancient | 19,000 | 7,600 | 7.5 | 10 |
 
 **Adding a kind keeps the ends fixed.** Cedar was the seventh, slotted between Oak and Redwood. The rule: Sapling and Ancient keep their stats and their places on the curve (home, and half the forest at threat 10); the kinds between are spread evenly and their stats re-read off the same curve. So the forest gets tougher with distance at the same pace, in finer steps. The next kind added should follow the same rule, unless it goes past the Ancient.
 
