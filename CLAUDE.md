@@ -2,10 +2,9 @@
 
 A "stupid, mindless" 2D browser game about clearing land. The player's beaver is a **pure commander**: it can't chop or carry. Kits do everything: workers fell an infinite procedural forest and haul the wood to dams; demolition beavers blast through cliffs; two kinds of fighter (tough warriors up close, frail hard-hitting archers at range) deal with wasps, wolves, eagles, hunters, zombies and storm beasts. Progress is seven long upgrade tracks of hand tools (Chop, Haul, Arms, Armor, Bows, Garb, Blast). **There are no vehicles**: the truck, harvester, grinder, war machines and Earth Mover were all removed on purpose (the owner is changing direction), so don't bring machines back unless asked. The player-facing rules are in `README.md`. This file covers how the code works and how to change it safely.
 
-- Live: https://sailormetz.github.io/beaver-dam-2/ (GitHub Pages of the repo `sailormetz/beaver-dam-2`, `main` branch, repo root).
-- Local branch: `rework/kits-do-everything`, cut from the original game's `main`. It is pushed to the git remote `page2` as that repo's `main` (`git push page2 rework/kits-do-everything:main`). **Never push it to `origin` (`sailormetz/beaver-dam`), and never merge it into `main` there, unless the owner says so.**
-- The original game is live at https://sailormetz.github.io/beaver-dam/ (GitHub Pages, `main` branch, repo root). Its save uses `db_*` keys; this version uses `db2_*` so the two can share an origin.
-- Repos: `sailormetz/beaver-dam-2` (this version, public, remote `page2`) and `sailormetz/beaver-dam` (the original, public, remote `origin`).
+- Live: https://sailormetz.github.io/dam-beaver/ (GitHub Pages of the repo `sailormetz/dam-beaver`, `main` branch, repo root). Local folder: `~/Development/Web/dam-beaver`, remote `origin`, branch `main`.
+- History: this began as the branch `rework/kits-do-everything` of the original game and was published as `sailormetz/beaver-dam-2` (live at `/beaver-dam-2/`); on 2026-12-13 the repo was renamed `dam-beaver` and given its own folder. The old `/beaver-dam-2/` URL no longer serves the game. Saves carried over, since both URLs are on the `sailormetz.github.io` origin and the cookie uses `path=/`.
+- The original game is a separate project: repo `sailormetz/beaver-dam`, folder `~/Development/Web/beaver-dam`, live at https://sailormetz.github.io/beaver-dam/. Its save uses `db_*` keys; this game uses `db2_*` so the two can share an origin. Don't change those key names, or players lose their saves.
 
 ## Files
 
@@ -25,7 +24,7 @@ A "stupid, mindless" 2D browser game about clearing land. The player's beaver is
 
 ## Deploying
 
-Run `git commit`, then `git push page2 rework/kits-do-everything:main`. Pages updates in about a minute. Don't push to `origin`: that is the original game.
+Run `git commit`, then `git push`. Pages updates in about a minute.
 
 - Pages serves files with `max-age=600`, so `index.html` loads `game.js?v=N`. The pre-commit hook bumps `N` to the current Unix time on every commit, so players get the new code right away.
 - The hook isn't installed by cloning. Install it with:
@@ -34,7 +33,7 @@ Run `git commit`, then `git push page2 rework/kits-do-everything:main`. Pages up
   cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
   ```
 
-- To confirm a deploy, poll `curl -s "https://sailormetz.github.io/beaver-dam-2/game.js?v=$RANDOM" | grep -q "<new symbol>"`.
+- To confirm a deploy, poll `curl -s "https://sailormetz.github.io/dam-beaver/game.js?v=$RANDOM" | grep -q "<new symbol>"`.
 
 ## Saving
 
@@ -145,4 +144,4 @@ Real play with fights, detours and waiting runs at roughly half the bench number
 - The design rule for this version: **kits do everything, the player only leads.** New progression goes on the tracks as small steady steps with a big jump every tenth; don't add personal beaver upgrades, and no vehicles (removed on purpose).
 - The owner asks for features one at a time and plays mostly on a **phone** (mobile Chrome). Every UI change must work on touch and at 375px wide, with big tap targets.
 - Balance is meant to be challenging. When adding an enemy or cost, state its numbers relative to the existing ones (e.g. eagles are tougher than wolves).
-- After each change: test it in the browser via `window.__beaver`, update `README.md` if mechanics changed, commit on this branch, push to `page2` (see Deploying), and confirm the live `game.js` contains the change.
+- After each change: test it in the browser via `window.__beaver`, update `README.md` if mechanics changed, commit on `main`, push (see Deploying), and confirm the live `game.js` contains the change.

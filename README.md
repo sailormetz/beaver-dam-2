@@ -2,7 +2,7 @@
 
 A stupid, mindless 2D web game about clearing land. You are a beaver who doesn't lift a paw: you lead a family of kits through an infinite forest, and **the kits do all the work**. They fell the trees, haul the wood to your dams, blast through cliffs and fight off everything that bites. You spend the wood on steadily better tools, and every tenth upgrade is a big jump: teeth to hatchets to chainsaws, cheek pouches to wheelbarrows to log carts.
 
-Play: https://sailormetz.github.io/beaver-dam-2/
+Play: https://sailormetz.github.io/dam-beaver/
 
 This is a rework of the original game, which is still at https://sailormetz.github.io/beaver-dam/. The rework keeps its own save (it never reads or changes the original game's save), so everyone starts a new game.
 
