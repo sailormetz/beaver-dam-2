@@ -95,7 +95,6 @@ const DAM_X = 0.5 * CELL, DAM_Y = 0.5 * CELL;
 const damWidth = (lv = state.lv.dam) => (3 + Math.min(lv, 12) * 0.35) * CELL;
 // A dam's circle: its pond and its safe zone are the same ring, 10% of the starting size bigger per level.
 const DAM_R0 = 150;
-const ICON_R = 20; // the dam's UPGRADES button
 const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.1 * lv);
 // Player-built water: canal cells dug off the river, and new dams placed on those canals.
 const canals = new Set();          // 'cx,cy'
@@ -247,7 +246,7 @@ function refreshStance() {
 // ignored anything more than ~60px behind you: trees right beside you were left standing while the crew idled, so
 // the owner asked for more. FAN_BACK is how far behind you a standing crew will now reach. FAN_LEASH must stay
 // above FAN_REACH_IDLE, or a worker drops the tree it has just picked.
-const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 100, FAN_REACH_IDLE = 175, FAN_LEASH = 200, FAN_BACK = 110; // FAN_HALF: half the fan's angle (109°)
+const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 170, FAN_REACH_IDLE = 300, FAN_LEASH = 340, FAN_BACK = 150; // FAN_HALF: half the fan's angle (109°)
 // How many workers can chop one tree at a time, by tree type (Sapling → Ancient): the bigger the tree, the more fit
 // round it. It was 2 for every tree; the owner asked for more. A worker still takes a tree nobody has first, and
 // joins the least crowded one in reach when there isn't one.
@@ -1060,15 +1059,13 @@ const JOY_R = 60;
 let pointer = null; // { id, x, y, ox, oy }
 let mouseAt = null;
 cv.addEventListener('pointerdown', e => {
-  const ic = iconAt(e.clientX, e.clientY);
-  if (ic) { openUpgrades(); e.preventDefault(); return; }
   if (pointer) return;
   pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, touch: e.pointerType !== 'mouse' || IS_TOUCH };
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   e.preventDefault();
 });
 cv.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') { mouseAt = { x: e.clientX, y: e.clientY }; cv.style.cursor = iconAt(e.clientX, e.clientY) ? 'pointer' : ''; }
+  if (e.pointerType === 'mouse') { mouseAt = { x: e.clientX, y: e.clientY }; }
   if (!pointer || e.pointerId !== pointer.id) return;
   pointer.x = e.clientX; pointer.y = e.clientY;
   if (pointer.touch) {
@@ -1255,6 +1252,9 @@ function openUpgrades() {
   }
   setPanel(false); refreshUI();
 }
+// The Upgrades button sits on screen above Build and shows only inside a dam's ring (body.safe, set each frame).
+// It used to be a button drawn in the world under every dam; the owner asked for it on screen.
+document.getElementById('upBtn').onclick = openUpgrades;
 document.getElementById('toggle').onclick = () => setPanel(true);
 document.getElementById('pClose').onclick = () => setPanel(true); // always on screen, in thumb reach
 setPanel(true);
@@ -1485,7 +1485,6 @@ function pondSpot(kind) {
   if (have >= cap) spot.why = cap ? `This Lv${d.lv} dam holds ${cap}: grow it for more` : 'Grow this dam to Lv1 first';
   else if (Math.hypot(rx, ry) > d.r - 40) spot.why = 'Move further into the pond';
   else if (onDam) spot.why = 'Move off the dam itself';
-  else if (buddyIcons().some(ic => Math.hypot(ic.x - x, ic.y - y) < ICON_R + 30)) spot.why = 'Too close to the dam buttons';
   else if (nurseries.some(n => Math.hypot(n.x - x, n.y - y) < NURSERY_GAP)) spot.why = 'Too close to a nursery';
   else if (fisheries.some(n => Math.hypot(n.x - x, n.y - y) < NURSERY_GAP)) spot.why = 'Too close to a fishery';
   else if (state.wood < price) spot.why = `Need ${fmt(price)} 🪵 in stash (${have}/${cap} here)`;
@@ -4196,7 +4195,6 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  drawBuddyIcons();
   drawBuildGhost();
   drawNight(camX, camY);
   drawHunterSight();
@@ -4259,41 +4257,6 @@ function updateNap() {
   if (state.fam.worker || state.fam.warrior || state.fam.archer || state.fam.demo)
     floatText(player.x, player.y - 40, napDam ? 'Family: nap time 💤' : 'Family: back to work! 🪓', napDam ? '#c9d6ff' : '#fff3a0', 16);
 }
-// one button under every dam: UPGRADES, which opens the Family & Upgrades panel
-function buddyIcons() {
-  return allDams().map(d => ({ mode: 'ups', x: d.x, y: d.y + 66, ic: '🛠️', lbl: 'UPGRADES', d }));
-}
-function iconAt(sx, sy) {
-  const wx = sx / ZOOM + player.x - VW() / 2, wy = sy / ZOOM + player.y - VH() / 2;
-  return buddyIcons().find(ic => Math.hypot(wx - ic.x, wy - ic.y) < ICON_R + 6) || null;
-}
-function drawBuddyIcons() {
-  const hover = pointer ? null : mouseAt && iconAt(mouseAt.x, mouseAt.y);
-  const open = !document.getElementById('panel').classList.contains('hidden');
-  for (const ic of buddyIcons()) {
-    if (Math.abs(ic.x - player.x) > VW() || Math.abs(ic.y - player.y) > VH()) continue;
-    const here = Math.hypot(player.x - ic.d.x, player.y - ic.d.y) < ic.d.r;
-    const on = open && here;
-    if (here && !open) { // gentle pulse so you notice it when you arrive
-      ctx.strokeStyle = `rgba(255,217,138,${0.4 + Math.sin(now * 5) * 0.3})`; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(ic.x, ic.y, ICON_R + 6 + Math.sin(now * 5) * 2, 0, 7); ctx.stroke();
-    }
-    const r = ICON_R * (hover === ic ? 1.1 : 1);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath(); ctx.arc(ic.x, ic.y + 3, r, 0, 7); ctx.fill();
-    ctx.fillStyle = on ? '#3f8f35' : '#8a5a2e';
-    ctx.strokeStyle = on ? '#fff3dc' : '#3b2412'; ctx.lineWidth = on ? 3 : 2;
-    ctx.beginPath(); ctx.arc(ic.x, ic.y, r, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.font = `${Math.round(r * 0.95)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.globalAlpha = on || here ? 1 : 0.7;
-    ctx.fillText(ic.ic, ic.x, ic.y + 1);
-    ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
-    ctx.font = '900 11px Trebuchet MS, sans-serif';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#3b2412';
-    ctx.strokeText(ic.lbl, ic.x, ic.y + r + 13); ctx.fillStyle = on ? '#fff3a0' : '#e8d4b0'; ctx.fillText(ic.lbl, ic.x, ic.y + r + 13);
-  }
-}
-
 const darkCv = document.createElement('canvas');
 const dctx = darkCv.getContext('2d');
 function drawNight(camX, camY) {
@@ -4526,6 +4489,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   if (mapOpen) { drawMap(); requestAnimationFrame(frame); return; } // the world waits while you read the map
   update(dt);
+  document.body.classList.toggle('safe', inSafeZone(player.x, player.y));
   refreshWhere();
   draw();
   drawJoystick();
@@ -4539,7 +4503,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { TIER_L, tierUpCost, DAM_FISH_T, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { TIER_L, tierUpCost, DAM_FISH_T, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
