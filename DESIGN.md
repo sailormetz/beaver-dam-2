@@ -77,7 +77,7 @@ Three basic maturity tiers, each with its own base stats:
 | **Teen** (adolescent) | mid |
 | **Adult** (mature) | high |
 
-Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. Special tiers will come from augmentation (a Berserker Beaver, for example).
+Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. **Growing up also costs fish** (10 for a teen, 40 for an adult, first-cut numbers): maturity was the cheapest lever in the game, since an adult chops like 13.5 kits, takes one place and cost nothing, and fish make it the slow one. Special tiers will come from augmentation (a Berserker Beaver, for example).
 
 Moving the whole family up the maturity tiers is the intended long game: as breeding gets faster, teens and adults get easier to make, and more tiers will be added above adult.
 
@@ -94,6 +94,8 @@ More ways will come, needing different resources and strategies. The basic ones:
 **Population.** The most beavers a player can have depends on how many dams they've built and what level those are. Production stops at the limit. Every beaver counts as 1, whatever its maturity.
 
 ## Resources
+
+**Fish are the second resource, and they buy one thing: growing beavers up.** They come from **fisheries**, built in a dam's pond (one per dam level). Each catches 1 fish every 30 seconds into one shared count and adds storage for 20; with storage full, fishing stops. Nobody carries fish, they aren't lost on fainting, and no enemy or storm touches them yet. A fishery costs 800 wood, each one after 60% more. One adult from scratch is 16 kits and 80 fish: 40 minutes of one fishery, 10 of four. Fisheries can't be upgraded yet; more fish means more fisheries, which means bigger dams. ("Fish" used to be the word for population room; that is just population now.)
 
 Wood is the primary resource. Loggers harvest it from trees, which come in types and levels that give more wood and take longer to fell. More resources come later (iron and ether, for rarer and stronger upgrades).
 
@@ -248,7 +250,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
 | Stranded beavers | Not built. | All of it. |
 | Population from dams, 1 a beaver | Built: 4 + 4 × the sum of dam levels; the first dam level costs 200 wood and each one after costs 3× the last. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
-| Wood, then more resources | Wood only. | Later. |
+| Wood, then more resources | Wood, and fish from fisheries (only for growing beavers up). | Iron and ether, later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
 | Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. One width (2 cells), no upgrades. | Upgrades. Haulers don't seek canals out: they path around cliffs only. |
 | Watch towers | Not built. | All of it. |

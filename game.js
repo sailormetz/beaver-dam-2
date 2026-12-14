@@ -101,10 +101,19 @@ const outpostCost = () => Math.round(2000 * Math.pow(1.8, outposts.length));
 const totalLv = () => state.lv.dam + outposts.reduce((n, o) => n + o.lv, 0);
 let buildDirty = false;
 // Nurseries: beaver lodges built in a dam's pond. Each one raises a kit every NURSERY_T (5 minutes)
-// while there's fish for it; a dam holds 2 per level.
+// while there's room in the family for it; a dam holds 2 per level.
 const nurseries = [];              // { x, y, t } t = seconds toward the next kit
 const NURSERY_BASE = 5000, NURSERY_G = 1.35, NURSERY_PER_LV = 2, NURSERY_GAP = 64;
 const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurseries.length));
+// Fisheries: fish traps built in a dam's pond. Fish are the second resource, and the only thing they buy is growing
+// beavers up (GROW_FISH, on top of the 4-into-1). Each fishery lands a fish every FISH_T seconds into one shared
+// count (state.fish; nobody carries fish) and adds FISH_STORE of storage; with storage full, fishing stops.
+// A dam holds FISHERY_PER_LV a level, counted apart from its nurseries. All first-cut numbers.
+const fisheries = [];              // { x, y, t } t = seconds toward the next fish
+const FISHERY_BASE = 800, FISHERY_G = 1.6, FISHERY_PER_LV = 1, FISH_T = 30, FISH_STORE = 20;
+const GROW_FISH = [10, 40];        // fish to raise a teen (from 4 kits), an adult (from 4 teens)
+const fisheryCost = () => Math.round(FISHERY_BASE * Math.pow(FISHERY_G, fisheries.length));
+const fishCap = () => fisheries.length * FISH_STORE;
 // Water is a beaver highway: beavers swim much faster than they waddle. Wolves hate it.
 const SWIM = 1.6, WOLF_WADE = 0.7;
 // frozen water (blizzard) counts as land; snow drifts slow you on land
@@ -541,12 +550,12 @@ const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_D
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
-  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} beavers of fish · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 160, g: 3, max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
+  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 160, g: 3, max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
 const damMult = l => 1 + l * 0.2;
-// Family: a bigger dam means a bigger pond, more fish, room for more kits (like AoE houses).
-// Room in the family: POP_BASE to begin with, and every dam level, at any dam, adds fish for POP_PER more. It was
+// Family: a bigger dam means a bigger pond and room for more beavers (like AoE houses).
+// Room in the family: POP_BASE to begin with, and every dam level, at any dam, adds room for POP_PER more. It was
 // 2 + 6 a level; the owner cut it because a family grew far faster than the tools could matter (15 workers in 5 minutes).
 const POP_BASE = 4, POP_PER = 4;
 const popCap = () => POP_BASE + totalLv() * POP_PER;
@@ -591,7 +600,7 @@ const cliffDmg = new Map();                                 // 'cx,cy' → damag
 const cost = (u, l) => Math.ceil(UP_X * u.base * Math.pow(u.g, l));
 
 const state = {
-  wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
+  wood: 0, fish: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
   lv: { chop: 0, haul: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
@@ -630,7 +639,7 @@ const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 45; // seconds a nesting female i
 const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, jab, blast) and load, so four-into-one gives up a quarter of the raw output and
-// frees three places at the fish. b.age: 0 kit, 1 teen, 2 adult.
+// frees three places in the population. b.age: 0 kit, 1 teen, 2 adult.
 const GROW_N = 4, AGE_X = [1, 3, 9];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
 // shot). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner added it to make growing up
@@ -818,6 +827,7 @@ function load() {
         for (const k of bd.x || []) blasted.add(k);
         for (const [cx, cy, lv, px, py] of bd.d || []) outposts.push({ cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, lv: lv || 1, pd: px === undefined ? pondDir(cx, cy) : [px, py] });
         for (const [x, y, t] of bd.n || []) nurseries.push({ x, y, t: t || 0 });
+        for (const [x, y, t] of bd.f || []) fisheries.push({ x, y, t: t || 0 });
       }
     } catch (e) {}
     try {
@@ -871,6 +881,7 @@ function load() {
     });
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
+    state.fish = Math.max(0, s.fi | 0);
     if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
@@ -895,11 +906,11 @@ function save() {
     v: 4, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
+    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.fish), st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
-  if (buildDirty || nurseries.length) { // nurseries tick, so their progress is written every save
-    try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]) })); buildDirty = false; } catch (e) {}
+  if (buildDirty || nurseries.length || fisheries.length) { // nurseries tick, so their progress is written every save
+    try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]) , f: fisheries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]) })); buildDirty = false; } catch (e) {}
   }
   if (campsDirty) {
     try { localStorage.setItem('db2_camps', JSON.stringify({ o: [...campOver].map(([k, c]) => c ? [k, c.cx, c.cy] : [k]), d: campDebt.map(Math.round) })); campsDirty = false; } catch (e) {}
@@ -959,6 +970,8 @@ function growUp(age = selAge) {
   const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age), ...onFoot('demo', age)];
   if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
+  if (state.fish < GROW_FISH[age]) return nag(fisheries.length ? `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish (you have ${Math.floor(state.fish)})` : `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish: build a fishery`);
+  state.fish -= GROW_FISH[age];
   const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 };
   let carry = 0;
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
@@ -992,6 +1005,7 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'c') setDigging(!digging);
   if (e.key.toLowerCase() === 'v') placeOutpost();
   if (e.key.toLowerCase() === 'n') placeNursery();
+  if (e.key.toLowerCase() === 'h') placeFishery();
   if (e.key.toLowerCase() === 'q') assign('worker', 1);
   if (e.key.toLowerCase() === 'e') assign('warrior', 1);
   if (e.key.toLowerCase() === 'r') assign('archer', 1);
@@ -1121,7 +1135,7 @@ function refreshKits(fs, capN) {
   $('kFree').textContent = free;
   $('kFreeLb').textContent = `free ${nm(free)}`;
   famEl.querySelector('.kBudget').classList.toggle('has', free > 0);
-  $('kTotal').textContent = `${fs} beaver${fs === 1 ? '' : 's'} in all · fish for ${capN}`;
+  $('kTotal').textContent = `${fs} beaver${fs === 1 ? '' : 's'} in all · room for ${capN}`;
   famEl.querySelectorAll('.kAge').forEach((el, a) => {
     const all = JOBS.reduce((n, j) => n + ageN(j, a), 0), fr = ageN('idle', a);
     el.classList.toggle('on', a === selAge);
@@ -1144,11 +1158,14 @@ function refreshKits(fs, capN) {
   gb.style.display = selAge >= 2 ? 'none' : '';
   if (selAge < 2) {
     const N = AGES[selAge + 1];
-    gb.classList.toggle('arm', armed && have >= GROW_N);
-    gb.disabled = have < GROW_N;
-    gb.innerHTML = have < GROW_N ? `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>You have ${have} ${nm(have)}. ${selAge ? 'An' : 'A'} ${N[0]} has ×${AGE_X[selAge + 1] / AGE_X[selAge]} the health, damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
-      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} become 1 ${N[0]}<small>This can't be undone.</small>`
-      : `🌱 Grow up: ${GROW_N} ${A[1]} → 1 ${N[0]}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} 🐟 · can't be undone</small>`;
+    const fc = GROW_FISH[selAge], short = state.fish < fc, an = selAge ? 'An' : 'A';
+    gb.classList.toggle('arm', armed && have >= GROW_N && !short);
+    gb.disabled = have < GROW_N || short;
+    const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${fc} 🐟 → 1 ${N[0]}`;
+    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${AGE_X[selAge + 1] / AGE_X[selAge]} the health, damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
+      : short ? `${head}<small>You have ${Math.floor(state.fish)} of ${fc} fish. ${fisheries.length ? 'Your fisheries are catching more.' : 'Build a fishery in a dam pond (🔨 Build).'}</small>`
+      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${fc} 🐟 become 1 ${N[0]}<small>This can't be undone.</small>`
+      : `${head}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} places · can't be undone</small>`;
   }
   $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer') || roleN('demo'));
 }
@@ -1219,13 +1236,13 @@ function buy(u) {
     const d = curDam();
     if (d.main) state.lv.dam++; else { d.ref.lv++; buildDirty = true; }
     floatText(d.x, d.y - 20, 'DAM GROWS!', '#7fd3ff', 26);
-    floatText(d.x, d.y + 6, `🐟 more fish: room for ${popCap()} kits`, '#bfefff', 15);
+    floatText(d.x, d.y + 6, `🦫 Room for ${popCap()} beavers`, '#bfefff', 15);
     shake = Math.max(shake, 6);
   } else state.lv[u.id]++;
   refreshUI();
 }
 const $ = id => document.getElementById(id);
-const $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc');
+const $fish = $('fishHud'), $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc');
 const $hpFill = $('hpFill'), $carryFill = $('carryFill'), $carry = $('carry');
 const RING_C = 2 * Math.PI * 19;
 function refreshUI() {
@@ -1249,21 +1266,22 @@ function refreshUI() {
   const badge = (id, n, extra = '') => { $('sb_' + id).textContent = (n ? `${n} ⬆` : '') + extra; };
   const ub = id => btns[UPS.findIndex(u => u.id === id)];
   const tb = job => trackCards.filter((el, i) => TRACKS[i].job === job).map(el => el.querySelector('.tBuy'));
-  badge('fam', 0, ` ${fs} / ${capN} 🐟`);
+  badge('fam', 0, ` ${fs} / ${capN} 🦫`);
   badge('work', canBuy(tb('worker')));
   badge('fight', canBuy(tb('warrior')));
   badge('arch', canBuy(tb('archer')));
   badge('demo', canBuy(tb('demo')));
   badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
-  $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood));
+  $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood)) + ' · 🐟 ' + Math.floor(state.fish);
+  $fish.textContent = `🐟 ${Math.floor(state.fish)}/${fishCap()}`;
   const fol = byState('follow').length, nests = byState('nest');
   const parts = [];
   if (nests.length) {
     const growing = nests.filter(nestHasRoom);
-    if (!growing.length) parts.push('🐟 Not enough fish for kits: grow the dam');
+    if (!growing.length) parts.push('🦫 No room for kits: grow the dam');
     else {
       const left = Math.ceil(GESTATION - Math.max(...growing.map(f => f.t)));
-      parts.push(`🪺 ${nests.length} nesting · kits in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` + (growing.length < nests.length ? ' · 🐟 need fish for the rest' : ''));
+      parts.push(`🪺 ${nests.length} nesting · kits in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` + (growing.length < nests.length ? ' · 🦫 no room for the rest' : ''));
     }
   }
   if (fol) parts.push(`💕 Leading ${fol}/${FOLLOW_MAX}: bring them to a dam`);
@@ -1377,7 +1395,7 @@ function outpostSpot() {
   if (!best) spot.why = 'Stand by a canal you dug';
   else if (allDams().some(d => Math.hypot(d.x - spot.x, d.y - spot.y) < DAM_MIN_GAP)) spot.why = 'Too close to another dam';
   else if (state.wood < outpostCost()) spot.why = `Need ${fmt(outpostCost())} 🪵 in stash`;
-  else { spot.ok = true; spot.why = 'A new Lv1 dam: drop-off, safe, +6 fish'; }
+  else { spot.ok = true; spot.why = `A new Lv1 dam: drop-off, safe, +${POP_PER} population`; }
   return spot;
 }
 // Canals are 2 cells wide: each dug cell brings the one beside it (across the way you're walking,
@@ -1407,17 +1425,19 @@ function placeOutpost() {
   state.wood -= outpostCost();
   outposts.push({ cx: sp.cx, cy: sp.cy, x: sp.x, y: sp.y, lv: 1, pd: pondDir(sp.cx, sp.cy) }); buildDirty = true;
   for (let i = 0; i < 30; i++) chip(sp.x + (Math.random() - .5) * 70, sp.y - Math.random() * 20, i % 2 ? '#8b5a2b' : '#e1b77e');
-  floatText(sp.x, sp.y - 50, `🦫 DAM ${outposts.length + 1} BUILT! +${POP_PER} beavers of fish`, '#7fffa0', 22);
+  floatText(sp.x, sp.y - 50, `🦫 DAM ${outposts.length + 1} BUILT! +${POP_PER} population`, '#7fffa0', 22);
   shake = Math.max(shake, 6);
   refreshUI(); save();
 }
 // ---------- nursery ----------
 const nurseriesAt = d => nurseries.filter(n => Math.hypot(n.x - d.x, n.y - d.y) < d.r);
 // a lodge goes where you're standing, inside a dam's circle, off the dam itself and its buttons
-function nurserySpot() {
+const fisheriesAt = d => fisheries.filter(n => Math.hypot(n.x - d.x, n.y - d.y) < d.r);
+function pondSpot(kind) {
+  const F = kind === 'fishery';
   const x = player.x, y = player.y, d = damAt(x, y), spot = { x, y, ok: false, d };
   if (!d) { spot.why = "Stand inside a dam's circle"; return spot; }
-  const cap = NURSERY_PER_LV * d.lv, have = nurseriesAt(d).length;
+  const cap = (F ? FISHERY_PER_LV : NURSERY_PER_LV) * d.lv, have = (F ? fisheriesAt(d) : nurseriesAt(d)).length, price = F ? fisheryCost() : nurseryCost();
   // the dam's logs, in the dam's own frame (u along the logs, v toward the pond side)
   const rx = x - d.x, ry = y - d.y, v = rx * d.pd[0] + ry * d.pd[1], u = rx * d.pd[1] - ry * d.pd[0];
   const rows = Math.min(14, 1 + Math.floor(Math.sqrt(d.lv) * 2));
@@ -1426,18 +1446,20 @@ function nurserySpot() {
   else if (Math.hypot(rx, ry) > d.r - 40) spot.why = 'Move further into the pond';
   else if (onDam) spot.why = 'Move off the dam itself';
   else if (buddyIcons().some(ic => Math.hypot(ic.x - x, ic.y - y) < ICON_R + 30)) spot.why = 'Too close to the dam buttons';
-  else if (nurseries.some(n => Math.hypot(n.x - x, n.y - y) < NURSERY_GAP)) spot.why = 'Too close to another nursery';
-  else if (state.wood < nurseryCost()) spot.why = `Need ${fmt(nurseryCost())} 🪵 in stash (${have}/${cap} here)`;
-  else { spot.ok = true; spot.why = `A kit every 4 days, here (${have}/${cap} at this dam)`; }
+  else if (nurseries.some(n => Math.hypot(n.x - x, n.y - y) < NURSERY_GAP)) spot.why = 'Too close to a nursery';
+  else if (fisheries.some(n => Math.hypot(n.x - x, n.y - y) < NURSERY_GAP)) spot.why = 'Too close to a fishery';
+  else if (state.wood < price) spot.why = `Need ${fmt(price)} 🪵 in stash (${have}/${cap} here)`;
+  else { spot.ok = true; spot.why = F ? `A fish every ${FISH_T}s, holds ${FISH_STORE} (${have}/${cap} at this dam)` : `A kit every 5 minutes, here (${have}/${cap} at this dam)`; }
   return spot;
 }
+const nurserySpot = () => pondSpot('nursery'), fisherySpot = () => pondSpot('fishery');
 function placeNursery() {
   const sp = nurserySpot();
   if (!sp.ok) { floatText(player.x, player.y - 44, sp.why, '#ff8a6b', 14); return; }
   state.wood -= nurseryCost();
   nurseries.push({ x: sp.x, y: sp.y, t: 0 }); buildDirty = true;
   for (let i = 0; i < 24; i++) chip(sp.x + (Math.random() - .5) * 50, sp.y - Math.random() * 20, i % 2 ? '#7a4b25' : '#a07850');
-  floatText(sp.x, sp.y - 54, '🛖 NURSERY BUILT! A kit every 4 days', '#ffe08a', 20);
+  floatText(sp.x, sp.y - 54, '🛖 NURSERY BUILT! A kit every 5 minutes', '#ffe08a', 20);
   shake = Math.max(shake, 5);
   refreshUI(); save();
 }
@@ -1456,6 +1478,67 @@ function updateNurseries(dt) {
   }
 }
 const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// ---------- fishery ----------
+function placeFishery() {
+  const sp = fisherySpot();
+  if (!sp.ok) { floatText(player.x, player.y - 44, sp.why, '#ff8a6b', 14); return; }
+  state.wood -= fisheryCost();
+  fisheries.push({ x: sp.x, y: sp.y, t: 0 }); buildDirty = true;
+  for (let i = 0; i < 24; i++) chip(sp.x + (Math.random() - .5) * 50, sp.y - Math.random() * 20, i % 2 ? '#7fd3ff' : '#a07850');
+  floatText(sp.x, sp.y - 54, `🐟 FISHERY BUILT! A fish every ${FISH_T}s`, '#bfefff', 20);
+  shake = Math.max(shake, 5);
+  refreshUI(); save();
+}
+function updateFisheries(dt) {
+  const cap = fishCap();
+  for (const f of fisheries) {
+    f.full = state.fish >= cap;
+    if (f.full) { f.t = Math.min(f.t, FISH_T); continue; }
+    f.t += dt;
+    if (f.t < FISH_T) continue;
+    f.t -= FISH_T; state.fish++; f.jump = 1;
+    if (onScreen(f.x, f.y)) floatText(f.x, f.y - 50, '+1 🐟', '#bfefff', 14);
+    refreshUI();
+  }
+}
+function drawFishery(f, ghost) {
+  const { x, y } = f;
+  ctx.save();
+  if (ghost) ctx.globalAlpha = 0.5;
+  // a ring of stakes round a net, with the catch showing inside
+  ctx.fillStyle = 'rgba(20,60,90,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, 27, 17, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(240,230,200,0.55)'; ctx.lineWidth = 1;
+  for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(x + i * 7, y - 15); ctx.lineTo(x + i * 7 + 5, y + 15); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + i * 7, y - 15); ctx.lineTo(x + i * 7 - 5, y + 15); ctx.stroke(); }
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * Math.PI * 2 + 0.3, sx = x + Math.cos(a) * 28, sy = y + Math.sin(a) * 18;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(sx - 2, sy - 1, 6, 3);
+    ctx.fillStyle = i % 2 ? '#8b5a2b' : '#6b4423'; ctx.fillRect(sx - 2.5, sy - 15, 5, 15);
+    ctx.fillStyle = '#c9a36b'; ctx.fillRect(sx - 2.5, sy - 15, 5, 2);
+  }
+  if (!ghost) {
+    const n = Math.min(4, Math.ceil(4 * state.fish / Math.max(1, fishCap()))), tm = performance.now() / 1000;
+    for (let i = 0; i < n; i++) {
+      const a = tm * 0.9 + i * 1.7 + (x % 7), fx = x + Math.cos(a) * 13, fy = y + Math.sin(a) * 7, d = Math.cos(a) > 0 ? -1 : 1; // swimming round the pen
+      ctx.fillStyle = '#ff9a4a'; ctx.beginPath(); ctx.ellipse(fx, fy, 5, 2.4, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(fx + d * 4, fy); ctx.lineTo(fx + d * 8, fy - 3); ctx.lineTo(fx + d * 8, fy + 3); ctx.fill();
+    }
+    if (f.jump > 0) { // the new catch leaps
+      const k = 1 - f.jump; ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🐟', x, y - 6 - Math.sin(k * Math.PI) * 22);
+    }
+  }
+  ctx.restore();
+  if (ghost) return;
+  if (f.jump > 0) f.jump -= 1 / 40;
+  if (Math.hypot(player.x - x, player.y - y) > 520) return;
+  const p = Math.min(1, f.t / FISH_T);
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(x, y - 40, 11, 0, 7); ctx.stroke();
+  ctx.strokeStyle = f.full ? '#ff8a6b' : '#7fd3ff'; ctx.beginPath(); ctx.arc(x, y - 40, 11, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
+  ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🐟', x, y - 39); ctx.textBaseline = 'alphabetic';
+  if (f.full) {
+    ctx.font = '900 11px Trebuchet MS, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b2412';
+    ctx.strokeText('full', x, y - 58); ctx.fillStyle = '#ff8a6b'; ctx.fillText('full', x, y - 58);
+  }
+}
 function drawNursery(n, ghost) {
   const { x, y } = n;
   ctx.save();
@@ -1478,13 +1561,13 @@ function drawNursery(n, ghost) {
   ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(x, y - 44, 11, 0, 7); ctx.stroke();
   ctx.strokeStyle = n.full ? '#7fd3ff' : '#ffd23f'; ctx.beginPath(); ctx.arc(x, y - 44, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
   ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🍼', x, y - 43); ctx.textBaseline = 'alphabetic';
-  const lbl = n.full ? '🐟 no fish: grow a dam' : fmtT(NURSERY_T - n.t);
+  const lbl = n.full ? '🦫 no room: grow a dam' : fmtT(NURSERY_T - n.t);
   ctx.font = '900 11px Trebuchet MS, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b2412';
   ctx.strokeText(lbl, x, y - 62); ctx.fillStyle = n.full ? '#7fd3ff' : '#fff3dc'; ctx.fillText(lbl, x, y - 62);
 }
 const BLAST_R = 100; // default explosion flash radius
 const booms = []; // explosion flashes
-const $digTag = document.getElementById('digTag'), $bCanal = document.getElementById('bCanal'), $bDam = document.getElementById('bDam'), $bNursery = document.getElementById('bNursery');
+const $digTag = document.getElementById('digTag'), $bCanal = document.getElementById('bCanal'), $bDam = document.getElementById('bDam'), $bNursery = document.getElementById('bNursery'), $bFishery = document.getElementById('bFishery');
 function setBuild(open) {
   buildEl.classList.toggle('open', open);
   // digging keeps running with the menu collapsed so you can see where you walk; the Build button shows it's on
@@ -1498,6 +1581,7 @@ document.getElementById('buildBtn').onclick = toggleBuild;
 $bCanal.onclick = () => setDigging(!digging);
 $bDam.onclick = placeOutpost;
 $bNursery.onclick = placeNursery;
+$bFishery.onclick = placeFishery;
 setBuild(getCookie('db2_build_open') === '1');
 function refreshBuild() {
   buildEl.classList.toggle('digging', digging);
@@ -1513,6 +1597,9 @@ function refreshBuild() {
   const n = nurserySpot();
   $bNursery.classList.toggle('no', !n.ok); $bNursery.querySelector('.ds').textContent = n.why;
   $bNursery.querySelector('.cost').textContent = '🪵' + fmt(nurseryCost());
+  const fs = fisherySpot();
+  $bFishery.classList.toggle('no', !fs.ok); $bFishery.querySelector('.ds').textContent = fs.why;
+  $bFishery.querySelector('.cost').textContent = '🪵' + fmt(fisheryCost());
 }
 // placement preview while the build menu is open
 function drawBuildGhost() {
@@ -1530,6 +1617,7 @@ function drawBuildGhost() {
     ctx.strokeStyle = ns.ok ? 'rgba(127,255,160,0.8)' : 'rgba(255,138,107,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
     ctx.beginPath(); ctx.arc(ns.x, ns.y, NURSERY_GAP / 2, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     if (ns.ok) drawNursery(ns, true);
+    else if (fisherySpot().ok) drawFishery(ns, true); // can't afford a nursery: show the fishery that would go here
   }
   const d = outpostSpot();
   if (canals.has(d.cx + ',' + d.cy)) {
@@ -2793,7 +2881,7 @@ function drawStormSky() {
 // that only followed you after 40 cells, at random angles. The owner found them far away and all on one side.)
 // Touch one and she follows you; lead up to FOLLOW_MAX at
 // once. Inside any dam ring each takes her own nest spot and they're pregnant at the same time
-// (as long as there's fish for all their kits). After GESTATION each has LITTER kits (one) and wanders off.
+// (as long as there's room for all their kits). After GESTATION each has LITTER kits (one) and wanders off.
 // The ring is 45 to 65 m from you (a cell is 3 m), the same all game. The owner has pushed it out twice (it was 8-16
 // cells, then 9.2 to 18.4-27.6 growing with each litter) and cut the numbers: 3 wild at a time (was 4), 2 led at
 // once (was 3), to slow how fast a family grows.
@@ -2820,7 +2908,7 @@ function spawnMate() {
 }
 const famRoom = () => popCap() - famSize();
 const LITTER = 1; // kits a female has
-// nests are served in order: each one needs fish for her own kit on top of the ones ahead of her
+// nests are served in order: each one needs room for her own kit on top of the ones ahead of her
 function nestHasRoom(m) {
   const ahead = byState('nest').indexOf(m);
   return famRoom() - LITTER * Math.max(0, ahead) >= LITTER;
@@ -2875,7 +2963,7 @@ function updateMate(dt) {
       const hx = m.nx, hy = m.ny, dx = hx - m.x, dy = hy - m.y, d = Math.hypot(dx, dy);
       if (d > 4) { const sp = Math.min(d / dt, 120); m.a = Math.atan2(dy, dx); m.x += dx / d * sp * dt; m.y += dy / d * sp * dt; m.moving = true; m.walk += dt * 10; }
       if (nestHasRoom(m)) m.t += dt;
-      else if (now - (m.nag || -9) > 8 && pd < 400) { m.nag = now; floatText(m.x, m.y - 40, '🐟 Not enough fish! Grow the dam', '#7fd3ff', 15); }
+      else if (now - (m.nag || -9) > 8 && pd < 400) { m.nag = now; floatText(m.x, m.y - 40, '🦫 No room! Grow the dam', '#7fd3ff', 15); }
       if (m.t >= GESTATION) birth(m);
     }
   }
@@ -3187,6 +3275,7 @@ function update(dt) {
   updateHunters(dt);
   updateMate(dt);
   updateNurseries(dt);
+  updateFisheries(dt);
   updateStorm(dt);
   updateDigging();
   updateLeavers(dt);
@@ -3798,7 +3887,7 @@ function drawMate(m) {
     ctx.strokeStyle = room ? '#ff9ecf' : '#7fd3ff'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(m.x, m.y - 40, 13, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
     ctx.font = '13px sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-    ctx.fillText(room ? '🍼' : '🐟', m.x, m.y - 39); ctx.textBaseline = 'alphabetic';
+    ctx.fillText(room ? '🍼' : '🦫', m.x, m.y - 39); ctx.textBaseline = 'alphabetic';
   }
 }
 
@@ -3912,6 +4001,7 @@ function draw() {
   for (const d of nearDams) drawDam(d);
   drawStormGround(c0x, c1x, c0y, c1y);
   for (const n of nurseries) if (Math.abs(n.x - player.x) < VW() && Math.abs(n.y - player.y) < VH()) drawNursery(n);
+  for (const n of fisheries) if (Math.abs(n.x - player.x) < VW() && Math.abs(n.y - player.y) < VH()) drawFishery(n);
 
   // stumps
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
@@ -4385,7 +4475,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
