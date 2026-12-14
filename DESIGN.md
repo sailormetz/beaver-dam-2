@@ -101,16 +101,16 @@ Wood is the primary resource. Loggers harvest it from trees, which come in types
 
 Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, 5× the life of the kind before and about 3.7× the wood, so bigger trees pay more in total and less per bite.
 
-| Tree | Life | Wood | Arrives at threat | Half the forest by |
-|---|---|---|---|---|
-| Sapling | 6 | 1 | 0 | |
-| Pine | 30 | 4 | 0 | |
-| Birch | 150 | 15 | 1 | 3 |
-| Oak | 750 | 55 | 2 | 4 |
-| Redwood | 3,750 | 200 | 4 | 6 |
-| Ancient | 19,000 | 720 | 6 | 8 |
+| Tree | Life | Wood | Half the forest at threat |
+|---|---|---|---|
+| Sapling | 10 | 1 | (home) |
+| Pine | 30 | 4 | 1 |
+| Birch | 150 | 15 | 2 |
+| Oak | 750 | 55 | 3 |
+| Redwood | 3,750 | 200 | 4 |
+| Ancient | 19,000 | 720 | 5 |
 
-**The mix is gradual.** A kind's share of the forest is `half × (threat − arrival) / 2`, held between 0 and a half. Working down from the biggest kind, each takes its share of what the bigger ones left; Saplings and Pines split the remainder. The three knobs are the arrivals, the ramp (2 points of threat) and the full share (half). The average tree gets about 5× tougher every two points of threat, which is the pace tools and maturity have to match.
+**One tree to a threat level, arriving gradually.** A whole threat level is the place where half the trees are that level's kind and the other half is every smaller kind. A kind grows toward its half steadily, from the level before: its share is `half × (threat − (its level − 1))`, held between 0 and a half. Working down from the biggest kind, each takes its share of what the bigger ones left, and Saplings get the rest, so at threat 3 the forest is half Oak, a quarter Birch, an eighth Pine, an eighth Sapling. Pines are the exception, because threat is 0 all through the quiet woods: they grow with plain distance, from none at the home dam to half at threat 1. Past threat 5 the mix is fixed, and the average tree gets about 5× tougher with each level before that.
 
 Seven land cells in ten hold a tree.
 
@@ -215,7 +215,7 @@ From the owner's list, against the current build:
 - ~~Enemies should scale with distance, not population.~~ Done: see The threat curve. The values still need tuning in play.
 - **More and better upgrades.** Buildings should upgrade. Every unit should have more upgrade tiers.
 - **Scaling is off** across resources, damage and much else. Fighters are too strong too soon, and so are workers.
-- ~~Trees should have more life.~~ Done: 2× to 17× the life, and the kinds are spread out along the threat curve. To be judged in play.
+- ~~Trees should have more life.~~ Done: 3× to 17× the life, and the kinds are spread out along the threat curve. To be judged in play.
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
 - ~~Dams grant too much population.~~ Cut to 4 a level, with a dearer dam and fewer females; to be judged in play.
@@ -264,7 +264,7 @@ Answers get written into the sections above, and the question is deleted.
 
 **World and distance**
 
-1. Tree kinds past the Ancient: the mix stops changing at threat 8 (1,560 m), and the world doesn't. Do cliffs follow the threat curve too?
+1. Tree kinds past the Ancient: the mix stops changing at threat 5 (890 m), and the world doesn't. Do cliffs follow the threat curve too?
 3. Fog of war: cleared for good, or does it close again behind the player? On the play view, the map, or both? Do dams, towers and beavers away from the player clear it?
 
 **Enemies**
