@@ -46,27 +46,35 @@ function hash(x, y, s) {
 }
 
 // Tree kinds, smallest first. Each has fixed life and wood (any tool cuts any tree; the life alone makes the wrong
-// tool a bad idea: the owner refused a "this tree wants that tool" rule). Life is 5x the kind before, wood about
-// 3.6x (2 / 6 / 22 / 80 / 300 / 1,080: the owner raised it by half when the start felt slow), so a bigger tree pays more in total and less per bite. Which kind grows where is treeKind() below.
+// tool a bad idea: the owner refused a "this tree wants that tool" rule). Past the Pine each kind has about 3.8x the
+// life of the one before and 3x the wood, so a bigger tree pays more in total and less per bite. Which kind grows
+// where is treeKind() below.
+// Cedar is the seventh kind, added between Oak and Redwood. The owner's rule for fitting it in: Sapling and Ancient
+// keep their stats, and the kinds between are re-read off the same curve the six made (in log scale, at sixths
+// instead of fifths). Before it: life 10 / 30 / 150 / 750 / 3,750 / 19,000, wood 2 / 6 / 22 / 80 / 300 / 1,080.
 const TYPES = [
-  { name: 'Sapling', hp: 10,   wood: 2,   r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
-  { name: 'Pine',    hp: 30,   wood: 6,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
-  { name: 'Birch',   hp: 150,   wood: 22,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
-  { name: 'Oak',     hp: 750,   wood: 80,  r: 27, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
-  { name: 'Redwood', hp: 3750,  wood: 300,  r: 31, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
+  { name: 'Sapling', hp: 10,    wood: 2,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
+  { name: 'Pine',    hp: 25,    wood: 5,    r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
+  { name: 'Birch',   hp: 90,    wood: 14,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
+  { name: 'Oak',     hp: 340,   wood: 42,   r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
+  { name: 'Cedar',   hp: 1300,  wood: 125,  r: 29, leaf: '#4c9488', dark: '#34706a', shape: 'pine', bark: '#6e5a48' },
+  { name: 'Redwood', hp: 5000,  wood: 370,  r: 33, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
   { name: 'Ancient', hp: 19000, wood: 1080, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
 
-// Where each kind grows follows the threat curve (threatCell). A kind is TREE_FULL (half) of the forest at its own
-// threat, TREE_STEP (2) points after the kind before it: Pine at 2, Birch at 4, Oak at 6, Redwood at 8, Ancient at
-// 10. It grows toward that steadily over the TREE_RAMP (3) points before, so Birch first shows at threat 1 and the
-// next kind is already creeping in while this one is still spreading. The other half is every smaller kind: working
-// down from the biggest, each takes its share of what the bigger ones left, and Saplings get the rest. Past threat
-// 10 the mix is fixed. Pines are the exception: they are PINE_HOME (20%) of the forest from the home dam on, and
-// rise from there to half at threat 2.
+// Where each kind grows follows the threat curve (threatCell). The kinds are spread evenly from the home dam to
+// TREE_TOP (threat 10), where the Ancient is TREE_FULL (half) of the forest: with seven kinds that is a kind every
+// TREE_STEP = 1.67 points (Pine 1.67, Birch 3.33, Oak 5, Cedar 6.67, Redwood 8.33, Ancient 10). A kind grows toward
+// its half steadily over the TREE_RAMP points before (1.5 steps), so the next kind is already creeping in while
+// this one is still spreading. The other half is every smaller kind: working down from the biggest, each takes its
+// share of what the bigger ones left, and Saplings get the rest. Past TREE_TOP the mix is fixed. Pines are the
+// exception: they are PINE_HOME (20%) of the forest from the home dam on, and rise from there to half at their step.
+// Adding a kind keeps the ends where they were and makes the steps between smaller, so the forest gets tougher
+// with distance at the same pace as before, in finer steps.
 // History, all the owner's calls: kinds at 1 / 2 / 4 / 6 over two points each with half Pines at home ("way too
-// many"); then one kind to each whole threat level ("too steep": small trees went too fast, big ones came too soon).
-const TREE_FULL = 0.5, TREE_STEP = 2, TREE_RAMP = 3, PINE_HOME = 0.2;
+// many"); then one kind to each whole threat level ("too steep": small trees went too fast, big ones came too
+// soon); then six kinds 2 points apart, growing in over 3.
+const TREE_FULL = 0.5, TREE_TOP = 10, TREE_STEP = TREE_TOP / (TYPES.length - 1), TREE_RAMP = TREE_STEP * 1.5, PINE_HOME = 0.2;
 function treeKind(cx, cy) {
   const th = threatCell(cx, cy); let u = hash(cx, cy, 4);
   for (let k = TYPES.length - 1; k >= 1; k--) {
@@ -243,7 +251,7 @@ const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 100,
 // How many workers can chop one tree at a time, by tree type (Sapling → Ancient): the bigger the tree, the more fit
 // round it. It was 2 for every tree; the owner asked for more. A worker still takes a tree nobody has first, and
 // joins the least crowded one in reach when there isn't one.
-const TREE_CREW = [3, 3, 4, 5, 6, 8];
+const TREE_CREW = [3, 3, 4, 5, 6, 7, 8];
 // Workers on one tree stand evenly round its trunk, so a full crew doesn't pile onto one spot: a tree has TREE_CREW
 // places on a ring of treeRing(t, b) px, and a worker takes the free one nearest the side it comes from (b.treeSlot;
 // -1 when it can't stand on any of them, e.g. they're in a cliff: it then just walks up to the trunk as before).
@@ -3093,7 +3101,7 @@ function fell(t, dir, chained, by) {
 
 function onFallLanded(f) {
   const T = TYPES[f.t];
-  for (let i = 0; i < 8 + f.t * 4; i++) chip(f.x + f.dir * T.r * 1.6 * Math.random(), f.y - Math.random() * 10, i % 2 ? '#8b5a2b' : f.t === 2 ? '#e9e4d6' : '#5fa04a');
+  for (let i = 0; i < 8 + f.t * 4; i++) chip(f.x + f.dir * T.r * 1.6 * Math.random(), f.y - Math.random() * 10, i % 2 ? '#8b5a2b' : T.name === 'Birch' ? '#e9e4d6' : '#5fa04a');
   if (f.storm) return; // blown over by the wind: no TIMBER chain, no wood
   // TIMBER! domino
   if (Math.random() < timberChance()) {

@@ -66,30 +66,31 @@ Workers can't break rock: cliffs are the demolition beavers' job alone. There ar
 
 ## Trees
 
-Seven land squares in ten hold a tree. There are six kinds, and **any tool cuts any of them**: nothing is locked, but the bigger kinds have so much life that the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and less for each bite.
+Seven land squares in ten hold a tree. There are seven kinds, and **any tool cuts any of them**: nothing is locked, but the bigger kinds have so much life that the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and less for each bite.
 
 | Tree | Life | Wood | First appears | At its most common around |
 |---|---|---|---|---|
 | Sapling | 10 | 2 | home | home (8 trees in 10) |
-| Pine | 30 | 6 | home (2 trees in 10) | threat 2 (345 m) |
-| Birch | 150 | 22 | threat 1 (210 m) | threat 4 (690 m) |
-| Oak | 750 | 80 | threat 3 (510 m) | threat 6 (1,100 m) |
-| Redwood | 3,750 | 300 | threat 5 (890 m) | threat 8 (1,560 m) |
-| Ancient | 19,000 | 1,080 | threat 7 (1,325 m) | threat 10 (2,060 m) and beyond |
+| Pine | 25 | 5 | home (2 trees in 10) | threat 1.7 (300 m) |
+| Birch | 90 | 14 | threat 0.8 (190 m) | threat 3.3 (570 m) |
+| Oak | 340 | 42 | threat 2.5 (425 m) | threat 5 (890 m) |
+| Cedar | 1,300 | 125 | threat 4.2 (725 m) | threat 6.7 (1,250 m) |
+| Redwood | 5,000 | 370 | threat 5.8 (1,065 m) | threat 8.3 (1,640 m) |
+| Ancient | 19,000 | 1,080 | threat 7.5 (1,440 m) | threat 10 (2,060 m) and beyond |
 
-**The forest changes slowly.** A new kind starts as the odd tree and spreads over three points of threat. The next kind starts creeping in before it has finished, and the smaller kinds thin out but never disappear. Measured mixes (Sapling / Pine / Birch / Oak / Redwood / Ancient, in %):
+**The forest changes slowly.** A new kind starts as the odd tree and spreads over two and a half points of threat. The next kind starts creeping in before it has finished, and the smaller kinds thin out but never disappear. Measured mixes (Sapling / Pine / Birch / Oak / Cedar / Redwood / Ancient, in %):
 
 | Where | Mix |
 |---|---|
-| Home | 80 / 20 |
-| Threat 1 (210 m) | 64 / 36 |
-| Threat 2 (345 m) | 41 / 43 / 16 |
-| Threat 4 (690 m) | 21 / 19 / 43 / 16 |
-| Threat 6 (1,100 m) | 10 / 10 / 21 / 43 / 16 |
-| Threat 8 (1,560 m) | 5 / 5 / 11 / 21 / 41 / 17 |
-| Threat 10 (2,060 m) and beyond | 3 / 3 / 6 / 12 / 25 / 51 |
+| Home | 78 / 22 |
+| Threat 1 (210 m) | 59 / 37 / 4 |
+| Threat 2 (345 m) | 38 / 38 / 24 |
+| Threat 4 (690 m) | 17 / 17 / 36 / 30 |
+| Threat 6 (1,100 m) | 8 / 8 / 16 / 30 / 36 / 3 |
+| Threat 8 (1,560 m) | 3 / 3 / 7 / 13 / 25 / 39 / 10 |
+| Threat 10 (2,060 m) and beyond | 1 / 2 / 3 / 6 / 12 / 25 / 51 |
 
-A kit's bite does 1 damage about twice a second, so three kits take a Sapling down in a second and a half and a Pine in under 5, and would need over 4 minutes on a Redwood.
+A kit's bite does 1 damage about twice a second, so three kits take a Sapling down in a second and a half and a Pine in under 4, and would need over 6 minutes on a Redwood.
 
 ## Workers
 

@@ -101,22 +101,25 @@ Wood is the primary resource. Loggers harvest it from trees, which come in types
 
 ## Trees
 
-Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, 5× the life of the kind before and about 3.6× the wood, so bigger trees pay more in total and less per bite.
+Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats; past the Pine each has about 3.8× the life of the kind before and 3× the wood, so bigger trees pay more in total and less per bite.
 
 | Tree | Life | Wood | Starts at threat | Reaches its half at threat |
 |---|---|---|---|---|
 | Sapling | 10 | 2 | home | |
-| Pine | 30 | 6 | home, at 20% | 2 |
-| Birch | 150 | 22 | 1 | 4 |
-| Oak | 750 | 80 | 3 | 6 |
-| Redwood | 3,750 | 300 | 5 | 8 |
-| Ancient | 19,000 | 1,080 | 7 | 10 |
+| Pine | 25 | 5 | home, at 20% | 1.67 |
+| Birch | 90 | 14 | 0.83 | 3.33 |
+| Oak | 340 | 42 | 2.5 | 5 |
+| Cedar | 1,300 | 125 | 4.17 | 6.67 |
+| Redwood | 5,000 | 370 | 5.83 | 8.33 |
+| Ancient | 19,000 | 1,080 | 7.5 | 10 |
 
-**The mix changes slowly.** Three knobs: a kind reaches its full share (half) at its own threat, 2 points after the kind before (the step); it grows toward that steadily over the 3 points before (the ramp), so the next kind is creeping in while this one is still spreading; Pines start at 20% from the home dam. Working down from the biggest kind, each takes its share of what the bigger ones left, and Saplings get the rest. Because kinds overlap, a kind peaks at about 43% before the next one eats into it. Past threat 10 the mix is fixed.
+**Adding a kind keeps the ends fixed.** Cedar was the seventh, slotted between Oak and Redwood. The rule: Sapling and Ancient keep their stats and their places on the curve (home, and half the forest at threat 10); the kinds between are spread evenly and their stats re-read off the same curve. So the forest gets tougher with distance at the same pace, in finer steps. The next kind added should follow the same rule, unless it goes past the Ancient.
 
-Measured (Sapling / Pine / Birch / Oak / Redwood / Ancient %): home 80/20; threat 2 41/43/16; threat 4 21/19/43/16; threat 6 10/10/21/43/16; threat 8 5/5/11/21/41/17; threat 10+ 3/3/6/12/25/51.
+**The mix changes slowly.** The knobs: the top (threat 10, where the biggest kind is half the forest); the kinds sit evenly below it, a step of 1.67 apart with seven; each grows toward its half over one and a half steps (2.5 points), so the next kind is creeping in while this one is still spreading; Pines start at 20% from the home dam. Working down from the biggest kind, each takes its share of what the bigger ones left, and Saplings get the rest. Because kinds overlap, a kind peaks at about 42% before the next one eats into it. Past threat 10 the mix is fixed.
 
-Two steeper versions were tried and rejected: kinds arriving at threat 1 / 2 / 4 / 6 with half Pines at home, then one kind to each whole threat level.
+Measured (Sapling / Pine / Birch / Oak / Cedar / Redwood / Ancient %): home 78/22; threat 2 38/38/24; threat 4 17/17/36/30; threat 6 8/8/16/30/36/3; threat 8 3/3/7/13/25/39/10; threat 10+ 1/2/3/6/12/25/51.
+
+Earlier versions, rejected or replaced: kinds arriving at threat 1 / 2 / 4 / 6 with half Pines at home; one kind to each whole threat level; six kinds 2 points apart.
 
 Seven land cells in ten hold a tree.
 
