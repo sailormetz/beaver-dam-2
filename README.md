@@ -1,6 +1,6 @@
 # Dam Beaver
 
-A 2D web game about leading a beaver family into the wild. You are a beaver who doesn't lift a paw: you walk your family out through an infinite forest, and **the beavers do all the work**. They fell the trees, haul the wood to your dams, blast through cliffs and fight off everything that bites. The farther you go, the tougher the trees and the worse the company, so you spend the wood on steadily better tools, and every tenth upgrade is a big jump: teeth to hatchets to chainsaws, cheek pouches to wheelbarrows to log carts.
+A 2D web game about leading a beaver family into the wild. You are a beaver who doesn't lift a paw: you walk your family out through an infinite forest, and **the beavers do all the work**. They fell the trees, haul the wood to your dams, blast through cliffs and fight off everything that bites. The farther you go, the tougher the trees and the worse the company, so you spend the wood on steadily better tools, and every fifth upgrade is a new tool that costs far more than the small steps between: teeth to a flint hatchet to a bronze axe to an iron axe.
 
 Play: https://sailormetz.github.io/dam-beaver/
 
@@ -30,44 +30,39 @@ This page describes the game as it plays today. Where it's headed (more units, b
 - 🧺 The bar under your HP is the **field load**: all the wood your workers are carrying right now, against how much they can hold.
 - 💨 **Everyone moves at one fixed pace.** There is no speed upgrade. You walk at 214 px a second (60% faster in water), and kits and fighters keep a set ratio to that.
 
-## The upgrade tracks
+## The upgrade ladders
 
-Every track is a long row of small upgrades. **Ten upgrades make a tier**: nine small steps, and the tenth (the green button, 3× the price) unlocks the next tool. Inside a tier each step costs 10% more than the last. (Every upgrade in the game, tracks and dams, costs 25% more than it first did.) Upgrades are bought in the panel at a dam and apply to every kit in that job at once.
+Every job has its own ladders, and every ladder is the same shape: **7 tiers of 5 levels**. A tier is a new tool; a level is a small improvement to the tool you have. **Levels are cheap and tiers are steep**: inside a tier each level costs 10% more than the last, and the step to the next tool costs as much as 8 levels of that new tool. Upgrades are bought in the panel at a dam and apply to every beaver in that job at once.
 
-**🪓 Workers**
+**Only the first four tiers can be bought, with wood.** Tiers 5 to 7 are shown locked 🔒: they are waiting for resources that aren't in the game yet. So a ladder has 19 upgrades to buy for now.
 
-| Track | Per worker | First step of each tier costs 🪵 |
-|---|---|---|
-| 🪓 **Chop** (50 upgrades) | Teeth 1 damage a swing · Flint hatchet 3 · Iron axe 9 · Crosscut saw 25, 2 trees a swing · Chainsaw 70, 3 trees a swing and a faster swing. +7% a step. Each tier adds a 3% chance that a falling tree knocks the next one over. | 15 · 188 · 1,125 · 3,750 · 10,000 |
-| 🧺 **Haul** (50 upgrades) | Cheek pouch 8 wood · Bark basket 28 · Pack frame 90 · Wheelbarrow 280 · Log cart 800. +8% a step. | 19 · 150 · 875 · 3,000 · 8,125 |
+| Ladder | Tier 1 | Tier 2 | Tier 3 | Tier 4 | 🔒 Tier 5 | 🔒 Tier 6 | 🔒 Tier 7 |
+|---|---|---|---|---|---|---|---|
+| 🪓 **Chop** (workers) | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw |
+| 🧺 **Haul** (workers) | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart |
+| 🗡️ **Arms** (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
+| 🛡️ **Armor** (warriors) | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate |
+| 🏹 **Bows** (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
+| 🧣 **Garb** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
+| 🧨 **Blast** (demolition) | Firecracker | Dynamite stick | Twin sticks | Dynamite bundle | Powder keg | Nitro flask | Nitro barrel |
 
-**🗡️ Warriors** (tough, fight up close)
+What the four wood tiers do, and what they cost. **These numbers are placeholders**: they will be redone together with the trees' and enemies' numbers.
 
-| Track | Tiers | First step of each tier costs 🪵 |
-|---|---|---|
-| 🗡️ **Arms** (30 upgrades) | Wooden spear, Flint spear, Iron pike. A jab does 7, +0.7 an upgrade, +3.5 a tier (34.3 at the top of the pike), once a second. | 75 · 313 · 1,875 |
-| 🛡️ **Armor** (50 upgrades) | Fur, Hide vest, Bark plate, Iron scale, Steel plate. Warrior HP is 120, +9 an upgrade, +45 a tier (741 at the top; a wolf bites for 15). | 63 · 250 · 1,000 · 3,750 · 12,500 |
+| Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds | First level of each tier costs 🪵 | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
+|---|---|---|---|---|---|
+| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +15% | 15 · 60 · 240 · 960 | 480 · 1,920 · 7,680 | 16,001 |
+| 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +16% | 19 · 75 · 300 · 1,200 | 600 · 2,400 · 9,600 | 20,002 |
+| 🗡️ Arms | 7 / 17.5 / 28 / 38.5 a jab (44.1 at the top) | +1.4 | 75 · 300 · 1,200 · 4,800 | 2,400 · 9,600 · 38,400 | 79,992 |
+| 🛡️ Armor | 120 / 255 / 390 / 525 HP (597 at the top) | +18 | 63 · 250 · 1,000 · 4,000 | 2,000 · 8,000 · 32,000 | 66,665 |
+| 🏹 Bows | 20 / 50 / 80 / 110 a shot (126 at the top) | +4 | 75 · 300 · 1,200 · 4,800 | 2,400 · 9,600 · 38,400 | 79,992 |
+| 🧣 Garb | 40 / 85 / 130 / 175 HP (199 at the top) | +6 | 63 · 250 · 1,000 · 4,000 | 2,000 · 8,000 · 32,000 | 66,665 |
+| 🧨 Blast | 20 / 36 / 65 / 115 cliff damage a throw; leftover damage spills 1 / 2 / 3 / 4 blocks out | +15% | 75 · 300 · 1,200 · 4,800 | 2,400 · 9,600 · 38,400 | 79,992 |
 
-**🏹 Archers** (frail, shoot from range)
+Each Chop tier also adds a 3% chance that a falling tree knocks the next one over.
 
-| Track | Tiers | First step of each tier costs 🪵 |
-|---|---|---|
-| 🏹 **Bows** (30 upgrades) | Sling, Short bow, Longbow. A shot does 20, +2 an upgrade, +10 a tier (98 at the top of the longbow), every 1.5 seconds, from up to 230 px away. | 75 · 313 · 1,875 |
-| 🧣 **Garb** (50 upgrades) | Leaf cloak, Fur hood, Padded jerkin, Studded leather, Feather mantle. Archer HP is 40, +3 an upgrade, +15 a tier (247 at the top). | 63 · 250 · 1,000 · 3,750 · 12,500 |
+**Older saves:** the ladders used to be 3 or 5 tiers of 10 levels with different tools, and the old levels don't map onto the new ones. A save from then starts every ladder again and gets back all the wood it spent on them.
 
-The archers' two tracks have the same number of tiers and upgrades as the warriors' two, at the same prices.
-
-**Demolition** (job: demolition beaver)
-
-| Track | Tiers | First step of each tier costs |
-|---|---|---|
-| 🧨 **Blast** (50 upgrades) | Dynamite stick 20 cliff damage a throw · Twin sticks 36 · Dynamite bundle 65 · Powder keg 115 · Nitro barrel 200. +7% a step. A blast's leftover damage spills into the cliff blocks around it: 1 block out at first, +1 a tier (5 at the top). | 75 · 375 · 1,875 · 6,250 · 17,500 |
-
-Workers can't break rock: they used to chip at cliffs and had a Rock track of picks and drills, but cliffs are now the demolition beavers' job alone. If your save had bought Rock upgrades, the wood comes back to your stash the next time you load.
-
-There are no machines: an older version had trucks, harvesters, grinders, war machines and an Earth Mover. A save from then keeps its tracks at their top hand tier and gets back the wood it spent on machine tiers and the Earth Mover.
-
-Rough pace with no fights, leading the crew through fresh forest in short walks (measured before prices went up 25%): 2 workers with teeth bring in about 30–50 wood a minute; 6 with flint hatchets up to about 200; 16 with iron axes about 800–1,500; 30 with chainsaws about 7,000–20,000. How you lead matters a lot: the numbers swing by 2–3× with how often you move on.
+Workers can't break rock: cliffs are the demolition beavers' job alone. There are no machines either; an older version had trucks, harvesters and an Earth Mover.
 
 ## Workers
 
@@ -79,9 +74,9 @@ Rough pace with no fights, leading the crew through fresh forest in short walks 
 
 - 🧨 A demolition beaver does one thing: it **throws dynamite at cliff blocks**. It can't chop, carry or fight, and it has a worker's health (45 as a kit).
 - With nothing to blast it stands in the ranks behind you, after the archers. When a cliff block is within about **190 px of you** it walks to the open ground beside it and throws from up to **120 px** away, once every **3 seconds**. While you walk it only blasts what's ahead of you; while you stand it blasts all round.
-- A cliff block has 100 HP and a stick does **20**, so a single kit with no upgrades clears a block in **5 throws** (about 13 seconds). It brings in no wood, so every demolition beaver is a worker you don't have.
+- A cliff block has 100 HP and a firecracker does **20**, so a single kit with no upgrades clears a block in **5 throws** (about 13 seconds). It brings in no wood, so every demolition beaver is a worker you don't have.
 - It grows up like the others: a teen does 3× the damage and throws every 2.4 s (a block in 2 throws), an adult 9× every 2 s (a block a throw, with 80 left over).
-- **Leftover damage spills**: whatever a blast has left after its block is gone goes into the cliff blocks around it, nearest first. An adult with a Nitro barrel can open about 14 blocks with one throw.
+- **Leftover damage spills**: whatever a blast has left after its block is gone goes into the cliff blocks around it, nearest first. An adult with a fully upgraded Dynamite bundle (the best you can buy for now) does about 1,800 in one throw: its own block and 17 more, if that many are within 4 blocks.
 - Dynamite hurts nothing but rock: not trees, not enemies, not your family.
 - In 🛡️ Defensive and 🏃 Retreat they hold their ranks and throw nothing. Inside a dam they sleep with everyone else.
 

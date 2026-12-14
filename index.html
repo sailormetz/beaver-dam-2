@@ -95,6 +95,7 @@
   .tLadder { display: flex; gap: 2px; margin: 7px 0 4px; }
   .tLadder span { flex: 1; min-width: 0; height: 26px; display: grid; place-items: center; font-size: 14px; border-radius: 6px; background: #3b2412; opacity: .4; overflow: hidden; }
   .tLadder span.done { opacity: .8; background: #4d6b2c; }
+  .tLadder span.lock { opacity: .28; background: #2a1a0d; font-size: 11px; }
   .tLadder span.cur { opacity: 1; background: #8a5a2e; box-shadow: inset 0 0 0 2px #ffd98a; }
   .tPips { display: flex; gap: 3px; margin-bottom: 7px; }
   .tPips i { flex: 1; height: 7px; border-radius: 4px; background: #3b2412; }
@@ -253,7 +254,7 @@
     <li><span class="desk">WASD / arrows to waddle</span><span class="mob">Hold &amp; drag anywhere to steer</span> · you only lead: your kits do all the work</li>
     <li>🪓 Workers fan out in front of you and chop what's there, then haul the wood to the nearest dam. Fighters guard you: 🗡️ warriors are tough, 🏹 archers hit hard from range but are frail</li>
     <li>The button at the bottom centre sets their strategy, one tap at a time: 🌿 Natural (work and fight) → 🛡️ Defensive (workers stop and pack in behind you; fighters fight) → 🏃 Retreat (everyone to you, no fighting)</li>
-    <li>🛠️ At a dam (the button under it<span class="desk"> or U</span>): give free kits a job, and upgrade their tools. Every 10th upgrade is a new tier: teeth → axes → saws → chainsaws</li>
+    <li>🛠️ At a dam (the button under it<span class="desk"> or U</span>): give free kits a job, and upgrade their tools. Every 5th upgrade is a new tool (teeth → flint hatchet → bronze axe → iron axe) and costs far more than the small ones between. The 🔒 tools need resources that aren't in the game yet</li>
     <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×3 health, damage and load each time, and they act faster: teens 1.25×, adults 1.5×). It frees fish for more kits, and can't be undone</li>
     <li>🧨 Only demolition beavers get through cliffs: they blast any cliff near you with dynamite. Workers can't</li>
     <li>💕 More kits: find females (faint pink arrows) and lead up to 3 home at once. Grow the dam for more fish</li>
@@ -269,6 +270,6 @@
   </ul>
   <button id="restart">🔄 Restart game</button>
 </div>
-<script src="game.js?v=1797268648"></script>
+<script src="game.js?v=1797271082"></script>
 </body>
 </html>

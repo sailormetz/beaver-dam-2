@@ -455,47 +455,53 @@ function treeAt(cx, cy) {
 // Kits do everything: you only lead. Four jobs: workers, two kinds of fighter (warriors up close, archers from
 // range) and demolition beavers (dynamite for cliffs), each with long upgrade tracks.
 // A track's level l is the number of upgrades bought. Every TIER_N levels is a new tier: a better hand tool.
-const TIER_N = 10;
+// Every ladder is the same shape: 7 tiers of 5 levels. Only the first WOOD_TIERS (4) can be bought, with wood;
+// tiers 5-7 are named and shown locked, waiting for resources that don't exist yet (the owner's call: the best
+// tools should have to be earned with something new). `costs` is the price of a level-up at the start of each
+// tier: 4x the tier before, so level prices climb gently from tool to tool and the tier step is the big payment.
+const TIER_N = 5, WOOD_TIERS = 4;
 const TRACKS = [
-  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', costs: [12, 150, 900, 3000, 8000],
-    tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Iron axe'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
-  { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', costs: [15, 120, 700, 2400, 6500],
-    tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🛒', 'Wheelbarrow'], ['🛷', 'Log cart']] },
-  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Arms', costs: [60, 250, 1500],
-    tiers: [['🗡️', 'Wooden spear'], ['🗡️', 'Flint spear'], ['🔱', 'Iron pike']] },
-  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', costs: [50, 200, 800, 3000, 10000],
-    tiers: [['🧥', 'Fur'], ['🦺', 'Hide vest'], ['🪵', 'Bark plate'], ['⛓️', 'Iron scale'], ['🛡️', 'Steel plate']] },
-  // archers: the same shape as the warriors' two tracks (3 weapon tiers, 5 of protection) at the same prices
-  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Bows', costs: [60, 250, 1500],
-    tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🎯', 'Longbow']] },
-  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', costs: [50, 200, 800, 3000, 10000],
-    tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Studded leather'], ['🪶', 'Feather mantle']] },
+  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', costs: [12, 48, 192, 768, 3072, 12288, 49152],
+    tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
+  { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', costs: [15, 60, 240, 960, 3840, 15360, 61440],
+    tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
+  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Arms', costs: [60, 240, 960, 3840, 15360, 61440, 245760],
+    tiers: [['🥢', 'Sharpened stick'], ['🗡️', 'Wooden spear'], ['🗡️', 'Flint spear'], ['🔱', 'Bronze spear'], ['🔱', 'Iron pike'], ['⚔️', 'Steel pike'], ['🪓', 'Halberd']] },
+  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', costs: [50, 200, 800, 3200, 12800, 51200, 204800],
+    tiers: [['🧥', 'Fur'], ['🦺', 'Hide vest'], ['🪵', 'Bark plate'], ['🥋', 'Boiled leather'], ['🔶', 'Bronze scale'], ['⛓️', 'Iron scale'], ['🛡️', 'Steel plate']] },
+  // archers: the same prices as the warriors' two tracks
+  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Bows', costs: [60, 240, 960, 3840, 15360, 61440, 245760],
+    tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🏹', 'Hunting bow'], ['🏹', 'Recurve bow'], ['🎯', 'Longbow'], ['🎯', 'Crossbow'], ['🎯', 'Arbalest']] },
+  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', costs: [50, 200, 800, 3200, 12800, 51200, 204800],
+    tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Leather jerkin'], ['📌', 'Studded leather'], ['🦺', 'Brigandine'], ['🪶', 'Feather mantle']] },
   // demolition beavers: one track. Only they break cliffs: the workers' Rock track (picks, hammers, drills) and
   // their chipping were removed when the owner asked for cliffs to be the demolition beavers' job alone.
-  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', costs: [60, 300, 1500, 5000, 14000],
-    tiers: [['🧨', 'Dynamite stick'], ['🧨', 'Twin sticks'], ['🎇', 'Dynamite bundle'], ['💣', 'Powder keg'], ['🛢️', 'Nitro barrel']] },
+  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', costs: [60, 240, 960, 3840, 15360, 61440, 245760],
+    tiers: [['🧨', 'Firecracker'], ['🧨', 'Dynamite stick'], ['🧨', 'Twin sticks'], ['🎇', 'Dynamite bundle'], ['💣', 'Powder keg'], ['🧪', 'Nitro flask'], ['🛢️', 'Nitro barrel']] },
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
 // Rock track; Blast took its place (the key that breaks cliffs), so 9 is unused
 const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb'];
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
-const trackMax = id => TR[id].tiers.length * TIER_N - 1;                      // the last level: top tier, 10/10
+const trackMax = id => Math.min(TR[id].tiers.length, WOOD_TIERS) * TIER_N - 1;  // the last level you can buy: tier 4, 5/5
 const tierOf = (id, l = state.lv[id]) => Math.floor(l / TIER_N);
 const stepOf = (id, l = state.lv[id]) => l % TIER_N;
 const isTierUp = (id, l = state.lv[id]) => l % TIER_N === TIER_N - 1 && l < trackMax(id); // the next upgrade is a new tier
-// price of going from level l to l + 1: each tier has its own starting price (`costs`), every step inside it is 10%
-// dearer than the last, and the step into a new tier costs 3×. UP_X scales every upgrade price in the game (tracks and dams).
-const TRACK_G = 1.1, TIER_X = 3, UP_X = 1.25;
-const trackCost = (id, l = state.lv[id]) => Math.ceil(UP_X * TR[id].costs[tierOf(id, l)] * Math.pow(TRACK_G, stepOf(id, l)) * (isTierUp(id, l) ? TIER_X : 1));
+// Price of going from level l to l + 1. Levels are cheap and tiers are steep (the owner's rule: a tier should be
+// something a bigger crew can't stand in for): inside a tier each level-up costs `costs[tier]`, 10% more each time;
+// the step into a new tier costs TIER_X (8) of the NEW tier's level-ups. UP_X scales every upgrade price in the
+// game (tracks and dams). The numbers are placeholders until the stats pass with trees and enemies.
+const TRACK_G = 1.1, TIER_X = 8, UP_X = 1.25;
+const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l), c = TR[id].costs; return Math.ceil(UP_X * (isTierUp(id, l) ? c[T + 1] * TIER_X : c[T] * Math.pow(TRACK_G, stepOf(id, l)))); };
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
-// Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. +7% damage a level inside a tier.
-const CHOP = [[1, 0.45, 1], [3, 0.45, 1], [9, 0.45, 1], [25, 0.45, 2], [70, 0.3, 3]];
-const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * Math.pow(1.07, l % TIER_N), cd: c[1], n: c[2] }; };
+// Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. +15% damage a level inside a tier.
+const CHOP = [[1, 0.45, 1], [3, 0.45, 1], [9, 0.45, 1], [25, 0.45, 1], [60, 0.45, 2], [140, 0.45, 2], [320, 0.3, 3]];
+const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * Math.pow(1.15, l % TIER_N), cd: c[1], n: c[2] }; };
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
-// Haul, per hand tier: what one worker carries. +8% a level inside a tier.
-const HAUL = [8, 28, 90, 280, 800];
-const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * Math.pow(1.08, l % TIER_N)); };
+// Haul, per hand tier: what one worker carries. +16% a level inside a tier.
+const HAUL = [8, 28, 90, 280, 800, 2200, 6000];
+const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * Math.pow(1.16, l % TIER_N)); };
 // The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_X × a
 // kit's pace: kits 1.25×, teens 1.75×, adults 2.25×, the same both ways. There is no slowdown for the load any
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
@@ -505,8 +511,8 @@ const HAUL_X = [1.25, 1.75, 2.25];
 // level inside a tier. A kit at level 0 does 20, so a block takes 5 throws; a worker kit with a stone pick does 0.5
 // a second. What a blast has left over after its block spills into the cliff blocks around it, nearest first, as
 // far as blastReach() blocks out (1 at first, +1 a tier).
-const BLAST_DMG = [20, 36, 65, 115, 200];
-const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * Math.pow(1.07, l % TIER_N); };
+const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600]; // +15% a level inside a tier now (5 levels a tier)
+const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * Math.pow(1.15, l % TIER_N); };
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
@@ -523,7 +529,7 @@ const popCap = () => 2 + totalLv() * 6;
 //   archers are the damage:  BOW_DMG 2× the damage,   BOW_HP 0.5× the health (shot 20 → 98, 40 → 247 HP)
 // So an archer hits about 3× as hard as a warrior and has a third of the health, level for level.
 const WAR_DMG = 0.7, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5;
-const baseDmg = l => 10 + l + 5 * Math.floor(l / TIER_N), baseHp = l => 80 + 6 * l + 30 * Math.floor(l / TIER_N);
+const baseDmg = l => 10 + 2 * l + 5 * Math.floor(l / TIER_N), baseHp = l => 80 + 12 * l + 30 * Math.floor(l / TIER_N); // a level is worth twice what it was: there are half as many a tier
 const n1 = v => +v.toFixed(1);
 const spearDmg = (l = state.lv.arms) => n1(WAR_DMG * baseDmg(handLv('arms', l)));
 const armorHp = (l = state.lv.armor) => Math.round(WAR_HP * baseHp(l));
@@ -801,7 +807,7 @@ function load() {
       const OLD = { chop: [12, 150, 900, 3000, 8000, 40000, 100000, 250000, 500000, 1000000], haul: [15, 120, 700, 2400, 6500, 32000, 80000, 200000, 400000, 800000],
         rock: [60, 300, 1500, 5000, 14000, 40000, 90000, 220000, 450000, 900000], arms: [60, 250, 1500, 5000, 9000, 16000, 28000, 50000, 90000, 160000, 280000, 500000, 900000] };
       let back = s.mv ? 1000000 : 0;
-      for (const id in OLD) for (let l = (id === 'rock' ? 49 : trackMax(id)); l < Math.min((lv[id] | 0), OLD[id].length * TIER_N - 1); l++) back += Math.ceil(OLD[id][Math.floor(l / TIER_N)] * Math.pow(1.1, l % TIER_N) * (l % TIER_N === TIER_N - 1 ? 3 : 1));
+      for (const id in OLD) for (let l = (id === 'arms' ? 29 : 49); l < Math.min((lv[id] | 0), OLD[id].length * 10 - 1); l++) back += Math.ceil(OLD[id][Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1)); // 10 levels a tier then; 49 / 29 were the top hand levels
       s.wood = (s.wood || 0) + back;
     }
     // v3 removed treasure chests and warrior gear: the wood a save spent upgrading gear (saved as `g`, one level
@@ -810,6 +816,20 @@ function load() {
       const BASE = [150, 200, 220, 250, 300, 350, 450, 550, 650, 800];
       let back = 0;
       s.g.forEach((lvl, i) => { for (let l = 1; l < Math.min(10, lvl | 0) && i < BASE.length; l++) back += Math.ceil(UP_X * BASE[i] * Math.pow(1.55, l - 1)); });
+      s.wood = (s.wood || 0) + back;
+    }
+    // v4 re-cut every ladder (7 tiers of 5 levels, new tools, new prices, the top three tiers locked). The old
+    // levels don't map onto the new ones, so a save from before starts every ladder again and gets back all the
+    // wood it spent on them, at the prices of the time (10 levels a tier, the tier step 3x)
+    if ((s.v | 0) < 4) {
+      const OLD = { chop: [12, 150, 900, 3000, 8000], haul: [15, 120, 700, 2400, 6500], arms: [60, 250, 1500], armor: [50, 200, 800, 3000, 10000],
+        bow: [60, 250, 1500], garb: [50, 200, 800, 3000, 10000], blast: [60, 300, 1500, 5000, 14000] };
+      let back = 0;
+      for (const id in OLD) {
+        const top = OLD[id].length * 10 - 1;
+        for (let l = 0, n = Math.min(top, lv[id] | 0); l < n; l++) back += Math.ceil(1.25 * OLD[id][Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1));
+        lv[id] = 0;
+      }
       s.wood = (s.wood || 0) + back;
     }
     for (const t of TRACKS) state.lv[t.id] = Math.max(0, Math.min(trackMax(t.id), lv[t.id] | 0));
@@ -834,7 +854,7 @@ function load() {
     state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = s.wood || 0;
     // The workers' Rock track was removed (only demolition beavers break cliffs now): a save that bought levels of
     // it gets that wood back at today's prices, once (lv.rock isn't saved again)
-    for (let l = 0, n = Math.min(49, (s.lv && s.lv.rock) | 0), RC = [60, 300, 1500, 5000, 14000]; l < n; l++) state.wood += Math.ceil(UP_X * RC[Math.floor(l / TIER_N)] * Math.pow(TRACK_G, l % TIER_N) * (l % TIER_N === TIER_N - 1 ? TIER_X : 1));
+    for (let l = 0, n = Math.min(49, (s.lv && s.lv.rock) | 0), RC = [60, 300, 1500, 5000, 14000]; l < n; l++) state.wood += Math.ceil(1.25 * RC[Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1));
     // Zoomies was removed (everyone moves at one fixed pace now): a save that bought it gets that wood back, once
     for (let l = 0, n = Math.min(15, (s.lv && s.lv.speed) | 0); l < n; l++) state.wood += Math.ceil(15 * Math.pow(1.6, l)); state.total = s.total || 0; state.felledCount = s.felledCount || 0;
     state.felled = new Set(felled);
@@ -845,7 +865,7 @@ const roleN = j => state.fam[j]; // kits in a role
 function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 3, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
+    v: 4, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
@@ -1113,11 +1133,11 @@ function refreshTracks(safeNow) {
     el.querySelector('.tNm').textContent = `${tr.nm} · ${nm}`;
     el.querySelector('.tNow').textContent = trackDesc(id, l);
     el.querySelector('.tLv').textContent = `${st + 1}/${TIER_N}`;
-    el.querySelector('.tLadder').innerHTML = tr.tiers.map((t, k) => `<span class="${k < T ? 'done' : k === T ? 'cur' : ''}">${t[0]}</span>`).join('');
+    el.querySelector('.tLadder').innerHTML = tr.tiers.map((t, k) => `<span class="${k >= WOOD_TIERS ? 'lock' : k < T ? 'done' : k === T ? 'cur' : ''}" title="${t[1]}">${k >= WOOD_TIERS ? '🔒' : t[0]}</span>`).join('');
     el.querySelectorAll('.tPips i').forEach((p, k) => p.classList.toggle('on', k <= st));
     const ub = el.querySelector('.tBuy');
     ub.classList.toggle('grow', up);
-    if (maxed) { ub.querySelector('.nm').textContent = `${nm} · fully upgraded`; ub.querySelector('.ds').textContent = 'MAXED'; ub.querySelector('.cost').textContent = '—'; }
+    if (maxed) { const nx = tr.tiers[T + 1]; ub.querySelector('.nm').textContent = `${nm} · fully upgraded`; ub.querySelector('.ds').textContent = nx ? `🔒 ${nx[1]} needs a resource you haven't found` : 'MAXED'; ub.querySelector('.cost').textContent = '—'; }
     else if (up) {
       const [nic, nnm] = tr.tiers[T + 1];
       ub.querySelector('.nm').textContent = `NEW TIER: ${nic} ${nnm}!`;
@@ -3582,27 +3602,31 @@ function drawBeaver(b, scale, tint) {
     ctx.lineCap = 'round';
     if (hT === 1) { ctx.strokeStyle = '#d9b36a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(-5, 0, 11, 10, 0, 0, 7); ctx.stroke(); }   // bark basket
     else if (hT === 2) { ctx.strokeStyle = '#5e3a1a'; ctx.lineWidth = 2.5; ctx.strokeRect(-17, -11, 22, 22); ctx.beginPath(); ctx.moveTo(-17, -11); ctx.lineTo(5, 11); ctx.moveTo(-17, 11); ctx.lineTo(5, -11); ctx.stroke(); } // pack frame
-    else if (hT === 3) { // wheelbarrow, pushed in front
+    else if (hT === 3) { // travois: two poles dragged behind, the load lashed between them
+      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-8, -7); ctx.lineTo(-46, -12); ctx.moveTo(-8, 7); ctx.lineTo(-46, 12); ctx.stroke();
+      ctx.lineWidth = 1.5; for (const px of [-28, -36, -44]) { ctx.beginPath(); ctx.moveTo(px, -9.5 - (px + 28) * -0.13); ctx.lineTo(px, 9.5 + (px + 28) * -0.13); ctx.stroke(); }
+      if (b.logs) { ctx.fillStyle = '#9c6a3a'; for (const py of [-5, 2]) { ctx.beginPath(); ctx.roundRect(-43, py, 16, 4.5, 2); ctx.fill(); } }
+    } else if (hT === 4) { // wheelbarrow, pushed in front
       ctx.strokeStyle = '#5e3a1a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(22, -9); ctx.lineTo(34, -8); ctx.moveTo(22, 9); ctx.lineTo(34, 8); ctx.stroke();
       ctx.fillStyle = '#8a8f98'; ctx.beginPath(); ctx.roundRect(33, -10, 17, 20, 4); ctx.fill();
       ctx.fillStyle = b.logs ? '#9c6a3a' : '#6d7279'; ctx.beginPath(); ctx.roundRect(36, -7, 11, 14, 3); ctx.fill();
       ctx.fillStyle = '#222'; ctx.beginPath(); ctx.roundRect(50, -3, 7, 6, 2); ctx.fill();
-    } else if (hT >= 4) { // log cart, towed behind
+    } else if (hT >= 5) { // hand cart and log cart, towed behind
       ctx.strokeStyle = '#5e3a1a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-44, 0); ctx.stroke();
       ctx.fillStyle = '#222'; ctx.beginPath(); ctx.roundRect(-60, -16, 10, 5, 2); ctx.roundRect(-60, 11, 10, 5, 2); ctx.fill();
       ctx.fillStyle = '#7a4b25'; ctx.beginPath(); ctx.roundRect(-68, -12, 26, 24, 3); ctx.fill();
       if (b.logs) for (let i = 0; i < 3; i++) { ctx.fillStyle = '#9c6a3a'; ctx.beginPath(); ctx.roundRect(-66, -9 + i * 7, 22, 5, 2.5); ctx.fill(); ctx.fillStyle = '#e1b77e'; ctx.beginPath(); ctx.arc(-45, -6.5 + i * 7, 2, 0, 7); ctx.fill(); }
     }
-    if (cT === 1 || cT === 2) { // flint hatchet, iron axe
-      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4 + ex, 15); ctx.lineTo((cT === 1 ? 22 : 30) + ex, 15); ctx.stroke();
-      const hx2 = (cT === 1 ? 22 : 30) + ex;
-      ctx.fillStyle = cT === 1 ? '#5a5a62' : '#c9d2dc';
-      ctx.beginPath(); ctx.moveTo(hx2 - 3, 15); ctx.lineTo(hx2 + 3, cT === 1 ? 8 : 5); ctx.lineTo(hx2 + (cT === 1 ? 6 : 9), 12); ctx.lineTo(hx2 + 3, 16); ctx.closePath(); ctx.fill();
-    } else if (cT === 3) { // crosscut saw
+    if (cT >= 1 && cT <= 3) { // flint hatchet, bronze axe, iron axe: a longer haft and a bigger, brighter head each time
+      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4 + ex, 15); ctx.lineTo([0, 22, 26, 30][cT] + ex, 15); ctx.stroke();
+      const hx2 = [0, 22, 26, 30][cT] + ex;
+      ctx.fillStyle = ['', '#5a5a62', '#c98a3c', '#c9d2dc'][cT];
+      ctx.beginPath(); ctx.moveTo(hx2 - 3, 15); ctx.lineTo(hx2 + 3, [0, 8, 6.5, 5][cT]); ctx.lineTo(hx2 + [0, 6, 7.5, 9][cT], 12); ctx.lineTo(hx2 + 3, 16); ctx.closePath(); ctx.fill();
+    } else if (cT === 4 || cT === 5) { // bow saw, crosscut saw
       ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(2 + ex, 15); ctx.lineTo(9 + ex, 15); ctx.stroke();
       ctx.fillStyle = '#d6dbe0'; ctx.beginPath(); ctx.moveTo(9 + ex, 12); ctx.lineTo(42 + ex, 13.5); ctx.lineTo(42 + ex, 16); ctx.lineTo(9 + ex, 18); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#8a8f98'; for (let i = 0; i < 8; i++) ctx.fillRect(11 + i * 4 + ex, 17, 2, 2.5);
-    } else if (cT >= 4) { // chainsaw
+    } else if (cT >= 6) { // chainsaw
       ctx.fillStyle = '#e8762a'; ctx.beginPath(); ctx.roundRect(4 + ex, 10, 15, 10, 3); ctx.fill();
       ctx.fillStyle = '#333'; ctx.fillRect(8 + ex, 8, 7, 3);
       ctx.fillStyle = '#c9d2dc'; ctx.beginPath(); ctx.roundRect(18 + ex, 12.5, 24, 5, 2.5); ctx.fill();
@@ -3612,25 +3636,26 @@ function drawBeaver(b, scale, tint) {
   if (b.job === 'warrior') {
     // their Armor tier shows as a vest, their Arms tier as the spear
     const aT = tierOf('armor'), sT = Math.floor(handLv('arms') / TIER_N);
-    if (aT >= 1) { ctx.fillStyle = ['', '#a8763e', '#6b4a2a', '#8a8f98', '#c9d2dc'][aT]; ctx.beginPath(); ctx.roundRect(-13, -10, 18, 20, 5); ctx.fill(); if (aT >= 3) { ctx.strokeStyle = '#5a6068'; ctx.lineWidth = 1; for (const py of [-4, 3]) { ctx.beginPath(); ctx.moveTo(-13, py); ctx.lineTo(5, py); ctx.stroke(); } } }
+    if (aT >= 1) { ctx.fillStyle = ['', '#a8763e', '#6b4a2a', '#4a2f1c', '#c98a3c', '#8a8f98', '#c9d2dc'][aT]; ctx.beginPath(); ctx.roundRect(-13, -10, 18, 20, 5); ctx.fill(); if (aT >= 4) { ctx.strokeStyle = '#5a6068'; ctx.lineWidth = 1; for (const py of [-4, 3]) { ctx.beginPath(); ctx.moveTo(-13, py); ctx.lineTo(5, py); ctx.stroke(); } } }
     ctx.fillStyle = '#d0453a'; ctx.fillRect(hx - 4, -10, 3.5, 20); // the warriors' red headband
     const ex = (b.jab || 0) * 14;
     ctx.lineCap = 'round';
     {
-      // wooden spear (fire-hardened tip), flint spear, iron pike (longer, bright head)
-      const tipX = sT >= 2 ? 38 : 30;
+      // sharpened stick (short, just a point), wooden spear (fire-hardened tip), flint spear, bronze spear, then pikes (longer, bright head)
+      const tipX = sT >= 4 ? 38 : sT === 0 ? 24 : 30;
       ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(-18 + ex, 15); ctx.lineTo(tipX + ex, 15); ctx.stroke();
-      ctx.fillStyle = sT === 0 ? '#5e3a1a' : sT === 1 ? '#4a4a55' : '#dfe6ee';
-      ctx.beginPath(); ctx.moveTo(tipX - 1 + ex, 11); ctx.lineTo(tipX + (sT >= 2 ? 15 : 11) + ex, 15); ctx.lineTo(tipX - 1 + ex, 19); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = ['#7a4b25', '#5e3a1a', '#4a4a55', '#c98a3c', '#dfe6ee', '#dfe6ee', '#dfe6ee'][sT];
+      const hw = sT === 0 ? 1.6 : 4, hl = sT === 0 ? 7 : sT >= 4 ? 15 : 11;
+      ctx.beginPath(); ctx.moveTo(tipX - 1 + ex, 15 - hw); ctx.lineTo(tipX + hl + ex, 15); ctx.lineTo(tipX - 1 + ex, 15 + hw); ctx.closePath(); ctx.fill();
     }
   }
   if (b.job === 'archer') {
     // Garb tier shows as a cloak over the back and a hood (green at first, so archers never look like the
     // red-banded warriors); Bows tier as what's in hand: a sling, a short bow, a longbow. A quiver once they have a bow.
-    const gT = tierOf('garb'), wT = tierOf('bow'), col = ['#6f9a3c', '#b39468', '#8a6a48', '#5a4434', '#2f7a72'][gT];
+    const gT = tierOf('garb'), wT = tierOf('bow'), col = ['#6f9a3c', '#b39468', '#8a6a48', '#6b4a2a', '#5a4434', '#4a4f5c', '#2f7a72'][gT];
     ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(-15, -9, 15 + gT, 18, 6); ctx.fill();
-    if (gT >= 3) { ctx.fillStyle = gT === 4 ? '#e8f4f0' : '#c9b08a'; for (const [px, py] of [[-10, -5], [-10, 5], [-4, 0]]) { ctx.beginPath(); ctx.arc(px, py, 1.4, 0, 7); ctx.fill(); } }
+    if (gT >= 4) { ctx.fillStyle = gT === 6 ? '#e8f4f0' : '#c9b08a'; for (const [px, py] of [[-10, -5], [-10, 5], [-4, 0]]) { ctx.beginPath(); ctx.arc(px, py, 1.4, 0, 7); ctx.fill(); } }
     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx - 2, 0, 9.5, Math.PI / 2, Math.PI * 1.5); ctx.fill();
     ctx.lineCap = 'round';
     if (wT >= 1) { // quiver across the back
@@ -3642,10 +3667,12 @@ function drawBeaver(b, scale, tint) {
       ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, 12); ctx.lineTo(17 + pull * 2, 16); ctx.stroke();
       ctx.fillStyle = '#8d8d95'; ctx.beginPath(); ctx.arc(18 + pull * 2, 16, 3, 0, 7); ctx.fill();
     } else {
-      const R = wT >= 2 ? 17 : 12, bx = 12;
-      ctx.strokeStyle = wT >= 2 ? '#c9a15a' : '#7a4b25'; ctx.lineWidth = wT >= 2 ? 3 : 2.5;
+      // short bow, hunting bow (bigger), recurve (bigger again, pale wood, tips curled forward), then the longbows
+      const R = [0, 12, 14, 15.5, 17, 17, 17][wT], bx = 12;
+      ctx.strokeStyle = wT >= 4 ? '#c9a15a' : wT === 3 ? '#d9b98a' : '#7a4b25'; ctx.lineWidth = wT >= 3 ? 3 : 2.5;
       ctx.beginPath(); ctx.arc(bx, 0, R, -1.15, 1.15); ctx.stroke();                 // the stave, bowed forward across the body
       const ex = bx + Math.cos(1.15) * R, ey = Math.sin(1.15) * R;
+      if (wT === 3) { ctx.beginPath(); ctx.moveTo(ex, -ey); ctx.lineTo(ex + 4, -ey - 2); ctx.moveTo(ex, ey); ctx.lineTo(ex + 4, ey + 2); ctx.stroke(); }
       ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ex, -ey); ctx.lineTo(ex - 4 + pull, 0); ctx.lineTo(ex, ey); ctx.stroke(); // the string
     }
   }
@@ -3659,12 +3686,14 @@ function drawBeaver(b, scale, tint) {
     ctx.beginPath(); ctx.moveTo(hx - 1, -11); ctx.lineTo(hx - 1, 11); ctx.stroke();      // the brim
     ctx.beginPath(); ctx.moveTo(hx - 10, 0); ctx.lineTo(hx - 2, 0); ctx.stroke();         // the ridge
     if (!(b.jab > 0.35)) { // in hand (it has just left the hand right after a throw)
-      if (T >= 3) {
-        ctx.fillStyle = T === 4 ? '#3d4a5c' : '#7a4b25'; ctx.beginPath(); ctx.roundRect(8, 9, 13, 11, 3); ctx.fill();
-        ctx.strokeStyle = T === 4 ? '#ffd23f' : '#3b2412'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(12, 9); ctx.lineTo(12, 20); ctx.moveTo(17, 9); ctx.lineTo(17, 20); ctx.stroke();
+      if (T >= 4) { // powder keg, then the nitro (dark steel, yellow bands)
+        ctx.fillStyle = T >= 5 ? '#3d4a5c' : '#7a4b25'; ctx.beginPath(); ctx.roundRect(8, 9, 13, 11, 3); ctx.fill();
+        ctx.strokeStyle = T >= 5 ? '#ffd23f' : '#3b2412'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(12, 9); ctx.lineTo(12, 20); ctx.moveTo(17, 9); ctx.lineTo(17, 20); ctx.stroke();
       } else {
         ctx.fillStyle = '#d5352b';
-        for (let i = 0; i <= T; i++) { ctx.beginPath(); ctx.roundRect(7, 10 + i * 3.4, 14, 3.2, 1.4); ctx.fill(); }
+        // a little firecracker, then one, two and three sticks
+        if (T === 0) { ctx.beginPath(); ctx.roundRect(11, 10.5, 9, 2.4, 1.2); ctx.fill(); }
+        else for (let i = 0; i < T; i++) { ctx.beginPath(); ctx.roundRect(7, 10 + i * 3.4, 14, 3.2, 1.4); ctx.fill(); }
       }
       ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(21, 12); ctx.lineTo(25, 10); ctx.stroke();
       ctx.fillStyle = Math.sin(now * 30 + b.x) > 0 ? '#fff3a0' : '#ff9a3c'; ctx.beginPath(); ctx.arc(25.5, 9.5, 2, 0, 7); ctx.fill(); // the fuse, lit
@@ -4328,7 +4357,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
