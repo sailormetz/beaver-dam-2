@@ -83,7 +83,7 @@ Nothing reads the original game's `db_*` keys. From here on, treat these as play
 
 - **Grid and seed:** `CELL = 56` px grid. Everything procedural is a pure function of cell coords via `hash(x, y, seed)` and value noise `vnoise`, so nothing about the world is stored except player changes (felled trees, canals, dams).
 - **River:** runs north–south, centred on `riverXf(cy)`. `isWater(cx, cy)` is true for the river (±1 cell), canals, and any dam's pond (`inPond`).
-- **Trees:** `treeAt(cx, cy)` returns a tree for about 62% of cells (`hash > 0.62` cells stay empty). The six `TYPES` (Sapling → Ancient) unlock with distance from the dam, and there are none in water, on cliffs, in the spawn clearing or on felled cells.
+- **Trees:** `treeAt(cx, cy)` returns a tree for 70% of cells (`TREE_DENSITY`; cells whose `hash` is above it stay empty; it was 62% until the owner asked for 7 in 10). The six `TYPES` (Sapling → Ancient) unlock with distance from the dam, and there are none in water, on cliffs, in the spawn clearing or on felled cells.
 - **Cliffs:** `terrain`/`isCliff` (memoised) are impassable and get denser with distance. `cliffPush` handles collision.
 - **Kit pathfinding:** all kit movement goes through `kitWalk(b, tx, ty, speed, dt, stop)`. It walks straight while `clearLine` sees no cliff, otherwise follows an A* path over cells (`findPath`, 8-way, no corner cutting, `NAV_MAX` node budget), cached on `b.nav` and re-planned when the goal moves 1.5 cells or every 3s. If no path is found it falls back to walking straight; workers then skip that tree (`b.skip`).
 - **Biomes:** purely visual (`biome`, `pickBiome`, `groundCol`, `treeLook`): N snowy, E pines, S marsh/willows, W autumn. They blend in from about 18 to 90 cells out, and stats never change.

@@ -54,6 +54,8 @@ const TYPES = [
   { name: 'Ancient', hp: 1100, wood: 320, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
 
+const TREE_DENSITY = 0.7; // the share of land cells that hold a tree (0.62 until the owner asked for 7 in 10)
+
 const riverXf = (cy) => Math.sin(cy * 0.08) * 4 + Math.sin(cy * 0.023) * 9;
 
 const DAM_X = 0.5 * CELL, DAM_Y = 0.5 * CELL;
@@ -439,7 +441,7 @@ function treeAt(cx, cy) {
   if (Math.abs(cx - START_CX) <= 1 && Math.abs(cy) <= 1) return null;
   if (isWater(cx, cy)) return null;
   if (isCliff(cx, cy)) return null;
-  if (hash(cx, cy, 1) > 0.62) return null;
+  if (hash(cx, cy, 1) > TREE_DENSITY) return null;
   if (campClearing(cx, cy)) return null;
   const key = cx + ',' + cy;
   if (state.felled.has(key)) return null;
@@ -3894,7 +3896,7 @@ function draw() {
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
     const key = cx + ',' + cy;
     if (!state.felled.has(key)) continue;
-    if (hash(cx, cy, 1) > 0.62 || isWater(cx, cy)) continue;
+    if (hash(cx, cy, 1) > TREE_DENSITY || isWater(cx, cy)) continue;
     const x = (cx + 0.2 + hash(cx, cy, 2) * 0.6) * CELL, y = (cy + 0.2 + hash(cx, cy, 3) * 0.6) * CELL;
     const d = Math.hypot(cx, cy), maxT = Math.min(5, 1 + Math.floor(d / 20));
     const t = Math.min(maxT, Math.floor(Math.pow(hash(cx, cy, 4), 1.4) * (maxT + 1)));
@@ -4229,7 +4231,7 @@ function mapCell(cx, cy) {
   if (isWater(cx, cy)) return M_COL.water;
   const k = cx + ',' + cy, bl = blasted.size && blasted.has(k);
   if (!bl && rawTerrain(cx, cy) === T_CLIFF) return M_COL.cliff; // rawTerrain: skip the memo so a big map doesn't flush it
-  if ((Math.abs(cx - START_CX) <= 1 && Math.abs(cy) <= 1) || hash(cx, cy, 1) > 0.62 || campClearing(cx, cy)) return bl ? M_COL.cleared : M_COL.open;
+  if ((Math.abs(cx - START_CX) <= 1 && Math.abs(cy) <= 1) || hash(cx, cy, 1) > TREE_DENSITY || campClearing(cx, cy)) return bl ? M_COL.cleared : M_COL.open;
   if (bl || state.felled.has(k)) return M_COL.cleared;
   const maxT = Math.min(5, 1 + Math.floor(Math.hypot(cx, cy) / 20));
   return M_COL.tree[Math.min(maxT, Math.floor(Math.pow(hash(cx, cy, 4), 1.4) * (maxT + 1)))];
