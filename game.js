@@ -113,7 +113,11 @@ const fisheries = [];              // { x, y, t } t = seconds toward the next fi
 const FISHERY_BASE = 800, FISHERY_G = 1.6, FISHERY_PER_LV = 1, FISH_T = 30, FISH_STORE = 20;
 const GROW_FISH = [10, 40];        // fish to raise a teen (from 4 kits), an adult (from 4 teens)
 const fisheryCost = () => Math.round(FISHERY_BASE * Math.pow(FISHERY_G, fisheries.length));
-const fishCap = () => fisheries.length * FISH_STORE;
+// Every dam catches fish too, slowly: one every DAM_FISH_T seconds whatever its level, and it adds DAM_FISH_STORE
+// of storage (without storage of its own a family with no fishery could never keep a fish). The dams share one
+// timer, state.damFishT (saved as ft), which runs faster the more dams there are.
+const DAM_FISH_T = 120, DAM_FISH_STORE = 10;
+const fishCap = () => fisheries.length * FISH_STORE + allDams().length * DAM_FISH_STORE;
 // Water is a beaver highway: beavers swim much faster than they waddle. Wolves hate it.
 const SWIM = 1.6, WOLF_WADE = 0.7;
 // frozen water (blizzard) counts as land; snow drifts slow you on land
@@ -600,7 +604,7 @@ const cliffDmg = new Map();                                 // 'cx,cy' → damag
 const cost = (u, l) => Math.ceil(UP_X * u.base * Math.pow(u.g, l));
 
 const state = {
-  wood: 0, fish: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
+  wood: 0, fish: 0, damFishT: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
   lv: { chop: 0, haul: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
@@ -881,7 +885,7 @@ function load() {
     });
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
-    state.fish = Math.max(0, s.fi | 0);
+    state.fish = Math.max(0, s.fi | 0); state.damFishT = Math.max(0, s.ft | 0);
     if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
@@ -906,7 +910,7 @@ function save() {
     v: 4, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.fish), st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
+    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.fish), ft: Math.floor(state.damFishT), st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
   if (buildDirty || nurseries.length || fisheries.length) { // nurseries tick, so their progress is written every save
@@ -970,7 +974,7 @@ function growUp(age = selAge) {
   const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age), ...onFoot('demo', age)];
   if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
-  if (state.fish < GROW_FISH[age]) return nag(fisheries.length ? `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish (you have ${Math.floor(state.fish)})` : `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish: build a fishery`);
+  if (state.fish < GROW_FISH[age]) return nag(fisheries.length ? `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish (you have ${Math.floor(state.fish)})` : `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish (you have ${Math.floor(state.fish)}): a fishery catches them faster`);
   state.fish -= GROW_FISH[age];
   const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 };
   let carry = 0;
@@ -1163,7 +1167,7 @@ function refreshKits(fs, capN) {
     gb.disabled = have < GROW_N || short;
     const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${fc} 🐟 → 1 ${N[0]}`;
     gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${AGE_X[selAge + 1] / AGE_X[selAge]} the health, damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
-      : short ? `${head}<small>You have ${Math.floor(state.fish)} of ${fc} fish. ${fisheries.length ? 'Your fisheries are catching more.' : 'Build a fishery in a dam pond (🔨 Build).'}</small>`
+      : short ? `${head}<small>You have ${Math.floor(state.fish)} of ${fc} fish. ${fisheries.length ? 'Your dams and fisheries are catching more.' : 'A dam catches 1 every 2 minutes. Build a fishery for more (🔨 Build).'}</small>`
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${fc} 🐟 become 1 ${N[0]}<small>This can't be undone.</small>`
       : `${head}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} places · can't be undone</small>`;
   }
@@ -1495,6 +1499,16 @@ function placeFishery() {
 }
 function updateFisheries(dt) {
   const cap = fishCap();
+  // the dams' own slow catch
+  if (state.fish < cap) {
+    state.damFishT += dt * allDams().length;
+    if (state.damFishT >= DAM_FISH_T) {
+      state.damFishT -= DAM_FISH_T; state.fish++;
+      const d = nearestDam(player.x, player.y);
+      if (d && onScreen(d.x, d.y)) floatText(d.x, d.y - 60, '+1 🐟', '#bfefff', 14);
+      refreshUI();
+    }
+  } else state.damFishT = Math.min(state.damFishT, DAM_FISH_T);
   for (const f of fisheries) {
     f.full = state.fish >= cap;
     if (f.full) { f.t = Math.min(f.t, FISH_T); continue; }
@@ -4491,7 +4505,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { DAM_FISH_T, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
