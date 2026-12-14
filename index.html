@@ -21,6 +21,7 @@
   #ring.dusk { animation: pulse .7s infinite alternate; }
   @keyframes pulse { to { transform: scale(1.1); } }
   #wood { font-size: 34px; font-weight: 900; letter-spacing: 1px; line-height: 1; }
+  #carryN { font-size: 12px; font-weight: 800; opacity: .9; margin: 1px 0 0 24px; }
   #tally { font-size: 12px; font-weight: 800; opacity: .85; margin-top: 1px; }
   #trees { font-size: 14px; font-weight: 800; opacity: .95; margin-top: 2px; }
   .bar { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 13px; }
@@ -220,6 +221,7 @@
   </div>
   <div class="bar" id="hp" title="Health"><span>❤️</span><div class="track"><div class="fill" id="hpFill"></div></div></div>
   <div class="bar" id="carry" title="What your workers are carrying"><span>🧺</span><div class="track"><div class="fill" id="carryFill"></div></div></div>
+  <div id="carryN" title="Wood your workers are carrying, of the most they can carry"></div>
   <div id="storm" class="hidden"></div>
 </div>
 <div id="where"></div>
@@ -272,6 +274,6 @@
   </ul>
   <button id="restart">🔄 Restart game</button>
 </div>
-<script src="game.js?v=1797276519"></script>
+<script src="game.js?v=1797276567"></script>
 </body>
 </html>

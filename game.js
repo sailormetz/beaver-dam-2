@@ -1243,7 +1243,8 @@ function buy(u) {
 }
 const $ = id => document.getElementById(id);
 const $fish = $('fishHud'), $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc');
-const $hpFill = $('hpFill'), $carryFill = $('carryFill'), $carry = $('carry');
+let carryTxt = '';
+const $carryN = $('carryN'), $hpFill = $('hpFill'), $carryFill = $('carryFill'), $carry = $('carry');
 const RING_C = 2 * Math.PI * 19;
 function refreshUI() {
   const safeNow = inSafeZone(player.x, player.y);
@@ -1308,6 +1309,9 @@ function refreshUI() {
   $carryFill.style.width = (f * 100) + '%';
   $carryFill.style.background = f >= 1 ? '#ff6b3d' : f > 0.75 ? '#ffd23f' : '#9be35a';
   $carry.classList.toggle('full', f >= 1);
+  // under it, in numbers: the load, of the most every worker together can carry (capOf: Haul upgrade × maturity)
+  const cn = field.cap ? `${fmt(Math.floor(field.load))} / ${fmt(Math.floor(field.cap))} 🪵` : '';
+  if (cn !== carryTxt) $carryN.textContent = carryTxt = cn;
 }
 function fmt(n) {
   n = Math.floor(n);
