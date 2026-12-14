@@ -461,22 +461,22 @@ function treeAt(cx, cy) {
 // tier, TIER_R (8) times the tier before. Upgrades are meant to be expensive: a crew of 20 on big trees earns a lot.
 const TIER_N = 5, WOOD_TIERS = 4;
 const TRACKS = [
-  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 12,
+  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 60,
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
-  { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 15,
+  { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 75,
     tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
-  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Arms', base: 60,
+  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Arms', base: 300,
     tiers: [['🥢', 'Sharpened stick'], ['🗡️', 'Wooden spear'], ['🗡️', 'Flint spear'], ['🔱', 'Bronze spear'], ['🔱', 'Iron pike'], ['⚔️', 'Steel pike'], ['🪓', 'Halberd']] },
-  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', base: 50,
+  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', base: 250,
     tiers: [['🧥', 'Fur'], ['🦺', 'Hide vest'], ['🪵', 'Bark plate'], ['🥋', 'Boiled leather'], ['🔶', 'Bronze scale'], ['⛓️', 'Iron scale'], ['🛡️', 'Steel plate']] },
   // archers: the same prices as the warriors' two tracks
-  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Bows', base: 60,
+  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Bows', base: 300,
     tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🏹', 'Hunting bow'], ['🏹', 'Recurve bow'], ['🎯', 'Longbow'], ['🎯', 'Crossbow'], ['🎯', 'Arbalest']] },
-  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', base: 50,
+  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', base: 250,
     tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Leather jerkin'], ['📌', 'Studded leather'], ['🦺', 'Brigandine'], ['🪶', 'Feather mantle']] },
   // demolition beavers: one track. Only they break cliffs: the workers' Rock track (picks, hammers, drills) and
   // their chipping were removed when the owner asked for cliffs to be the demolition beavers' job alone.
-  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', base: 60,
+  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', base: 300,
     tiers: [['🧨', 'Firecracker'], ['🧨', 'Dynamite stick'], ['🧨', 'Twin sticks'], ['🎇', 'Dynamite bundle'], ['💣', 'Powder keg'], ['🧪', 'Nitro flask'], ['🛢️', 'Nitro barrel']] },
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
