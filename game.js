@@ -679,7 +679,7 @@ const peaceCell = (cx, cy) => Math.hypot(cx + 0.5, cy + 0.5) < PEACE_R;        /
 const THREAT = {
   SAFE: PEACE_R, // cells: where threat starts
   SPAN: 30,      // cells past SAFE where threat reaches 1 (bigger = gentler everywhere)
-  CURVE: 0.65,   // 1 = a straight line; below 1 the climb slows with distance
+  CURVE: 0.7,    // 1 = a straight line; below 1 the climb slows with distance
   WOLF: 1,       // + wolves in the night's pack per point of threat
   ZOMBIE: 2,     // + zombies in each horde per point
   GRAY: 2,       // threat where gray wolves start to appear

@@ -150,7 +150,7 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 |---|---|---|
 | `SAFE` | Where threat starts. Inside it nothing hostile spawns. | 40 cells |
 | `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. | 30 cells |
-| `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.65 (0.6 at first; the owner found the levels too far apart far out) |
+| `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.7 (0.6 at first, then 0.65; the owner found the levels too far apart far out) |
 | `WOLF`, `ZOMBIE` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
 | `GRAY`, `WHITE` | The threat where each tougher kind of wolf starts to appear. | 2, 5 |
 | `RAMP` | How many points of threat past its milestone until a kind makes up the whole pack. | 3 |
@@ -159,11 +159,11 @@ With those values:
 
 | Distance (cells) | 40 | 70 | 160 | 280 | 520 | 1,000 | 2,000 |
 |---|---|---|---|---|---|---|---|
-| Threat | 0 | 1 | 2.5 | 3.9 | 6.1 | 9.5 | 15.1 |
-| Wolves a night (brown / gray / white) | 3 / 0 / 0 | 4 / 0 / 0 | 4 / 1 / 0 | 3 / 4 / 0 | 0 / 6 / 3 | 0 / 0 / 13 | 0 / 0 / 18 |
-| Zombies a horde | 6 | 8 | 11 | 14 | 18 | 25 | 36 |
+| Threat | 0 | 1 | 2.6 | 4.3 | 7 | 11.3 | 18.7 |
+| Wolves a night (brown / gray / white) | 3 / 0 / 0 | 4 / 0 / 0 | 5 / 1 / 0 | 2 / 5 / 0 | 0 / 3 / 7 | 0 / 0 / 14 | 0 / 0 / 22 |
+| Zombies a horde | 6 | 8 | 11 | 15 | 20 | 29 | 43 |
 
-In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 210 / 380 / 610 / 1,190 / 2,325 / 4,235 m from the start.
+In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 210 / 360 / 550 / 1,015 / 1,875 / 3,255 m from the start.
 
 **Threat never changes what one enemy can do.** A brown wolf has the same health and bite wherever it is met, so a player is never killed by something that looks like what they just beat. Threat does two things only:
 
