@@ -8,7 +8,7 @@ This began as a rework of the first version of the game, which is still at https
 
 This page describes the game as it plays today. Where it's headed (more units, buildings, enemies and things to find out in the wild) is in [DESIGN.md](DESIGN.md), and a good deal here will change on the way.
 
-- Desktop: WASD / arrows to walk, 1 / 2 to buy Chop / Haul, 3 Blast, 4 / 5 Arms / Armor, 6 Grow the Dam, 7 / 8 Bows / Garb, Q / E / R / T to make a free kit a worker / warrior / archer / demolition beaver, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
+- Desktop: WASD / arrows to walk, 1 / 2 to buy Chop / Haul, 3 Blast, 4 / 5 the warriors' Weapon / Armor, 6 Grow the Dam, 7 / 8 the archers' Weapon / Armor, Q / E / R / T to make a free kit a worker / warrior / archer / demolition beaver, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
 - Phone: hold & drag anywhere to steer.
 - 📊 **Tallies**: under the tree and family counts, the HUD keeps a running count of ☠️ enemies killed (wolves, zombies, hunters, eagles, storm beasts and wasps, by anyone: fighters or lightning) and 🪦 beavers lost (every kit that dies). They're saved with your game.
 - 🗺️ **Map**: the round dam button above the ? (or M) opens a big overhead map: the river, your canals and ponds, every dam with its level, cliffs, and where the forest still stands versus where you've cleared it. Drag to pan, pinch (or scroll) or use −/+ to zoom, 🎯 to jump back to yourself. The game pauses while it's open.
@@ -32,31 +32,31 @@ This page describes the game as it plays today. Where it's headed (more units, b
 
 ## The upgrade ladders
 
-Every job has its own ladders, and every ladder is the same shape: **7 tiers of 5 levels**. A tier is a new tool; a level is a small improvement to the tool you have. **Levels are cheap and tiers are steep**: inside a tier each level costs 10% more than the last, and the step to the next tool costs as much as 6 levels of that new tool, whose levels cost 8 times the last tool's. Upgrades are meant to be expensive. Upgrades are bought in the panel at a dam and apply to every beaver in that job at once.
+Every job has its own ladders, and every ladder is the same shape: **7 tiers of 5 levels**. A tier is a new tool; a level is a small improvement to the tool you have. A new tool starts at 0/5, and you buy all five of its levels before the next tool. **Levels are cheap and tiers are steep**: inside a tier each level costs 10% more than the last; the step to the second tool costs 1,800 for Chop and Haul, 4,000 for armor and 5,000 for weapons and Blast, and each later step costs 8 times the one before. A new tool's first level costs a sixth of the step that bought it. Upgrades are bought in the panel at a dam and apply to every beaver in that job at once.
 
-**Only the first four tiers can be bought, with wood.** Tiers 5 to 7 are shown locked 🔒: they are waiting for resources that aren't in the game yet. So a ladder has 19 upgrades to buy for now.
+**Only the first four tiers can be bought, with wood.** Tiers 5 to 7 are shown locked 🔒: they are waiting for resources that aren't in the game yet. So a ladder has 23 upgrades to buy for now (20 levels and 3 new tools).
 
 | Ladder | Tier 1 | Tier 2 | Tier 3 | Tier 4 | 🔒 Tier 5 | 🔒 Tier 6 | 🔒 Tier 7 |
 |---|---|---|---|---|---|---|---|
 | 🪓 **Chop** (workers) | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw |
 | 🧺 **Haul** (workers) | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart |
-| 🗡️ **Arms** (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
+| 🗡️ **Weapon** (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
 | 🛡️ **Armor** (warriors) | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate |
-| 🏹 **Bows** (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
-| 🧣 **Garb** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
+| 🏹 **Weapon** (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
+| 🧣 **Armor** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
 | 🧨 **Blast** (demolition) | Firecracker | Dynamite stick | Twin sticks | Dynamite bundle | Powder keg | Nitro flask | Nitro barrel |
 
 What the four wood tiers do, and what they cost. **These numbers are placeholders**: they will be redone together with the trees' and enemies' numbers.
 
 | Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds | First level of each tier costs 🪵 | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
 |---|---|---|---|---|---|
-| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +15% | 75 · 600 · 4,800 · 38,400 | 3,600 · 28,800 · 230,400 | 466,429 |
-| 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +16% | 94 · 750 · 6,000 · 48,000 | 4,500 · 36,000 · 288,000 | 583,037 |
-| 🗡️ Arms | 7 / 17.5 / 28 / 38.5 a jab (44.1 at the top) | +1.4 | 375 · 3,000 · 24,000 · 192,000 | 18,000 · 144,000 · 1,152,000 | 2,332,127 |
-| 🛡️ Armor | 120 / 255 / 390 / 525 HP (597 at the top) | +18 | 313 · 2,500 · 20,000 · 160,000 | 15,000 · 120,000 · 960,000 | 1,943,440 |
-| 🏹 Bows | 20 / 50 / 80 / 110 a shot (126 at the top) | +4 | 375 · 3,000 · 24,000 · 192,000 | 18,000 · 144,000 · 1,152,000 | 2,332,127 |
-| 🧣 Garb | 40 / 85 / 130 / 175 HP (199 at the top) | +6 | 313 · 2,500 · 20,000 · 160,000 | 15,000 · 120,000 · 960,000 | 1,943,440 |
-| 🧨 Blast | 20 / 36 / 65 / 115 cliff damage a throw; leftover damage spills 1 / 2 / 3 / 4 blocks out | +15% | 375 · 3,000 · 24,000 · 192,000 | 18,000 · 144,000 · 1,152,000 | 2,332,127 |
+| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +15% | 75 · 300 · 2,400 · 19,200 | 1,800 · 14,400 · 115,200 | 265,567 |
+| 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +16% | 94 · 300 · 2,400 · 19,200 | 1,800 · 14,400 · 115,200 | 265,683 |
+| 🗡️ Weapon (warriors) | 7 / 18.9 / 30.8 / 42.7 a jab (49.7 at the top) | +1.4 | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
+| 🛡️ Armor (warriors) | 120 / 273 / 426 / 579 HP (669 at the top) | +18 | 313 · 667 · 5,334 · 42,667 | 4,000 · 32,000 · 256,000 | 591,033 |
+| 🏹 Weapon (archers) | 20 / 54 / 88 / 122 a shot (142 at the top) | +4 | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
+| 🧣 Armor (archers) | 40 / 91 / 142 / 193 HP (223 at the top) | +6 | 313 · 667 · 5,334 · 42,667 | 4,000 · 32,000 · 256,000 | 591,033 |
+| 🧨 Blast | 20 / 36 / 65 / 115 cliff damage a throw; leftover damage spills 1 / 2 / 3 / 4 blocks out | +10% | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
 
 Each Chop tier also adds a 3% chance that a falling tree knocks the next one over.
 

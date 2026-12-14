@@ -51,7 +51,7 @@ Possible later units:
 
 ### Upgrade ladders
 
-Every unit has its own upgrade ladders, all **the same shape**: **7 tiers of 5 levels** for now (35 upgrades a ladder; special upgrades may come after). A tier is a complete upgrade to the next tool (axe to hand saw) and is **steep** in cost; a level is a small, cheap buff to the tool you have.
+Every unit has its own upgrade ladders, all **the same shape**: **7 tiers of 5 levels** for now (a new tier starts at 0/5 and all five levels are bought, so 41 upgrades a ladder; special upgrades may come after). A tier is a complete upgrade to the next tool (axe to hand saw) and is **steep** in cost; a level is a small, cheap buff to the tool you have.
 
 Why steep tiers: a family gets stronger by three levers (how many beavers, their upgrades, their maturity), and today it is easy to throw bodies at a problem and get what upgrades would have given. Tiers should be something headcount can't stand in for.
 
@@ -61,10 +61,10 @@ Why steep tiers: a family gets stronger by three levers (how many beavers, their
 |---|---|---|---|---|---|---|---|
 | Chop | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw |
 | Haul | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart |
-| Arms | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
+| Weapon (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
 | Armor | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate |
-| Bows | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
-| Garb | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
+| Weapon (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
+| Armor (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
 | Blast | Firecracker | Dynamite stick | Twin sticks | Dynamite bundle | Powder keg | Nitro flask | Nitro barrel |
 
 ### Maturity
@@ -247,7 +247,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Vision | Build today | Gap |
 |---|---|---|
 | Four units | Worker, demolition beaver, warrior, archer | Names only. |
-| Ladders of one shape, three categories a unit | Built: seven ladders of 7 tiers × 5 levels, the first four tiers bought with wood and tiers 5–7 shown locked. Levels are cheap (10% more each); a new tier's levels cost 8× the last tier's, and the step into it costs 6 of them. Fighter and demolition ladders cost about 5× the loggers' on purpose: nothing needs them early. Buying all seven ladders through tier 4 costs about 11.9 million wood. Loggers have 2 ladders, fighters 2 each, demolitionists 1. | Stats and prices are placeholders until the pass with trees and enemies. Nothing yet makes a tier do what headcount can't (a tree or enemy that needs a minimum tier). No third category for anyone. Haul-and-return speed comes from maturity, not an upgrade. Blast radius grows with the Blast tier, not its own category. No obstacle types beyond cliffs. |
+| Ladders of one shape, three categories a unit | Built: seven ladders of 7 tiers × 5 levels, the first four tiers bought with wood and tiers 5–7 shown locked. Each tier is its tool plus 5 bought levels. Levels are cheap (10% more each). The owner set the step into tier 2 (1,800 Chop and Haul, 4,000 armor, 5,000 weapons and Blast) after the first prices (3,600 to 18,000) took far too long to reach; each later step is 8× the last, and a tier's first level is a sixth of its step. Both fighters' ladders are named Weapon and Armor. Buying all seven ladders through tier 4 costs about 3.9 million wood. Loggers have 2 ladders, fighters 2 each, demolitionists 1. | Stats and prices are placeholders until the pass with trees and enemies. Nothing yet makes a tier do what headcount can't (a tree or enemy that needs a minimum tier). No third category for anyone. Haul-and-return speed comes from maturity, not an upgrade. Blast radius grows with the Blast tier, not its own category. No obstacle types beyond cliffs. |
 | Kit / teen / adult at 4:1 | Built: 4:1, ×3 health, damage and load a step, action speed ×1.25 / ×1.5. | No **courage** stat. No special tiers. |
 | Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player, up to 2 following, 45 s. | None. |
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
