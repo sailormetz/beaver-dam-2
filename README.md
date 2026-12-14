@@ -70,12 +70,12 @@ Seven land squares in ten hold a tree. There are six kinds, and **any tool cuts 
 
 | Tree | Life | Wood | First appears | At its most common around |
 |---|---|---|---|---|
-| Sapling | 10 | 1 | home | home (8 trees in 10) |
-| Pine | 30 | 4 | home (2 trees in 10) | threat 2 (345 m) |
-| Birch | 150 | 15 | threat 1 (210 m) | threat 4 (690 m) |
-| Oak | 750 | 55 | threat 3 (510 m) | threat 6 (1,100 m) |
-| Redwood | 3,750 | 200 | threat 5 (890 m) | threat 8 (1,560 m) |
-| Ancient | 19,000 | 720 | threat 7 (1,325 m) | threat 10 (2,060 m) and beyond |
+| Sapling | 10 | 2 | home | home (8 trees in 10) |
+| Pine | 30 | 6 | home (2 trees in 10) | threat 2 (345 m) |
+| Birch | 150 | 22 | threat 1 (210 m) | threat 4 (690 m) |
+| Oak | 750 | 80 | threat 3 (510 m) | threat 6 (1,100 m) |
+| Redwood | 3,750 | 300 | threat 5 (890 m) | threat 8 (1,560 m) |
+| Ancient | 19,000 | 1,080 | threat 7 (1,325 m) | threat 10 (2,060 m) and beyond |
 
 **The forest changes slowly.** A new kind starts as the odd tree and spreads over three points of threat. The next kind starts creeping in before it has finished, and the smaller kinds thin out but never disappear. Measured mixes (Sapling / Pine / Birch / Oak / Redwood / Ancient, in %):
 

@@ -47,14 +47,14 @@ function hash(x, y, s) {
 
 // Tree kinds, smallest first. Each has fixed life and wood (any tool cuts any tree; the life alone makes the wrong
 // tool a bad idea: the owner refused a "this tree wants that tool" rule). Life is 5x the kind before, wood about
-// 3.7x, so a bigger tree pays more in total and less per bite. Which kind grows where is treeKind() below.
+// 3.6x (2 / 6 / 22 / 80 / 300 / 1,080: the owner raised it by half when the start felt slow), so a bigger tree pays more in total and less per bite. Which kind grows where is treeKind() below.
 const TYPES = [
-  { name: 'Sapling', hp: 10,   wood: 1,   r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
-  { name: 'Pine',    hp: 30,   wood: 4,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
-  { name: 'Birch',   hp: 150,   wood: 15,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
-  { name: 'Oak',     hp: 750,   wood: 55,  r: 27, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
-  { name: 'Redwood', hp: 3750,  wood: 200,  r: 31, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
-  { name: 'Ancient', hp: 19000, wood: 720, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
+  { name: 'Sapling', hp: 10,   wood: 2,   r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
+  { name: 'Pine',    hp: 30,   wood: 6,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
+  { name: 'Birch',   hp: 150,   wood: 22,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
+  { name: 'Oak',     hp: 750,   wood: 80,  r: 27, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
+  { name: 'Redwood', hp: 3750,  wood: 300,  r: 31, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
+  { name: 'Ancient', hp: 19000, wood: 1080, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
 
 // Where each kind grows follows the threat curve (threatCell). A kind is TREE_FULL (half) of the forest at its own

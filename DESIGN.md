@@ -101,16 +101,16 @@ Wood is the primary resource. Loggers harvest it from trees, which come in types
 
 ## Trees
 
-Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, 5× the life of the kind before and about 3.7× the wood, so bigger trees pay more in total and less per bite.
+Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, 5× the life of the kind before and about 3.6× the wood, so bigger trees pay more in total and less per bite.
 
 | Tree | Life | Wood | Starts at threat | Reaches its half at threat |
 |---|---|---|---|---|
-| Sapling | 10 | 1 | home | |
-| Pine | 30 | 4 | home, at 20% | 2 |
-| Birch | 150 | 15 | 1 | 4 |
-| Oak | 750 | 55 | 3 | 6 |
-| Redwood | 3,750 | 200 | 5 | 8 |
-| Ancient | 19,000 | 720 | 7 | 10 |
+| Sapling | 10 | 2 | home | |
+| Pine | 30 | 6 | home, at 20% | 2 |
+| Birch | 150 | 22 | 1 | 4 |
+| Oak | 750 | 80 | 3 | 6 |
+| Redwood | 3,750 | 300 | 5 | 8 |
+| Ancient | 19,000 | 1,080 | 7 | 10 |
 
 **The mix changes slowly.** Three knobs: a kind reaches its full share (half) at its own threat, 2 points after the kind before (the step); it grows toward that steadily over the 3 points before (the ramp), so the next kind is creeping in while this one is still spreading; Pines start at 20% from the home dam. Working down from the biggest kind, each takes its share of what the bigger ones left, and Saplings get the rest. Because kinds overlap, a kind peaks at about 43% before the next one eats into it. Past threat 10 the mix is fixed.
 
