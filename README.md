@@ -66,17 +66,17 @@ Workers can't break rock: cliffs are the demolition beavers' job alone. There ar
 
 ## Trees
 
-Seven land squares in ten hold a tree. There are seven kinds, and **any tool cuts any of them**: nothing is locked, but the bigger kinds have so much life that the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and slightly more for each bite too (0.30 wood per point of life for a Sapling, rising to 0.40 for an Ancient), so the forest pays better the further out you work.
+Seven land squares in ten hold a tree. There are seven kinds, and **any tool cuts any of them**: nothing is locked, but the bigger kinds have so much life that the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and slightly more for each bite too (0.30 wood per point of life for a Sapling, rising to 0.50 for an Ancient), so the forest pays better the further out you work.
 
 | Tree | Life | Wood | First appears | At its most common around |
 |---|---|---|---|---|
 | Sapling | 10 | 3 | home | home (8 trees in 10) |
 | Pine | 35 | 11 | home (2 trees in 10) | threat 1.7 (300 m) |
-| Birch | 125 | 41 | threat 0.8 (190 m) | threat 3.3 (570 m) |
-| Oak | 440 | 155 | threat 2.5 (425 m) | threat 5 (890 m) |
-| Cedar | 1,500 | 550 | threat 4.2 (725 m) | threat 6.7 (1,250 m) |
-| Redwood | 5,400 | 2,050 | threat 5.8 (1,065 m) | threat 8.3 (1,640 m) |
-| Ancient | 19,000 | 7,600 | threat 7.5 (1,440 m) | threat 10 (2,060 m) and beyond |
+| Birch | 125 | 45 | threat 0.8 (190 m) | threat 3.3 (570 m) |
+| Oak | 440 | 170 | threat 2.5 (425 m) | threat 5 (890 m) |
+| Cedar | 1,500 | 630 | threat 4.2 (725 m) | threat 6.7 (1,250 m) |
+| Redwood | 5,400 | 2,500 | threat 5.8 (1,065 m) | threat 8.3 (1,640 m) |
+| Ancient | 19,000 | 9,500 | threat 7.5 (1,440 m) | threat 10 (2,060 m) and beyond |
 
 **The forest changes slowly.** A new kind starts as the odd tree and spreads over two and a half points of threat. The next kind starts creeping in before it has finished, and the smaller kinds thin out but never disappear. Measured mixes (Sapling / Pine / Birch / Oak / Cedar / Redwood / Ancient, in %):
 

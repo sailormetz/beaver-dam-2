@@ -55,11 +55,11 @@ function hash(x, y, s) {
 const TYPES = [
   { name: 'Sapling', hp: 10,    wood: 3,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
   { name: 'Pine',    hp: 35,    wood: 11,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
-  { name: 'Birch',   hp: 125,   wood: 41,    r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
-  { name: 'Oak',     hp: 440,   wood: 155,  r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
-  { name: 'Cedar',   hp: 1500,  wood: 550,  r: 29, leaf: '#4c9488', dark: '#34706a', shape: 'pine', bark: '#6e5a48' },
-  { name: 'Redwood', hp: 5400,  wood: 2050, r: 33, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
-  { name: 'Ancient', hp: 19000, wood: 7600, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
+  { name: 'Birch',   hp: 125,   wood: 45,    r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
+  { name: 'Oak',     hp: 440,   wood: 170,  r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
+  { name: 'Cedar',   hp: 1500,  wood: 630,  r: 29, leaf: '#4c9488', dark: '#34706a', shape: 'pine', bark: '#6e5a48' },
+  { name: 'Redwood', hp: 5400,  wood: 2500, r: 33, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
+  { name: 'Ancient', hp: 19000, wood: 9500, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
 
 // Where each kind grows follows the threat curve (threatCell). The kinds are spread evenly from the home dam to
