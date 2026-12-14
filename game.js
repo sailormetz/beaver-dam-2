@@ -674,7 +674,8 @@ const peaceCell = (cx, cy) => Math.hypot(cx + 0.5, cy + 0.5) < PEACE_R;        /
 // the same brown wolf everywhere, so a player is never killed by something that looks like what they just beat.
 // Threat does two things: it sends MORE (bigger packs and hordes), and past a milestone it brings in a tougher KIND
 // that looks different (WOLF_KINDS). Nothing scales with the size of the family. These are knobs for the owner to
-// turn: each can be set from the URL (?span=50&curve=0.7&gray=3 ...), and ?threat shows the number in the HUD.
+// turn: each can be set from the URL (?span=50&curve=0.7&gray=3 ...). The top-right readout (#where) shows the
+// player's distance from the start in metres (a cell is 3 m, as on the dam arrows) and the threat there.
 const THREAT = {
   SAFE: PEACE_R, // cells: where threat starts
   SPAN: 30,      // cells past SAFE where threat reaches 1 (bigger = gentler everywhere)
@@ -685,15 +686,20 @@ const THREAT = {
   WHITE: 5,      // threat where white wolves start to appear
   RAMP: 3,       // points of threat past its milestone until a kind makes up the whole pack
 };
-let threatShow = false;
 try {
   const q = new URLSearchParams(location.search);
-  threatShow = q.has('threat');
   for (const k in THREAT) { const v = parseFloat(q.get(k.toLowerCase())); if (isFinite(v) && v >= 0 && (v > 0 || (k !== 'SPAN' && k !== 'CURVE' && k !== 'RAMP'))) THREAT[k] = v; }
 } catch (e) {}
 const threatCell = (cx, cy) => { const d = Math.hypot(cx, cy) - THREAT.SAFE; return d <= 0 ? 0 : Math.pow(d / THREAT.SPAN, THREAT.CURVE); };
 const threatAt = (x, y) => threatCell(x / CELL, y / CELL);                        // world px
 const threatHere = () => threatAt(player.x, player.y);
+const M_PER_CELL = 3;
+let whereTxt = '';
+function refreshWhere() {
+  const t = `${Math.round(Math.hypot(player.x, player.y) / CELL * M_PER_CELL).toLocaleString()} m\nthreat ${threatHere().toFixed(2)}`;
+  if (t === whereTxt) return;
+  whereTxt = t; const el = document.getElementById('where'); if (el) el.textContent = t;
+}
 // Kinds of wolf, weakest first. Each has fixed stats (multiples of WOLF_HP / WOLF_DMG) and its own coat and size,
 // so you can tell what you're up against. `at` names the THREAT knob where it starts to appear.
 const WOLF_KINDS = [
@@ -1588,7 +1594,7 @@ function hurtBeaver(t, amt, src) {
 const graves = [];
 // running tallies in the HUD (saved as kk / kl)
 function tally() { state.kills++; refreshTally(); }
-function refreshTally() { const el = document.getElementById('tally'); if (el) el.textContent = `☠️ ${state.kills.toLocaleString()} killed · 🪦 ${state.lost.toLocaleString()} lost${threatShow ? ` · ⚠️ ${threatHere().toFixed(2)}` : ''}`; }
+function refreshTally() { const el = document.getElementById('tally'); if (el) el.textContent = `☠️ ${state.kills.toLocaleString()} killed · 🪦 ${state.lost.toLocaleString()} lost`; }
 function killKit(b, quiet) {
   const i = buddies.indexOf(b); if (i < 0) return;
   buddies.splice(i, 1); state.lost++; refreshTally();
@@ -4292,6 +4298,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   if (mapOpen) { drawMap(); requestAnimationFrame(frame); return; } // the world waits while you read the map
   update(dt);
+  refreshWhere();
   draw();
   drawJoystick();
   requestAnimationFrame(frame);

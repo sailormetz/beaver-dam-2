@@ -197,7 +197,8 @@
   @keyframes digPulse { 50% { box-shadow: 0 4px 0 #1b3b52, 0 0 20px #7fd3ff; } }
   body.touch .key { display: none; }
   #toggle { width: 44px; height: 44px; border-radius: 10px; border: 2px solid #3b2412; background: #8b5a2b; color: #fff3dc; font: 900 20px Trebuchet MS, sans-serif; cursor: pointer; }
-  body.panelOpen #build, body.panelOpen #hud { display: none; }
+  body.panelOpen #build, body.panelOpen #hud, body.panelOpen #where { display: none; }
+  #where { position: fixed; top: 10px; right: 10px; text-align: right; white-space: pre; font: 600 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #fff8e6; opacity: .8; text-shadow: 0 1px 0 #3b2412, 0 0 4px #000a; pointer-events: none; }
   #panel.hidden { display: none; }
   @media (max-width: 700px) {
     #build { bottom: 12px; left: 8px; width: 210px; }
@@ -218,6 +219,7 @@
   <div class="bar" id="carry" title="What your workers are carrying"><span>🧺</span><div class="track"><div class="fill" id="carryFill"></div></div></div>
   <div id="storm" class="hidden"></div>
 </div>
+<div id="where"></div>
 <div id="panel">
   <div class="pTop"><h2>🛠️ Upgrades</h2><span id="pWood"></span><button id="toggle" title="Close" aria-label="Close upgrades">✕</button></div>
   <div id="ups"></div>
@@ -264,6 +266,6 @@
     <li class="desk">Keys: Q/E/R/T worker/warrior/archer/demolition · 1/2 upgrade Chop/Haul · 3 Blast · 4/5 Arms/Armor · 6 dam · 7/8 Bows/Garb · F strategy · M map · B build · C canal · V dam · N nursery</li>
   </ul>
 </div>
-<script src="game.js?v=1797265946"></script>
+<script src="game.js?v=1797266139"></script>
 </body>
 </html>
