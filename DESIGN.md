@@ -201,7 +201,7 @@ From the owner's list, against the current build:
 - **Trees should have more life.**
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
-- **Dams grant too much population.**
+- ~~Dams grant too much population.~~ Cut to 4 a level, with a dearer dam and fewer females; to be judged in play.
 - **Buildings need a rework** (see Building).
 - **More resources**, eventually.
 - **Save to a database.**
@@ -223,10 +223,10 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Four units | Worker, demolition beaver, warrior, archer | Names only. |
 | Ladders of one shape, three categories a unit | Built: seven ladders of 7 tiers × 5 levels, the first four tiers bought with wood and tiers 5–7 shown locked. Levels are cheap (10% more each); a new tier's levels cost 8× the last tier's, and the step into it costs 6 of them. Fighter and demolition ladders cost about 5× the loggers' on purpose: nothing needs them early. Buying all seven ladders through tier 4 costs about 11.9 million wood. Loggers have 2 ladders, fighters 2 each, demolitionists 1. | Stats and prices are placeholders until the pass with trees and enemies. Nothing yet makes a tier do what headcount can't (a tree or enemy that needs a minimum tier). No third category for anyone. Haul-and-return speed comes from maturity, not an upgrade. Blast radius grows with the Blast tier, not its own category. No obstacle types beyond cliffs. |
 | Kit / teen / adult at 4:1 | Built: 4:1, ×3 health, damage and load a step, action speed ×1.25 / ×1.5. | No **courage** stat. No special tiers. |
-| Wild females, 1 kit each | Built: 4 wild females kept near the player, up to 3 following, 45 s. | None. |
+| Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player, up to 2 following, 45 s. | None. |
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
 | Stranded beavers | Not built. | All of it. |
-| Population from dams, 1 a beaver | Built: 2 + 6 × the sum of dam levels. | Too generous (known problem). |
+| Population from dams, 1 a beaver | Built: 4 + 4 × the sum of dam levels; the first dam level costs 200 wood. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
 | Wood, then more resources | Wood only. | Later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
 | Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. One width (2 cells), no upgrades. | Upgrades. Haulers don't seek canals out: they path around cliffs only. |

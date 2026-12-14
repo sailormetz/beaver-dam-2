@@ -518,13 +518,15 @@ const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_D
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
-  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +6 kits of fish · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 50, g: 1.55, max: 9999 },
+  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} beavers of fish · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 160, g: 1.55, max: 9999 }, // the first level costs 200 (160 × UP_X); it was 63
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
 const damMult = l => 1 + l * 0.2;
 // Family: a bigger dam means a bigger pond, more fish, room for more kits (like AoE houses).
-// every dam level, at any dam, adds fish for 6 more kits
-const popCap = () => 2 + totalLv() * 6;
+// Room in the family: POP_BASE to begin with, and every dam level, at any dam, adds fish for POP_PER more. It was
+// 2 + 6 a level; the owner cut it because a family grew far faster than the tools could matter (15 workers in 5 minutes).
+const POP_BASE = 4, POP_PER = 4;
+const popCap = () => POP_BASE + totalLv() * POP_PER;
 // Fighters. Linear on purpose: enemies don't scale. Both kinds are cut from one baseline (10 damage +1 a level +5
 // a tier; 80 HP +6 a level +30 a tier), pulled hard in opposite directions so that which one you raise matters:
 //   warriors are the wall:   WAR_DMG 0.7× the damage, WAR_HP 1.5× the health (jab 7 → 34.3, 120 → 741 HP)
@@ -572,7 +574,7 @@ const state = {
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
-  fam: { idle: 0, worker: 2, warrior: 0, archer: 0, demo: 0 }, // kits by job; a new game starts with 2 workers
+  fam: { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 }, // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
   mates: 0,      // females found so far (each one is farther out)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, up to FOLLOW_MAX following
   felled: new Set(),
@@ -772,7 +774,7 @@ function decodeFelled(str) {
 
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
-const famAge = { idle: [0, 0, 0], worker: [2, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0], demo: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
+const famAge = { idle: [0, 0, 0], worker: [0, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0], demo: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
@@ -1382,7 +1384,7 @@ function placeOutpost() {
   state.wood -= outpostCost();
   outposts.push({ cx: sp.cx, cy: sp.cy, x: sp.x, y: sp.y, lv: 1, pd: pondDir(sp.cx, sp.cy) }); buildDirty = true;
   for (let i = 0; i < 30; i++) chip(sp.x + (Math.random() - .5) * 70, sp.y - Math.random() * 20, i % 2 ? '#8b5a2b' : '#e1b77e');
-  floatText(sp.x, sp.y - 50, `🦫 DAM ${outposts.length + 1} BUILT! +6 kits of fish`, '#7fffa0', 22);
+  floatText(sp.x, sp.y - 50, `🦫 DAM ${outposts.length + 1} BUILT! +${POP_PER} beavers of fish`, '#7fffa0', 22);
   shake = Math.max(shake, 6);
   refreshUI(); save();
 }
@@ -2769,10 +2771,11 @@ function drawStormSky() {
 // Touch one and she follows you; lead up to FOLLOW_MAX at
 // once. Inside any dam ring each takes her own nest spot and they're pregnant at the same time
 // (as long as there's fish for all their kits). After GESTATION each has LITTER kits (one) and wanders off.
-// MATE_X pushes the whole ring out: the owner found 8–16 cells too close and asked for about 15% further
-const MATE_X = 1.15;
-const WILD_N = 4, FOLLOW_MAX = 3, MATE_NEAR = 8 * MATE_X, MATE_DROP = 4 * MATE_X;
-const mateFar = () => Math.min(24, 16 + state.mates * 0.5) * MATE_X;
+// The ring is 45 to 65 m from you (a cell is 3 m), the same all game. The owner has pushed it out twice (it was 8-16
+// cells, then 9.2 to 18.4-27.6 growing with each litter) and cut the numbers: 3 wild at a time (was 4), 2 led at
+// once (was 3), to slow how fast a family grows.
+const WILD_N = 3, FOLLOW_MAX = 2, MATE_NEAR = 15, MATE_FAR = 65 / 3, MATE_DROP = 4.6;
+const mateFar = () => MATE_FAR;
 const mateSide = f => Math.floor(((Math.atan2(f.y - player.y, f.x - player.x) + Math.PI * 2.25) % (Math.PI * 2)) / (Math.PI / 2)); // 0 E, 1 S, 2 W, 3 N
 const onScreen = (x, y, pad = 120) => Math.abs(x - player.x) < VW() / 2 + pad && Math.abs(y - player.y) < VH() / 2 + pad;
 const leavers = [];
@@ -4354,12 +4357,14 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 refreshUI();
+// a new game starts with no family at all: point the player at the first thing to do
+if (famSize() === 0 && !state.females.some(f => f.st !== 'wild')) setTimeout(() => { if (famSize() === 0) floatText(player.x, player.y - 70, '💕 Follow a pink arrow: find a female', '#ff9ecf', 17); }, 1500);
 requestAnimationFrame(frame);
 
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
