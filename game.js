@@ -457,31 +457,33 @@ function treeAt(cx, cy) {
 // A track's level l is the number of upgrades bought. Every TIER_N levels is a new tier: a better hand tool.
 // Every ladder is the same shape: 7 tiers of 5 levels. Only the first WOOD_TIERS (4) can be bought, with wood;
 // tiers 5-7 are named and shown locked, waiting for resources that don't exist yet (the owner's call: the best
-// tools should have to be earned with something new). `costs` is the price of a level-up at the start of each
-// tier: 4x the tier before, so level prices climb gently from tool to tool and the tier step is the big payment.
+// tools should have to be earned with something new). `base` is the price of the first level-up; `costs[tier]` (filled in below) is a level-up at the start of each
+// tier, TIER_R (8) times the tier before. Upgrades are meant to be expensive: a crew of 20 on big trees earns a lot.
 const TIER_N = 5, WOOD_TIERS = 4;
 const TRACKS = [
-  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', costs: [12, 48, 192, 768, 3072, 12288, 49152],
+  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 12,
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
-  { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', costs: [15, 60, 240, 960, 3840, 15360, 61440],
+  { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 15,
     tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
-  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Arms', costs: [60, 240, 960, 3840, 15360, 61440, 245760],
+  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Arms', base: 60,
     tiers: [['🥢', 'Sharpened stick'], ['🗡️', 'Wooden spear'], ['🗡️', 'Flint spear'], ['🔱', 'Bronze spear'], ['🔱', 'Iron pike'], ['⚔️', 'Steel pike'], ['🪓', 'Halberd']] },
-  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', costs: [50, 200, 800, 3200, 12800, 51200, 204800],
+  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', base: 50,
     tiers: [['🧥', 'Fur'], ['🦺', 'Hide vest'], ['🪵', 'Bark plate'], ['🥋', 'Boiled leather'], ['🔶', 'Bronze scale'], ['⛓️', 'Iron scale'], ['🛡️', 'Steel plate']] },
   // archers: the same prices as the warriors' two tracks
-  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Bows', costs: [60, 240, 960, 3840, 15360, 61440, 245760],
+  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Bows', base: 60,
     tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🏹', 'Hunting bow'], ['🏹', 'Recurve bow'], ['🎯', 'Longbow'], ['🎯', 'Crossbow'], ['🎯', 'Arbalest']] },
-  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', costs: [50, 200, 800, 3200, 12800, 51200, 204800],
+  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Garb', base: 50,
     tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Leather jerkin'], ['📌', 'Studded leather'], ['🦺', 'Brigandine'], ['🪶', 'Feather mantle']] },
   // demolition beavers: one track. Only they break cliffs: the workers' Rock track (picks, hammers, drills) and
   // their chipping were removed when the owner asked for cliffs to be the demolition beavers' job alone.
-  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', costs: [60, 240, 960, 3840, 15360, 61440, 245760],
+  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', base: 60,
     tiers: [['🧨', 'Firecracker'], ['🧨', 'Dynamite stick'], ['🧨', 'Twin sticks'], ['🎇', 'Dynamite bundle'], ['💣', 'Powder keg'], ['🧪', 'Nitro flask'], ['🛢️', 'Nitro barrel']] },
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
 // Rock track; Blast took its place (the key that breaks cliffs), so 9 is unused
 const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb'];
+const TIER_R = 8;
+for (const t of TRACKS) t.costs = t.tiers.map((_, k) => t.base * Math.pow(TIER_R, k));
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
 const trackMax = id => Math.min(TR[id].tiers.length, WOOD_TIERS) * TIER_N - 1;  // the last level you can buy: tier 4, 5/5
 const tierOf = (id, l = state.lv[id]) => Math.floor(l / TIER_N);
@@ -489,9 +491,9 @@ const stepOf = (id, l = state.lv[id]) => l % TIER_N;
 const isTierUp = (id, l = state.lv[id]) => l % TIER_N === TIER_N - 1 && l < trackMax(id); // the next upgrade is a new tier
 // Price of going from level l to l + 1. Levels are cheap and tiers are steep (the owner's rule: a tier should be
 // something a bigger crew can't stand in for): inside a tier each level-up costs `costs[tier]`, 10% more each time;
-// the step into a new tier costs TIER_X (8) of the NEW tier's level-ups. UP_X scales every upgrade price in the
+// the step into a new tier costs TIER_X (6) of the NEW tier's level-ups. UP_X scales every upgrade price in the
 // game (tracks and dams). The numbers are placeholders until the stats pass with trees and enemies.
-const TRACK_G = 1.1, TIER_X = 8, UP_X = 1.25;
+const TRACK_G = 1.1, TIER_X = 6, UP_X = 1.25;
 const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l), c = TR[id].costs; return Math.ceil(UP_X * (isTierUp(id, l) ? c[T + 1] * TIER_X : c[T] * Math.pow(TRACK_G, stepOf(id, l)))); };
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
 // Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. +15% damage a level inside a tier.
@@ -4357,7 +4359,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();

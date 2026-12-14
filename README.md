@@ -32,7 +32,7 @@ This page describes the game as it plays today. Where it's headed (more units, b
 
 ## The upgrade ladders
 
-Every job has its own ladders, and every ladder is the same shape: **7 tiers of 5 levels**. A tier is a new tool; a level is a small improvement to the tool you have. **Levels are cheap and tiers are steep**: inside a tier each level costs 10% more than the last, and the step to the next tool costs as much as 8 levels of that new tool. Upgrades are bought in the panel at a dam and apply to every beaver in that job at once.
+Every job has its own ladders, and every ladder is the same shape: **7 tiers of 5 levels**. A tier is a new tool; a level is a small improvement to the tool you have. **Levels are cheap and tiers are steep**: inside a tier each level costs 10% more than the last, and the step to the next tool costs as much as 6 levels of that new tool, whose levels cost 8 times the last tool's. Upgrades are meant to be expensive. Upgrades are bought in the panel at a dam and apply to every beaver in that job at once.
 
 **Only the first four tiers can be bought, with wood.** Tiers 5 to 7 are shown locked 🔒: they are waiting for resources that aren't in the game yet. So a ladder has 19 upgrades to buy for now.
 
@@ -50,13 +50,13 @@ What the four wood tiers do, and what they cost. **These numbers are placeholder
 
 | Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds | First level of each tier costs 🪵 | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
 |---|---|---|---|---|---|
-| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +15% | 15 · 60 · 240 · 960 | 480 · 1,920 · 7,680 | 16,001 |
-| 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +16% | 19 · 75 · 300 · 1,200 | 600 · 2,400 · 9,600 | 20,002 |
-| 🗡️ Arms | 7 / 17.5 / 28 / 38.5 a jab (44.1 at the top) | +1.4 | 75 · 300 · 1,200 · 4,800 | 2,400 · 9,600 · 38,400 | 79,992 |
-| 🛡️ Armor | 120 / 255 / 390 / 525 HP (597 at the top) | +18 | 63 · 250 · 1,000 · 4,000 | 2,000 · 8,000 · 32,000 | 66,665 |
-| 🏹 Bows | 20 / 50 / 80 / 110 a shot (126 at the top) | +4 | 75 · 300 · 1,200 · 4,800 | 2,400 · 9,600 · 38,400 | 79,992 |
-| 🧣 Garb | 40 / 85 / 130 / 175 HP (199 at the top) | +6 | 63 · 250 · 1,000 · 4,000 | 2,000 · 8,000 · 32,000 | 66,665 |
-| 🧨 Blast | 20 / 36 / 65 / 115 cliff damage a throw; leftover damage spills 1 / 2 / 3 / 4 blocks out | +15% | 75 · 300 · 1,200 · 4,800 | 2,400 · 9,600 · 38,400 | 79,992 |
+| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +15% | 15 · 120 · 960 · 7,680 | 720 · 5,760 · 46,080 | 93,289 |
+| 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +16% | 19 · 150 · 1,200 · 9,600 | 900 · 7,200 · 57,600 | 116,611 |
+| 🗡️ Arms | 7 / 17.5 / 28 / 38.5 a jab (44.1 at the top) | +1.4 | 75 · 600 · 4,800 · 38,400 | 3,600 · 28,800 · 230,400 | 466,429 |
+| 🛡️ Armor | 120 / 255 / 390 / 525 HP (597 at the top) | +18 | 63 · 500 · 4,000 · 32,000 | 3,000 · 24,000 · 192,000 | 388,697 |
+| 🏹 Bows | 20 / 50 / 80 / 110 a shot (126 at the top) | +4 | 75 · 600 · 4,800 · 38,400 | 3,600 · 28,800 · 230,400 | 466,429 |
+| 🧣 Garb | 40 / 85 / 130 / 175 HP (199 at the top) | +6 | 63 · 500 · 4,000 · 32,000 | 3,000 · 24,000 · 192,000 | 388,697 |
+| 🧨 Blast | 20 / 36 / 65 / 115 cliff damage a throw; leftover damage spills 1 / 2 / 3 / 4 blocks out | +15% | 75 · 600 · 4,800 · 38,400 | 3,600 · 28,800 · 230,400 | 466,429 |
 
 Each Chop tier also adds a 3% chance that a falling tree knocks the next one over.
 
