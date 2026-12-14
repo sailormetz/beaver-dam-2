@@ -626,6 +626,7 @@ const state = {
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
   fam: { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 }, // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
   mates: 0,      // females found so far (each one is farther out)
+  quick: 0,      // how many of the game's first QUICK_KITS females have nested (they give their kit at once)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, up to FOLLOW_MAX following
   felled: new Set(),
   px: (START_CX + 0.5) * CELL, py: 0.5 * CELL,
@@ -653,6 +654,9 @@ const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
 const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
+// The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
+// owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
+const QUICK_KITS = 2;
 const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
@@ -912,6 +916,8 @@ function load() {
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
     state.fish = Math.max(0, s.fi | 0); state.damFishT = Math.max(0, s.ft | 0);
+    // a save from before the quick first kits has used them up if it ever had a family
+    state.quick = s.qk !== undefined ? s.qk | 0 : (s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 ? QUICK_KITS : 0;
     if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
@@ -936,7 +942,7 @@ function save() {
     v: 5, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.fish), ft: Math.floor(state.damFishT), st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
+    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.fish), ft: Math.floor(state.damFishT), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
   if (buildDirty || nurseries.length || fisheries.length) { // nurseries tick, so their progress is written every save
@@ -2999,7 +3005,9 @@ function updateMate(dt) {
         const taken = byState('nest').filter(o => Math.hypot(o.nx - home.x, o.ny - home.y) < home.r + 60).length;
         const ang = -0.5 + taken * 0.55;
         m.st = 'nest'; m.t = 0; m.nx = home.x + Math.cos(ang) * 92; m.ny = home.y + 30 + Math.sin(ang) * 40;
-        floatText(home.x, home.y - 60 - taken * 22, taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
+        const quick = state.quick < QUICK_KITS && famRoom() > 0;
+        if (quick) { state.quick++; m.t = GESTATION; }
+        floatText(home.x, home.y - 60 - taken * 22, quick ? `🪺 She's nesting! A kit right away` : taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
         refreshUI(); save();
       }
     } else if (m.st === 'nest') {
