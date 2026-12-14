@@ -68,16 +68,26 @@ Workers can't break rock: cliffs are the demolition beavers' job alone. There ar
 
 Seven land squares in ten hold a tree. There are six kinds, and **any tool cuts any of them**: nothing is locked, but the bigger kinds have so much life that the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and less for each bite.
 
-| Tree | Life | Wood | Half the forest at |
-|---|---|---|---|
-| Sapling | 10 | 1 | (home is nearly all Saplings) |
-| Pine | 30 | 4 | threat 1 (210 m) |
-| Birch | 150 | 15 | threat 2 (345 m) |
-| Oak | 750 | 55 | threat 3 (510 m) |
-| Redwood | 3,750 | 200 | threat 4 (690 m) |
-| Ancient | 19,000 | 720 | threat 5 (890 m) |
+| Tree | Life | Wood | First appears | At its most common around |
+|---|---|---|---|---|
+| Sapling | 10 | 1 | home | home (8 trees in 10) |
+| Pine | 30 | 4 | home (2 trees in 10) | threat 2 (345 m) |
+| Birch | 150 | 15 | threat 1 (210 m) | threat 4 (690 m) |
+| Oak | 750 | 55 | threat 3 (510 m) | threat 6 (1,100 m) |
+| Redwood | 3,750 | 200 | threat 5 (890 m) | threat 8 (1,560 m) |
+| Ancient | 19,000 | 720 | threat 7 (1,325 m) | threat 10 (2,060 m) and beyond |
 
-**Each whole threat level belongs to a tree.** At threat 3, half the trees are Oaks; at threat 4, half are Redwoods. A kind doesn't arrive all at once: it starts as the odd tree right after the level before and grows steadily until it is half the forest at its own level. The other half is always every smaller kind, each about half as common as the one above it: at threat 3 that's a quarter Birch, an eighth Pine and an eighth Sapling. Pines grow in the same way from the home dam outward: almost none beside the dam, about a third at the edge of the quiet woods, half at threat 1. Past threat 5 the mix stops changing.
+**The forest changes slowly.** A new kind starts as the odd tree and spreads over three points of threat. The next kind starts creeping in before it has finished, and the smaller kinds thin out but never disappear. Measured mixes (Sapling / Pine / Birch / Oak / Redwood / Ancient, in %):
+
+| Where | Mix |
+|---|---|
+| Home | 80 / 20 |
+| Threat 1 (210 m) | 64 / 36 |
+| Threat 2 (345 m) | 41 / 43 / 16 |
+| Threat 4 (690 m) | 21 / 19 / 43 / 16 |
+| Threat 6 (1,100 m) | 10 / 10 / 21 / 43 / 16 |
+| Threat 8 (1,560 m) | 5 / 5 / 11 / 21 / 41 / 17 |
+| Threat 10 (2,060 m) and beyond | 3 / 3 / 6 / 12 / 25 / 51 |
 
 A kit's bite does 1 damage about twice a second, so three kits take a Sapling down in a second and a half and a Pine in under 5, and would need over 4 minutes on a Redwood.
 
@@ -119,7 +129,7 @@ A kit's bite does 1 damage about twice a second, so three kits take a Sapling do
 
 ## What's out there
 
-- 🌳 **The quiet woods.** Everything within about **40 cells of the home dam** (a bit over two phone screens up or down, about five sideways) is a safe place to learn and build. Nothing marks it on screen or on the map, but **no enemy ever spawns there**: no wasp nests in its trees, no eagles, no hunter camps, and while you're inside it no wolf pack, zombie horde or storm beast appears. Step outside at night and that night's wolves and zombies come then. Anything you pick up outside can still follow you back in, and storm weather (not its beasts) still reaches the outer part. The trees in here are mostly Saplings, with more Pines the farther you go; the bigger kinds start outside.
+- 🌳 **The quiet woods.** Everything within about **40 cells of the home dam** (a bit over two phone screens up or down, about five sideways) is a safe place to learn and build. Nothing marks it on screen or on the map, but **no enemy ever spawns there**: no wasp nests in its trees, no eagles, no hunter camps, and while you're inside it no wolf pack, zombie horde or storm beast appears. Step outside at night and that night's wolves and zombies come then. Anything you pick up outside can still follow you back in, and storm weather (not its beasts) still reaches the outer part. The trees in here are 8 Saplings to 2 Pines; the bigger kinds start outside.
 - A day is **2 minutes** and a night **1 minute**. At night a pack of wolves (3 near home and more the farther out you are; a brown wolf has 120 HP and bites for 15) hunts you and your family. A dam's ring is always a safe zone: no wolves, no wasps, no damage.
 - ⚠️ **The farther out, the worse it gets.** How dangerous a place is depends only on how far it is from the home dam, never on how big your family is. Call it **threat**: 0 inside the quiet woods, 1 at 70 cells from home (a cell is one square of the forest grid, 3 m across), about 2.8 at 160, 4.8 at 280, 8 at 520 and 13.5 at 1,000, so it climbs fast at first and ever more slowly after. Threat never makes an enemy you know stronger: a brown wolf is the same brown wolf everywhere. It does two things:
   - **More of them.** Each point of threat adds **1 wolf** to the night's pack and **2 zombies** to each horde, and storms bring bigger packs.

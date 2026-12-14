@@ -101,16 +101,20 @@ Wood is the primary resource. Loggers harvest it from trees, which come in types
 
 Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, 5× the life of the kind before and about 3.7× the wood, so bigger trees pay more in total and less per bite.
 
-| Tree | Life | Wood | Half the forest at threat |
-|---|---|---|---|
-| Sapling | 10 | 1 | (home) |
-| Pine | 30 | 4 | 1 |
-| Birch | 150 | 15 | 2 |
-| Oak | 750 | 55 | 3 |
-| Redwood | 3,750 | 200 | 4 |
-| Ancient | 19,000 | 720 | 5 |
+| Tree | Life | Wood | Starts at threat | Reaches its half at threat |
+|---|---|---|---|---|
+| Sapling | 10 | 1 | home | |
+| Pine | 30 | 4 | home, at 20% | 2 |
+| Birch | 150 | 15 | 1 | 4 |
+| Oak | 750 | 55 | 3 | 6 |
+| Redwood | 3,750 | 200 | 5 | 8 |
+| Ancient | 19,000 | 720 | 7 | 10 |
 
-**One tree to a threat level, arriving gradually.** A whole threat level is the place where half the trees are that level's kind and the other half is every smaller kind. A kind grows toward its half steadily, from the level before: its share is `half × (threat − (its level − 1))`, held between 0 and a half. Working down from the biggest kind, each takes its share of what the bigger ones left, and Saplings get the rest, so at threat 3 the forest is half Oak, a quarter Birch, an eighth Pine, an eighth Sapling. Pines are the exception, because threat is 0 all through the quiet woods: they grow with plain distance, from none at the home dam to half at threat 1. Past threat 5 the mix is fixed, and the average tree gets about 5× tougher with each level before that.
+**The mix changes slowly.** Three knobs: a kind reaches its full share (half) at its own threat, 2 points after the kind before (the step); it grows toward that steadily over the 3 points before (the ramp), so the next kind is creeping in while this one is still spreading; Pines start at 20% from the home dam. Working down from the biggest kind, each takes its share of what the bigger ones left, and Saplings get the rest. Because kinds overlap, a kind peaks at about 43% before the next one eats into it. Past threat 10 the mix is fixed.
+
+Measured (Sapling / Pine / Birch / Oak / Redwood / Ancient %): home 80/20; threat 2 41/43/16; threat 4 21/19/43/16; threat 6 10/10/21/43/16; threat 8 5/5/11/21/41/17; threat 10+ 3/3/6/12/25/51.
+
+Two steeper versions were tried and rejected: kinds arriving at threat 1 / 2 / 4 / 6 with half Pines at home, then one kind to each whole threat level.
 
 Seven land cells in ten hold a tree.
 
@@ -264,7 +268,7 @@ Answers get written into the sections above, and the question is deleted.
 
 **World and distance**
 
-1. Tree kinds past the Ancient: the mix stops changing at threat 5 (890 m), and the world doesn't. Do cliffs follow the threat curve too?
+1. Tree kinds past the Ancient: the mix stops changing at threat 10 (2,060 m), and the world doesn't. Do cliffs follow the threat curve too?
 3. Fog of war: cleared for good, or does it close again behind the player? On the play view, the map, or both? Do dams, towers and beavers away from the player clear it?
 
 **Enemies**

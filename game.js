@@ -57,20 +57,21 @@ const TYPES = [
   { name: 'Ancient', hp: 19000, wood: 720, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
 
-// Where each kind grows follows the threat curve (threatCell), one kind to a whole threat level: kind k (Pine 1,
-// Birch 2 ... Ancient 5) is TREE_FULL (half) of the forest AT threat k, and grows toward that steadily all the way
-// from threat k - 1. The other half is every smaller kind: working down from the biggest, each takes its share of
-// what the bigger ones left, and Saplings get the rest. So at threat 3 the forest is half Oak, a quarter Birch, an
-// eighth Pine and an eighth Sapling. Past threat 5 the mix is fixed. (The owner's rule; a first version brought
-// kinds in at threat 1 / 2 / 4 / 6 over two points each.)
-// Pines are the one exception: threat is 0 all through the quiet woods, so they grow with plain distance instead,
-// from none at the home dam to half at threat 1. Home is mostly Saplings (the owner found half Pines far too many).
-const TREE_FULL = 0.5;
+// Where each kind grows follows the threat curve (threatCell). A kind is TREE_FULL (half) of the forest at its own
+// threat, TREE_STEP (2) points after the kind before it: Pine at 2, Birch at 4, Oak at 6, Redwood at 8, Ancient at
+// 10. It grows toward that steadily over the TREE_RAMP (3) points before, so Birch first shows at threat 1 and the
+// next kind is already creeping in while this one is still spreading. The other half is every smaller kind: working
+// down from the biggest, each takes its share of what the bigger ones left, and Saplings get the rest. Past threat
+// 10 the mix is fixed. Pines are the exception: they are PINE_HOME (20%) of the forest from the home dam on, and
+// rise from there to half at threat 2.
+// History, all the owner's calls: kinds at 1 / 2 / 4 / 6 over two points each with half Pines at home ("way too
+// many"); then one kind to each whole threat level ("too steep": small trees went too fast, big ones came too soon).
+const TREE_FULL = 0.5, TREE_STEP = 2, TREE_RAMP = 3, PINE_HOME = 0.2;
 function treeKind(cx, cy) {
   const th = threatCell(cx, cy); let u = hash(cx, cy, 4);
   for (let k = TYPES.length - 1; k >= 1; k--) {
-    const grown = k === 1 ? Math.hypot(cx, cy) / (THREAT.SAFE + THREAT.SPAN) : th - (k - 1);
-    const r = TREE_FULL * Math.max(0, Math.min(1, grown));
+    const r = k === 1 ? PINE_HOME + (TREE_FULL - PINE_HOME) * Math.min(1, th / TREE_STEP)
+      : TREE_FULL * Math.max(0, Math.min(1, (th - (k * TREE_STEP - TREE_RAMP)) / TREE_RAMP));
     if (r <= 0) continue;
     if (u < r) return k;
     u = (u - r) / (1 - r);
