@@ -97,6 +97,23 @@ More ways will come, needing different resources and strategies. The basic ones:
 
 Wood is the primary resource. Loggers harvest it from trees, which come in types and levels that give more wood and take longer to fell. More resources come later (iron and ether, for rarer and stronger upgrades).
 
+## Trees
+
+Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, 5× the life of the kind before and about 3.7× the wood, so bigger trees pay more in total and less per bite.
+
+| Tree | Life | Wood | Arrives at threat | Half the forest by |
+|---|---|---|---|---|
+| Sapling | 6 | 1 | 0 | |
+| Pine | 30 | 4 | 0 | |
+| Birch | 150 | 15 | 1 | 3 |
+| Oak | 750 | 55 | 2 | 4 |
+| Redwood | 3,750 | 200 | 4 | 6 |
+| Ancient | 19,000 | 720 | 6 | 8 |
+
+**The mix is gradual.** A kind's share of the forest is `half × (threat − arrival) / 2`, held between 0 and a half. Working down from the biggest kind, each takes its share of what the bigger ones left; Saplings and Pines split the remainder. The three knobs are the arrivals, the ramp (2 points of threat) and the full share (half). The average tree gets about 5× tougher every two points of threat, which is the pace tools and maturity have to match.
+
+Seven land cells in ten hold a tree.
+
 ## Building
 
 Expanding the dam and putting up buildings is a key part of the game. The basic buildings:
@@ -198,7 +215,7 @@ From the owner's list, against the current build:
 - ~~Enemies should scale with distance, not population.~~ Done: see The threat curve. The values still need tuning in play.
 - **More and better upgrades.** Buildings should upgrade. Every unit should have more upgrade tiers.
 - **Scaling is off** across resources, damage and much else. Fighters are too strong too soon, and so are workers.
-- **Trees should have more life.**
+- ~~Trees should have more life.~~ Done: 2× to 17× the life, and the kinds are spread out along the threat curve. To be judged in play.
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
 - ~~Dams grant too much population.~~ Cut to 4 a level, with a dearer dam and fewer females; to be judged in play.
@@ -233,7 +250,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Watch towers | Not built. | All of it. |
 | Building upgrades | Dams only. | Canals, nurseries, towers. |
 | Species with type, weakness, variants | Wolves, eagles, hunters (muskets), zombies, wasps, and four storm beasts (wolverines, bears, gators, raccoons). One variant each, no types or weaknesses. No squirrels. | The whole system. Zombies, wasps, wolverines and gators aren't on the vision's list (it is incomplete). |
-| Enemies scale with distance | Built: the threat curve sizes wolf packs, zombie hordes and storm packs, and brings in gray and white wolves. Nothing reads family size. | Only wolves have variants. Eagles and hunters don't get tougher with distance yet (they do get more common). Trees and cliffs have their own distance rule: a tree type every 20 cells, the toughest at 80. |
+| Enemies scale with distance | Built: the threat curve sizes wolf packs, zombie hordes and storm packs, and brings in gray and white wolves. Nothing reads family size. | Only wolves have variants. Eagles and hunters don't get tougher with distance yet (they do get more common). Trees follow the threat curve; cliffs still have their own distance rule. |
 | Fog of war | None. The map shows everything. | All of it. |
 | Dying costs the player | Fainting sends the player to the nearest dam at full health and costs nothing. | The cost. |
 | Areas of interest to walk toward | None. The old treasure chests and gear were removed. | Deliberately later. |
@@ -247,7 +264,7 @@ Answers get written into the sections above, and the question is deleted.
 
 **World and distance**
 
-1. Do trees and cliffs follow the same threat curve as enemies? Today a tree type unlocks every 20 cells (about 5 seconds' walk) and the toughest appears at 80.
+1. Tree kinds past the Ancient: the mix stops changing at threat 8 (1,560 m), and the world doesn't. Do cliffs follow the threat curve too?
 3. Fog of war: cleared for good, or does it close again behind the player? On the play view, the map, or both? Do dams, towers and beavers away from the player clear it?
 
 **Enemies**

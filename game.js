@@ -45,15 +45,34 @@ function hash(x, y, s) {
   return (h >>> 0) / 4294967296;
 }
 
+// Tree kinds, smallest first. Each has fixed life and wood (any tool cuts any tree; the life alone makes the wrong
+// tool a bad idea: the owner refused a "this tree wants that tool" rule). Life is 5x the kind before, wood about
+// 3.7x, so a bigger tree pays more in total and less per bite. Which kind grows where is treeKind() below.
 const TYPES = [
-  { name: 'Sapling', hp: 3,    wood: 1,   r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
-  { name: 'Pine',    hp: 10,   wood: 3,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
-  { name: 'Birch',   hp: 28,   wood: 8,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
-  { name: 'Oak',     hp: 80,   wood: 22,  r: 27, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
-  { name: 'Redwood', hp: 250,  wood: 70,  r: 31, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
-  { name: 'Ancient', hp: 1100, wood: 320, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
+  { name: 'Sapling', hp: 6,    wood: 1,   r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
+  { name: 'Pine',    hp: 30,   wood: 4,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
+  { name: 'Birch',   hp: 150,   wood: 15,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
+  { name: 'Oak',     hp: 750,   wood: 55,  r: 27, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
+  { name: 'Redwood', hp: 3750,  wood: 200,  r: 31, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
+  { name: 'Ancient', hp: 19000, wood: 720, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
 
+// Where each kind grows follows the threat curve (threatCell), like the wolf kinds: a kind first appears at its
+// arrival threat (TREE_AT, by TYPES index; Saplings and Pines are everywhere), then spreads over TREE_RAMP points
+// of threat until it is TREE_FULL (half) of the forest. Working down from the biggest kind, each takes its share of
+// what the bigger ones left, and Saplings and Pines split the rest evenly. So a new kind starts as the odd tree
+// here and there, and the smaller kinds thin out but never vanish. Past TREE_AT[5] + TREE_RAMP the mix is fixed.
+const TREE_AT = [0, 0, 1, 2, 4, 6], TREE_RAMP = 2, TREE_FULL = 0.5;
+function treeKind(cx, cy) {
+  const th = threatCell(cx, cy); let u = hash(cx, cy, 4);
+  for (let k = TYPES.length - 1; k >= 2; k--) {
+    const r = TREE_FULL * Math.max(0, Math.min(1, (th - TREE_AT[k]) / TREE_RAMP));
+    if (r <= 0) continue;
+    if (u < r) return k;
+    u = (u - r) / (1 - r);
+  }
+  return u < 0.5 ? 1 : 0;
+}
 const TREE_DENSITY = 0.7; // the share of land cells that hold a tree (0.62 until the owner asked for 7 in 10)
 
 const riverXf = (cy) => Math.sin(cy * 0.08) * 4 + Math.sin(cy * 0.023) * 9;
@@ -447,10 +466,7 @@ function treeAt(cx, cy) {
   if (state.felled.has(key)) return null;
   const x = (cx + 0.2 + hash(cx, cy, 2) * 0.6) * CELL;
   const y = (cy + 0.2 + hash(cx, cy, 3) * 0.6) * CELL;
-  const d = Math.hypot(cx, cy);
-  const maxT = Math.min(5, 1 + Math.floor(d / 20));
-  const t = Math.min(maxT, Math.floor(Math.pow(hash(cx, cy, 4), 1.4) * (maxT + 1)));
-  return { key, cx, cy, x, y, t };
+  return { key, cx, cy, x, y, t: treeKind(cx, cy) };
 }
 
 // ---------- state ----------
@@ -3898,8 +3914,7 @@ function draw() {
     if (!state.felled.has(key)) continue;
     if (hash(cx, cy, 1) > TREE_DENSITY || isWater(cx, cy)) continue;
     const x = (cx + 0.2 + hash(cx, cy, 2) * 0.6) * CELL, y = (cy + 0.2 + hash(cx, cy, 3) * 0.6) * CELL;
-    const d = Math.hypot(cx, cy), maxT = Math.min(5, 1 + Math.floor(d / 20));
-    const t = Math.min(maxT, Math.floor(Math.pow(hash(cx, cy, 4), 1.4) * (maxT + 1)));
+    const t = treeKind(cx, cy);
     const tw = Math.max(5, TYPES[t].r * 0.32);
     ctx.fillStyle = TYPES[t].bark || '#6b4423';
     ctx.beginPath(); ctx.ellipse(x, y - 2, tw / 2 + 1, tw / 3 + 1, 0, 0, 7); ctx.fill();
@@ -4233,8 +4248,7 @@ function mapCell(cx, cy) {
   if (!bl && rawTerrain(cx, cy) === T_CLIFF) return M_COL.cliff; // rawTerrain: skip the memo so a big map doesn't flush it
   if ((Math.abs(cx - START_CX) <= 1 && Math.abs(cy) <= 1) || hash(cx, cy, 1) > TREE_DENSITY || campClearing(cx, cy)) return bl ? M_COL.cleared : M_COL.open;
   if (bl || state.felled.has(k)) return M_COL.cleared;
-  const maxT = Math.min(5, 1 + Math.floor(Math.hypot(cx, cy) / 20));
-  return M_COL.tree[Math.min(maxT, Math.floor(Math.pow(hash(cx, cy, 4), 1.4) * (maxT + 1)))];
+  return M_COL.tree[treeKind(cx, cy)];
 }
 function mapSize() {
   const dpr = Math.min(2, window.devicePixelRatio || 1), w = mapCv.clientWidth, h = mapCv.clientHeight;
@@ -4366,7 +4380,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { TYPES, treeKind, TREE_AT, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();

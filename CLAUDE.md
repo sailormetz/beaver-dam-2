@@ -31,7 +31,7 @@ The whole vision is in `DESIGN.md`. What matters most while coding:
   - No courage stat, no special maturity tiers, no Berserker or Healer.
   - Nurseries make kits by themselves, with no female and no upgrades. No stranded beavers.
   - Canals are water that everyone swims faster in; they can't be upgraded. No watch towers. Only dams upgrade.
-  - Enemies have one variant each and no damage types or weaknesses. The threat curve is built (below), but only wolves have kinds, and trees and cliffs still follow their own distance rule. Every enemy in the build stays.
+  - Enemies have one variant each and no damage types or weaknesses. The threat curve is built (below), but only wolves have kinds, and cliffs still follow their own distance rule (trees are on the curve). Every enemy in the build stays.
   - No fog of war, which is the vision's first pull outward. Chests, events and other areas of interest are deliberately later, after the mechanics are right.
   - Fainting costs the player nothing; the vision wants dying to cost beavers and undeposited things.
   - One resource. Saves live in the browser.
@@ -83,7 +83,7 @@ Nothing reads the original game's `db_*` keys. From here on, treat these as play
 
 - **Grid and seed:** `CELL = 56` px grid. Everything procedural is a pure function of cell coords via `hash(x, y, seed)` and value noise `vnoise`, so nothing about the world is stored except player changes (felled trees, canals, dams).
 - **River:** runs north–south, centred on `riverXf(cy)`. `isWater(cx, cy)` is true for the river (±1 cell), canals, and any dam's pond (`inPond`).
-- **Trees:** `treeAt(cx, cy)` returns a tree for 70% of cells (`TREE_DENSITY`; cells whose `hash` is above it stay empty; it was 62% until the owner asked for 7 in 10). The six `TYPES` (Sapling → Ancient) unlock with distance from the dam, and there are none in water, on cliffs, in the spawn clearing or on felled cells.
+- **Trees:** `treeAt(cx, cy)` returns a tree for 70% of cells (`TREE_DENSITY`; cells whose `hash` is above it stay empty; it was 62% until the owner asked for 7 in 10). The six `TYPES` (Sapling → Ancient; life 6 / 30 / 150 / 750 / 3,750 / 19,000 and wood 1 / 4 / 15 / 55 / 200 / 720, so wood per point of life falls from 0.17 to 0.04) are placed by `treeKind(cx, cy)` on the threat curve: kind k ≥ 2 has a share `TREE_FULL` 0.5 × clamp((threat − `TREE_AT[k]`) / `TREE_RAMP` 2), taken top-down from what bigger kinds left, with Saplings and Pines splitting the rest (`TREE_AT` = [0, 0, 1, 2, 4, 6]). Measured mix (Sapling/Pine/Birch/Oak/Redwood/Ancient %): home 50/50; threat 2 37/37/25; threat 4 12/12/23/52; threat 6 6/6/13/24/51; threat 8 and beyond 3/3/7/13/24/50. Stumps and the map use `treeKind` too. **Any tool cuts any tree**: the owner refused a hardness gate, so don't add one. There are none in water, on cliffs, in the spawn clearing or on felled cells.
 - **Cliffs:** `terrain`/`isCliff` (memoised) are impassable and get denser with distance. `cliffPush` handles collision.
 - **Kit pathfinding:** all kit movement goes through `kitWalk(b, tx, ty, speed, dt, stop)`. It walks straight while `clearLine` sees no cliff, otherwise follows an A* path over cells (`findPath`, 8-way, no corner cutting, `NAV_MAX` node budget), cached on `b.nav` and re-planned when the goal moves 1.5 cells or every 3s. If no path is found it falls back to walking straight; workers then skip that tree (`b.skip`).
 - **Biomes:** purely visual (`biome`, `pickBiome`, `groundCol`, `treeLook`): N snowy, E pines, S marsh/willows, W autumn. They blend in from about 18 to 90 cells out, and stats never change.
@@ -164,7 +164,7 @@ Nothing reads the original game's `db_*` keys. From here on, treat these as play
 
 These are measurements of the build, not targets: the owner considers workers and fighters too strong too soon and the scaling off in general (see `DESIGN.md`, Known problems), so expect these numbers to be reworked.
 
-Wood per point of tree damage is about 0.29 for every tree type, and income is capped by how much forest the moving crew uncovers (workers only chop around their spots in the fan).
+**Tree life and wood were reworked after everything in this section was measured** (trees have 2× to 17× the life and pay 0.17 down to 0.04 wood per point of damage; it was about 0.29 for every kind), so the income figures below are far too high now. Income is capped by how much forest the moving crew uncovers (workers only chop around their spots in the fan).
 
 **The table below predates the work fan, the removal of Zoomies, the 25% price rise (`UP_X`) and the re-cut ladders (its Chop and Haul levels and its costs are the old 10-a-tier ones)** (it was measured with workers roaming 320px around a player who stepped on whenever trees ran low). With the fan, a leader who walks 0.6s and then waits for the crew measured 27–49 wood/min for the first row, 40–200 for the second, 800–1,500 for the third and 7,000–23,000 for the fourth, depending mostly on how soon they move on. The cost column is before `UP_X`.
 

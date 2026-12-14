@@ -64,9 +64,26 @@ Each Chop tier also adds a 3% chance that a falling tree knocks the next one ove
 
 Workers can't break rock: cliffs are the demolition beavers' job alone. There are no machines either; an older version had trucks, harvesters and an Earth Mover.
 
+## Trees
+
+Seven land squares in ten hold a tree. There are six kinds, and **any tool cuts any of them**: nothing is locked, but each kind has five times the life of the one before, so the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and less for each bite.
+
+| Tree | Life | Wood | First appears | Is half the forest by |
+|---|---|---|---|---|
+| Sapling | 6 | 1 | home | |
+| Pine | 30 | 4 | home | |
+| Birch | 150 | 15 | threat 1 (210 m) | threat 3 (510 m) |
+| Oak | 750 | 55 | threat 2 (345 m) | threat 4 (690 m) |
+| Redwood | 3,750 | 200 | threat 4 (690 m) | threat 6 (1,100 m) |
+| Ancient | 19,000 | 720 | threat 6 (1,100 m) | threat 8 (1,560 m) |
+
+A new kind doesn't arrive all at once. It starts as the odd tree here and there and spreads over two points of threat until it is half of all the trees. The smaller kinds thin out but never disappear: below the newest kind, each kind is about half as common as the one above it, and Saplings and Pines share what's left. Around home the forest is half Saplings and half Pines. Past 1,560 m the mix stops changing.
+
+A kit's bite does 1 damage about twice a second, so three kits take a Pine down in under 5 seconds and would need over 4 minutes on a Redwood.
+
 ## Workers
 
-- 🪓 **Chopping: the fan.** Workers follow you in a **fan in front of you**: arcs of spots, ring after ring as the crew grows, each worker chopping the trees around its own spot. Walk and the fan sweeps a swath in the direction you're heading; turn and it swings round. **Stand still** and the fan stays where it is: each worker clears the trees farther out around its spot (up to about 175 px from it, including trees beside you and just behind you), comes back, and then stands and waits for you to lead on. While you walk they only take trees ahead of you, within about 100 px of their spots. They never go far (about 250–300 px from you at most), so you clear land by pointing them at it: walk nonstop with weak tools and they can't keep up with the chopping; pause and they finish what's in reach. Each worker goes for a tree nobody is on first; when there isn't one in reach it joins a tree that's already being chopped, and they stand evenly round the trunk. **The bigger the tree, the more can work on it at once**: 3 on a Sapling or Pine, 4 on a Birch, 5 on an Oak, 6 on a Redwood, 8 on an Ancient (it was 2 on any tree). With 10 kits, a lone Redwood now falls in about 20 s with teeth instead of 59 s. The wood goes into each worker's own load. When it's full they walk the load to the nearest dam themselves, stash it at that dam's bonus, and hurry back. Kits find their way around cliffs. A worker that dies loses what it was carrying.
+- 🪓 **Chopping: the fan.** Workers follow you in a **fan in front of you**: arcs of spots, ring after ring as the crew grows, each worker chopping the trees around its own spot. Walk and the fan sweeps a swath in the direction you're heading; turn and it swings round. **Stand still** and the fan stays where it is: each worker clears the trees farther out around its spot (up to about 175 px from it, including trees beside you and just behind you), comes back, and then stands and waits for you to lead on. While you walk they only take trees ahead of you, within about 100 px of their spots. They never go far (about 250–300 px from you at most), so you clear land by pointing them at it: walk nonstop with weak tools and they can't keep up with the chopping; pause and they finish what's in reach. Each worker goes for a tree nobody is on first; when there isn't one in reach it joins a tree that's already being chopped, and they stand evenly round the trunk. **The bigger the tree, the more can work on it at once**: 3 on a Sapling or Pine, 4 on a Birch, 5 on an Oak, 6 on a Redwood, 8 on an Ancient (it was 2 on any tree). The wood goes into each worker's own load. When it's full they walk the load to the nearest dam themselves, stash it at that dam's bonus, and hurry back. Kits find their way around cliffs. A worker that dies loses what it was carrying.
 - 🧺 **Hauling.** A worker with a full load runs it to the nearest dam and runs back to the crew at the same speed, faster than it normally walks, and faster the more grown it is: a **kit at 1.25×** a kit's normal pace, a **teen at 1.75×**, an **adult at 2.25×**. Over a 1,300 px trip a kit takes about 6 s each way, a teen a bit over 4 s, an adult a bit over 3 s. A load never slows a worker down.
 - ⛰️ **Cliffs.** Workers can't get through them, and neither can you: only 🧨 demolition beavers break cliffs (below). A blasted block turns to rubble you can walk, swim and dig canals through, for good. A half-broken block heals if you reload.
 
@@ -102,7 +119,7 @@ Workers can't break rock: cliffs are the demolition beavers' job alone. There ar
 
 ## What's out there
 
-- 🌳 **The quiet woods.** Everything within about **40 cells of the home dam** (a bit over two phone screens up or down, about five sideways) is a safe place to learn and build. Nothing marks it on screen or on the map, but **no enemy ever spawns there**: no wasp nests in its trees, no eagles, no hunter camps, and while you're inside it no wolf pack, zombie horde or storm beast appears. Step outside at night and that night's wolves and zombies come then. Anything you pick up outside can still follow you back in, and storm weather (not its beasts) still reaches the outer part. The trees in here go up to Birch; the bigger ones are farther out.
+- 🌳 **The quiet woods.** Everything within about **40 cells of the home dam** (a bit over two phone screens up or down, about five sideways) is a safe place to learn and build. Nothing marks it on screen or on the map, but **no enemy ever spawns there**: no wasp nests in its trees, no eagles, no hunter camps, and while you're inside it no wolf pack, zombie horde or storm beast appears. Step outside at night and that night's wolves and zombies come then. Anything you pick up outside can still follow you back in, and storm weather (not its beasts) still reaches the outer part. The trees in here are all Saplings and Pines; the bigger kinds start farther out.
 - A day is **2 minutes** and a night **1 minute**. At night a pack of wolves (3 near home and more the farther out you are; a brown wolf has 120 HP and bites for 15) hunts you and your family. A dam's ring is always a safe zone: no wolves, no wasps, no damage.
 - ⚠️ **The farther out, the worse it gets.** How dangerous a place is depends only on how far it is from the home dam, never on how big your family is. Call it **threat**: 0 inside the quiet woods, 1 at 70 cells from home (a cell is one square of the forest grid, 3 m across), about 2.8 at 160, 4.8 at 280, 8 at 520 and 13.5 at 1,000, so it climbs fast at first and ever more slowly after. Threat never makes an enemy you know stronger: a brown wolf is the same brown wolf everywhere. It does two things:
   - **More of them.** Each point of threat adds **1 wolf** to the night's pack and **2 zombies** to each horde, and storms bring bigger packs.
