@@ -518,7 +518,7 @@ const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_D
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
-  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} beavers of fish · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 160, g: 1.55, max: 9999 }, // the first level costs 200 (160 × UP_X); it was 63
+  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} beavers of fish · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 160, g: 3, max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
 const damMult = l => 1 + l * 0.2;

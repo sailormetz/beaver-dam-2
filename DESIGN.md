@@ -226,7 +226,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player, up to 2 following, 45 s. | None. |
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
 | Stranded beavers | Not built. | All of it. |
-| Population from dams, 1 a beaver | Built: 4 + 4 × the sum of dam levels; the first dam level costs 200 wood. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
+| Population from dams, 1 a beaver | Built: 4 + 4 × the sum of dam levels; the first dam level costs 200 wood and each one after costs 3× the last. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
 | Wood, then more resources | Wood only. | Later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
 | Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. One width (2 cells), no upgrades. | Upgrades. Haulers don't seek canals out: they path around cliffs only. |
