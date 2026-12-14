@@ -151,22 +151,25 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 | `SAFE` | Where threat starts. Inside it nothing hostile spawns. | 40 cells |
 | `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. | 30 cells |
 | `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.6 |
-| `HP_STEP`, `DMG_STEP` | How much tougher and harder-hitting an enemy is for each point of threat. | +25%, +15% |
-| `COUNT_STEP` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
+| `WOLF`, `ZOMBIE` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
+| `GRAY`, `WHITE` | The threat where each tougher kind of wolf starts to appear. | 2, 5 |
+| `RAMP` | How many points of threat past its milestone until a kind makes up the whole pack. | 3 |
 
 With those values:
 
-| Distance (cells) | 40 | 70 | 100 | 160 | 280 | 520 | 1,000 | 2,000 |
-|---|---|---|---|---|---|---|---|---|
-| Threat | 0 | 1 | 1.5 | 2.3 | 3.5 | 5.3 | 8 | 12.3 |
-| Wolf HP (120 now) | 120 | 150 | 165 | 189 | 225 | 279 | 360 | 489 |
-| Wolves a night (3 now, plus 1 per 6 beavers) | 3 | 4 | 4 | 5 | 6 | 8 | 11 | 15 |
+| Distance (cells) | 40 | 70 | 160 | 280 | 520 | 1,000 | 2,000 |
+|---|---|---|---|---|---|---|---|
+| Threat | 0 | 1 | 2.3 | 3.5 | 5.3 | 8 | 12.3 |
+| Wolves a night (brown / gray / white) | 3 / 0 / 0 | 4 / 0 / 0 | 5 / 0 / 0 | 3 / 3 / 0 | 0 / 7 / 1 | 0 / 0 / 11 | 0 / 0 / 15 |
+| Zombies a horde | 6 | 8 | 11 | 13 | 17 | 22 | 31 |
 
-- **Smooth numbers**: health, damage and night counts follow the curve, with no steps.
-- **Milestones** sit at whole points of threat (a new enemy variant, a new species, a new tree), so they come farther apart the farther out you are, with no table to run out of.
+**Threat never changes what one enemy can do.** A brown wolf has the same health and bite wherever it is met, so a player is never killed by something that looks like what they just beat. Threat does two things only:
+
+- **More**: pack and horde sizes follow the curve smoothly.
+- **Tougher kinds that look different**: past a milestone a new variant starts to appear and gradually takes over (brown wolves 120 HP / 15 a bite, gray 210 / 21, white 360 / 30, each bigger than the last). Variants have fixed stats of their own. Milestones come farther apart the farther out you are, because the curve flattens.
 - **Biome picks the species, threat picks the strength.**
 - Start shallow: too easy is better than too hard, and the knobs are there to be turned.
-- To try other values without touching the code, put them in the address: `?span=50&curve=0.7&hp=0.3&dmg=0.2&wolf=1&zombie=2`. Add `threat` to see the threat where you stand. They last until the page is opened without them.
+- To try other values without touching the code, put them in the address: `?span=50&curve=0.7&wolf=1&zombie=2&gray=2&white=5&ramp=3`. Add `threat` to see the threat where you stand. They last until the page is opened without them.
 
 ## Environment
 
@@ -214,7 +217,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Watch towers | Not built. | All of it. |
 | Building upgrades | Dams only. | Canals, nurseries, towers. |
 | Species with type, weakness, variants | Wolves, eagles, hunters (muskets), zombies, wasps, and four storm beasts (wolverines, bears, gators, raccoons). One variant each, no types or weaknesses. No squirrels. | The whole system. Zombies, wasps, wolverines and gators aren't on the vision's list (it is incomplete). |
-| Enemies scale with distance | Built: the threat curve, with the starting values above, sets every enemy's health and damage and the size of wolf packs, zombie hordes and storm packs. Nothing reads family size. | No milestones yet (variants, new species by threat). Trees and cliffs have their own distance rule: a tree type every 20 cells, the toughest at 80. |
+| Enemies scale with distance | Built: the threat curve sizes wolf packs, zombie hordes and storm packs, and brings in gray and white wolves. Nothing reads family size. | Only wolves have variants. Eagles and hunters don't get tougher with distance yet (they do get more common). Trees and cliffs have their own distance rule: a tree type every 20 cells, the toughest at 80. |
 | Fog of war | None. The map shows everything. | All of it. |
 | Dying costs the player | Fainting sends the player to the nearest dam at full health and costs nothing. | The cost. |
 | Areas of interest to walk toward | None. The old treasure chests and gear were removed. | Deliberately later. |
@@ -233,7 +236,7 @@ Answers get written into the sections above, and the question is deleted.
 
 **Enemies**
 
-5. Which milestones sit at which threat (variants, new species), and does a variant bring a new trick or only a new look?
+5. Variants for the other species: which, at what threat, and does a variant bring a new trick or only more health and damage and a new look?
 6. Damage types and weaknesses: what are the categories, and which unit beats which?
 7. Does the quiet ring around home stay, and does each new dam get one?
 

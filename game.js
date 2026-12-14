@@ -669,31 +669,48 @@ const inPeace = (x, y) => Math.hypot(x, y) < PEACE_R * CELL;                   /
 const peaceCell = (cx, cy) => Math.hypot(cx + 0.5, cy + 0.5) < PEACE_R;        // cell coords
 
 // ---------- the threat curve ----------
-// One number says how dangerous a place is, and every foe reads it when it spawns: 0 inside the quiet woods, then
-// ((cells from the start - SAFE) / SPAN) ^ CURVE. Nothing scales with the size of the family. Each foe keeps the
-// threat it spawned at (`th`) and its own top health (`mhp`). Night creatures and storm beasts take the player's
-// threat; eagles and hunters take their territory's or camp's. These are knobs for the owner to turn: each can be
-// set from the URL (?span=50&curve=0.7&hp=0.3 ...), and ?threat shows the number in the HUD.
+// One number says how dangerous a place is: 0 inside the quiet woods, then
+// ((cells from the start - SAFE) / SPAN) ^ CURVE. It never changes what one enemy of a kind can do: a brown wolf is
+// the same brown wolf everywhere, so a player is never killed by something that looks like what they just beat.
+// Threat does two things: it sends MORE (bigger packs and hordes), and past a milestone it brings in a tougher KIND
+// that looks different (WOLF_KINDS). Nothing scales with the size of the family. These are knobs for the owner to
+// turn: each can be set from the URL (?span=50&curve=0.7&gray=3 ...), and ?threat shows the number in the HUD.
 const THREAT = {
   SAFE: PEACE_R, // cells: where threat starts
   SPAN: 30,      // cells past SAFE where threat reaches 1 (bigger = gentler everywhere)
   CURVE: 0.6,    // 1 = a straight line; below 1 the climb slows with distance
-  HP: 0.25,      // + this share of a foe's health per point of threat
-  DMG: 0.15,     // + this share of its damage per point
-  WOLF: 1,       // + wolves in the night's pack per point
+  WOLF: 1,       // + wolves in the night's pack per point of threat
   ZOMBIE: 2,     // + zombies in each horde per point
+  GRAY: 2,       // threat where gray wolves start to appear
+  WHITE: 5,      // threat where white wolves start to appear
+  RAMP: 3,       // points of threat past its milestone until a kind makes up the whole pack
 };
 let threatShow = false;
 try {
   const q = new URLSearchParams(location.search);
   threatShow = q.has('threat');
-  for (const k in THREAT) { const v = parseFloat(q.get(k.toLowerCase())); if (isFinite(v) && v >= 0 && (v > 0 || (k !== 'SPAN' && k !== 'CURVE'))) THREAT[k] = v; }
+  for (const k in THREAT) { const v = parseFloat(q.get(k.toLowerCase())); if (isFinite(v) && v >= 0 && (v > 0 || (k !== 'SPAN' && k !== 'CURVE' && k !== 'RAMP'))) THREAT[k] = v; }
 } catch (e) {}
 const threatCell = (cx, cy) => { const d = Math.hypot(cx, cy) - THREAT.SAFE; return d <= 0 ? 0 : Math.pow(d / THREAT.SPAN, THREAT.CURVE); };
 const threatAt = (x, y) => threatCell(x / CELL, y / CELL);                        // world px
 const threatHere = () => threatAt(player.x, player.y);
-const foeHp = (base, th) => Math.round(base * (1 + THREAT.HP * th));
-const foeDmg = (base, f) => Math.round(base * (1 + THREAT.DMG * ((f && f.th) || 0)));
+// Kinds of wolf, weakest first. Each has fixed stats (multiples of WOLF_HP / WOLF_DMG) and its own coat and size,
+// so you can tell what you're up against. `at` names the THREAT knob where it starts to appear.
+const WOLF_KINDS = [
+  { nm: 'Brown wolf', at: null,    hp: 1,    dmg: 1,   sc: 1,    dark: '#4a3423', mid: '#6b4a30', coat: '#8c6239', tip: '#e0cfb4', hurt: '#f0dcc0' },
+  { nm: 'Gray wolf',  at: 'GRAY',  hp: 1.75, dmg: 1.4, sc: 1.12, dark: '#4b4e57', mid: '#5d616b', coat: '#7a7e88', tip: '#d8dae0', hurt: '#e8e0d0' },
+  { nm: 'White wolf', at: 'WHITE', hp: 3,    dmg: 2,   sc: 1.25, dark: '#aab1be', mid: '#cdd3dc', coat: '#f1f4f8', tip: '#ffffff', hurt: '#ffb3a6' },
+];
+// how many of each kind in a pack of n at this threat: the toughest kind takes its share first
+function wolfMix(n, th) {
+  const out = WOLF_KINDS.map(() => 0); let left = n;
+  for (let k = WOLF_KINDS.length - 1; k > 0; k--) {
+    const share = Math.max(0, Math.min(1, (th - THREAT[WOLF_KINDS[k].at]) / THREAT.RAMP));
+    out[k] = Math.min(left, Math.round(n * share)); left -= out[k];
+  }
+  out[0] = left;
+  return out;
+}
 const wasps = [];
 const nestPopped = new Set();
 let hurtT = -9, invulnUntil = 0;
@@ -1481,7 +1498,7 @@ function popNest(t) {
   const nx = t.x + T.r * 0.5, ny = t.y - T.r * 0.9;
   const n = 3 + Math.floor(hash(t.cx, t.cy, 31) * 3);
   for (let i = 0; i < n; i++) {
-    wasps.push({ x: nx + (Math.random() - .5) * 20, y: ny + (Math.random() - .5) * 20, vx: 0, vy: 0, born: now, th: threatAt(nx, ny), cd: 0.6 + Math.random() * 0.5, ph: Math.random() * 7, sp: 120 + Math.random() * 30 });
+    wasps.push({ x: nx + (Math.random() - .5) * 20, y: ny + (Math.random() - .5) * 20, vx: 0, vy: 0, born: now, cd: 0.6 + Math.random() * 0.5, ph: Math.random() * 7, sp: 120 + Math.random() * 30 });
   }
   floatText(nx, ny - 20, 'BZZZ! WASPS!', '#ffe14d', 20);
   shake = Math.max(shake, 5);
@@ -1535,12 +1552,15 @@ function spawnPack() {
   let a = Math.random() * Math.PI * 2; const dist = 620;
   for (let i = 0; i < 12 && inPeace(player.x + Math.cos(a) * dist, player.y + Math.sin(a) * dist); i++) a = i < 11 ? Math.random() * Math.PI * 2 : Math.atan2(player.y, player.x);
   const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
-  const th = threatHere(), hp = foeHp(WOLF_HP, th);
+  const th = threatHere();
   const n = PACK + Math.round(THREAT.WOLF * th); // the farther out, the bigger the pack
-  for (let i = 0; i < n; i++) {
-    wolves.push({ x: cx + (Math.random() - .5) * 90, y: cy + (Math.random() - .5) * 90, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, th, hurt: 0,
+  const mix = wolfMix(n, th); let top = 0;
+  for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
+    const hp = Math.round(WOLF_HP * WOLF_KINDS[k].hp); top = k;
+    wolves.push({ k, x: cx + (Math.random() - .5) * 90, y: cy + (Math.random() - .5) * 90, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, hurt: 0,
       target: null, biteCd: 0, lungeT: 0, lungeCd: Math.random() * 1.5, orbit: Math.random() * 7, leaving: false, bite: 0 });
   }
+  if (top > 0) floatText(player.x, player.y - 112, WOLF_KINDS[top].nm + 's!', '#ffd0a0', 18);
   floatText(player.x, player.y - 80, '🐺 AWOOOOO!', '#c9d6ff', 26);
   shake = Math.max(shake, 6);
 }
@@ -1554,7 +1574,7 @@ function beaverTargets() {
 
 function biteBeaver(w, t) {
   w.biteCd = WOLF_BITE_CD; w.bite = 1; w.lungeT = 0;
-  hurtBeaver(t, foeDmg(WOLF_DMG, w), w);
+  hurtBeaver(t, Math.round(WOLF_DMG * WOLF_KINDS[w.k || 0].dmg), w);
 }
 // src: whoever did it (not used now; callers still pass it)
 function hurtBeaver(t, amt, src) {
@@ -1606,7 +1626,7 @@ function updateEagles(dt) {
       if (allDams().some(d => Math.hypot(d.x - t.x, d.y - t.y) < d.r + 260)) continue; // dams scare them off
       const a = Math.random() * 7;
       eagles.push({ key: t.key, hx: t.x, hy: t.y, x: t.x + Math.cos(a) * 150, y: t.y + Math.sin(a) * 150, ang: a, a: 0, alt: 1,
-        st: 'circle', target: null, cd: 0, hp: foeHp(EAGLE_HP, threatAt(t.x, t.y)), mhp: foeHp(EAGLE_HP, threatAt(t.x, t.y)), th: threatAt(t.x, t.y), hurt: 0, t: 0, vx: 0, vy: 0, flap: Math.random() * 7 });
+        st: 'circle', target: null, cd: 0, hp: EAGLE_HP, mhp: EAGLE_HP, hurt: 0, t: 0, vx: 0, vy: 0, flap: Math.random() * 7 });
     }
     for (let i = eagles.length - 1; i >= 0; i--) if (Math.hypot(eagles[i].hx - player.x, eagles[i].hy - player.y) > 2600) eagles.splice(i, 1);
   }
@@ -1634,7 +1654,7 @@ function updateEagles(dt) {
       gx = T.x; gy = T.y; sp = 430;
       e.alt = Math.min(1, d / 140);
       if (d < 24) {
-        hurtBeaver(T, foeDmg(EAGLE_DMG, e));
+        hurtBeaver(T, EAGLE_DMG);
         shake = Math.max(shake, 6);
         e.st = 'perch'; e.t = 0; e.vx *= 0.1; e.vy *= 0.1; // lands on its prey for a moment
 
@@ -1768,7 +1788,7 @@ const sightOf = () => HUNTER_SIGHT * (isNight() ? 0.7 : 1);
 function newHunter(c, i) {
   const ang = i * Math.PI + hash(c.cx, c.cy, 83) * 3, seat = [c.x + Math.cos(ang) * 46, c.y + Math.sin(ang) * 30];
   return { camp: c, x: seat[0], y: seat[1], a: ang, base: ang, ph: Math.random() * 7, st: 'watch', t: 0, target: null,
-    hp: foeHp(HUNTER_HP, threatAt(c.x, c.y)), mhp: foeHp(HUNTER_HP, threatAt(c.x, c.y)), th: threatAt(c.x, c.y), hurt: 0, post: seat, postT: 4 + Math.random() * 8, walk: 0, moving: false, lx: 0, ly: 0, locked: false, aimX: 0, aimY: 0 };
+    hp: HUNTER_HP, mhp: HUNTER_HP, hurt: 0, post: seat, postT: 4 + Math.random() * 8, walk: 0, moving: false, lx: 0, ly: 0, locked: false, aimX: 0, aimY: 0 };
 }
 // can hunter h see t? (inside the cone, in range, no cliff in between; anything right next to them is heard)
 function hunterSees(h, t, wide) {
@@ -1800,7 +1820,7 @@ function fireMusket(h) {
   for (let i = 0; i < 8; i++) parts.push({ x: mx, y: my - 6, vx: Math.cos(ang) * 60 + (Math.random() - .5) * 50, vy: Math.sin(ang) * 60 - 30 - Math.random() * 30, life: 0.8, t: 0, c: i % 2 ? '#ddd' : '#aaa', s: 4 + Math.random() * 4 });
   floatText(mx, my - 30, 'BANG!', '#fff3b0', 15);
   if (Math.hypot(h.x - player.x, h.y - player.y) < 700) shake = Math.max(shake, 4);
-  if (hit) hurtBeaver(hit, foeDmg(MUSKET_DMG, h));
+  if (hit) hurtBeaver(hit, MUSKET_DMG);
 }
 function hitHunter(h, amt, from) {
   h.hp -= amt; h.hurt = 0.18;
@@ -1846,7 +1866,7 @@ function updateHunters(dt) {
     if (h.clubCd <= 0 && h.st !== 'watch') {
       let near = null, nd = 55;
       for (const t of targets) { const d = Math.hypot(t.x - h.x, t.y - h.y); if (d < nd) { nd = d; near = t; } }
-      if (near) { h.clubCd = CLUB_CD; h.club = 1; h.a = Math.atan2(near.y - h.y, near.x - h.x); hurtBeaver(near, foeDmg(CLUB_DMG, h), h); floatText(h.x, h.y - 40, 'WHACK!', '#ffd0a0', 13); }
+      if (near) { h.clubCd = CLUB_CD; h.club = 1; h.a = Math.atan2(near.y - h.y, near.x - h.x); hurtBeaver(near, CLUB_DMG, h); floatText(h.x, h.y - 40, 'WHACK!', '#ffd0a0', 13); }
     }
     const T = h.target;
     if (T && !targets.includes(T) && (h.st === 'aim' || h.st === 'reload')) { h.target = null; h.st = 'search'; h.t = 0; }
@@ -2160,8 +2180,7 @@ function hitFoe(f, amt, from, air) {
 // ---------- zombies ----------
 function spawnZombie(x, y, extra) {
   if (zombies.length >= ZOMBIE_MAX) return null;
-  const th = threatHere(), hp = foeHp(ZOMBIE_HP, th);
-  const z = Object.assign({ x, y, vx: 0, vy: 0, a: Math.random() * 7, walk: 0, hp, mhp: hp, th, hurt: 0, biteCd: 1, bite: 0, rise: 0, moving: false, chomp: 0, lurch: Math.random() * 7, target: null }, extra);
+  const z = Object.assign({ x, y, vx: 0, vy: 0, a: Math.random() * 7, walk: 0, hp: ZOMBIE_HP, mhp: ZOMBIE_HP, hurt: 0, biteCd: 1, bite: 0, rise: 0, moving: false, chomp: 0, lurch: Math.random() * 7, target: null }, extra);
   zombies.push(z);
   return z;
 }
@@ -2224,7 +2243,7 @@ function updateZombies(dt) {
     let tx, ty, sp = ZOMBIE_SPEED;
     if (z.target) {
       tx = z.target.x; ty = z.target.y;
-      if (Math.hypot(tx - z.x, ty - z.y) < 26 && z.biteCd <= 0) { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(z.target, foeDmg(ZOMBIE_DMG, z), z); }
+      if (Math.hypot(tx - z.x, ty - z.y) < 26 && z.biteCd <= 0) { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(z.target, ZOMBIE_DMG, z); }
     } else if (tx === undefined) { tx = player.x; ty = player.y; sp *= 0.7; } // shamble toward you
     // shuffle apart a little so a horde reads as a crowd, not a blob
     for (let j = Math.max(0, i - 12); j < Math.min(zombies.length, i + 12); j++) {
@@ -2314,8 +2333,8 @@ function endStorm() {
   save();
 }
 function spawnBeast(kind, x, y) {
-  const B = BEAST[kind], th = threatHere(), hp = foeHp(B.hp, th);
-  const e = { kind, x, y, hx: x, hy: y, vx: 0, vy: 0, a: Math.random() * 7, walk: 0, hp, mhp: hp, th, hurt: 0, biteCd: 1, bite: 0, target: null, st: kind === 'gator' ? 'lurk' : 'hunt', loot: 0, alpha: 1 };
+  const B = BEAST[kind];
+  const e = { kind, x, y, hx: x, hy: y, vx: 0, vy: 0, a: Math.random() * 7, walk: 0, hp: B.hp, mhp: B.hp, hurt: 0, biteCd: 1, bite: 0, target: null, st: kind === 'gator' ? 'lurk' : 'hunt', loot: 0, alpha: 1 };
   beasts.push(e);
   return e;
 }
@@ -2491,7 +2510,7 @@ function updateBeasts(dt) {
           tx = e.target.x; ty = e.target.y; sp = B.sp;
           if (Math.hypot(tx - e.x, ty - e.y) < 30 && e.biteCd <= 0 && !inSafeZone(tx, ty)) {
             e.st = 'grab'; e.hold = e.target; e.holdT = 0; e.taken = 0; e.bite = 1;
-            hurtBeaver(e.target, foeDmg(e.target === player ? B.dmg : 10, e), e); // you take the full bite; a kit gets ~6s to be rescued
+            hurtBeaver(e.target, e.target === player ? B.dmg : 10, e); // you take the full bite; a kit gets ~6s to be rescued
             floatText(e.x, e.y - 44, e.target === player ? '🐊 CHOMP! Got you!' : '🐊 A gator grabbed a kit! Help!', '#ff8a6b', 17);
             shake = Math.max(shake, 5);
           }
@@ -2529,7 +2548,7 @@ function updateBeasts(dt) {
       if (e.target) {
         tx = e.target.x; ty = e.target.y; sp = B.sp;
         if (Math.hypot(tx - e.x, ty - e.y) < B.r + 16 && e.biteCd <= 0) {
-          e.biteCd = B.cd; e.bite = 1; hurtBeaver(e.target, foeDmg(B.dmg, e), e);
+          e.biteCd = B.cd; e.bite = 1; hurtBeaver(e.target, B.dmg, e);
           if (e.kind === 'bear') { // a swipe that sends you flying
             const t = e.target, dx = t.x - e.x, dy = t.y - e.y, d = Math.hypot(dx, dy) || 1;
             moveCollide(t, t.x + dx / d * 60, t.y + dy / d * 60, 12);
@@ -2965,7 +2984,7 @@ function update(dt) {
     pushOutOfZones(w, 10);
     w.cd -= dt;
     if (!leaving && w.cd <= 0 && Math.hypot(w.x - player.x, w.y - (player.y - 6)) < 22) {
-      w.cd = 1.1; hurtPlayer(foeDmg(WASP_DMG, w));
+      w.cd = 1.1; hurtPlayer(WASP_DMG);
       if (!wasps.length) break; // fainted: swarm cleared
       w.vx = -w.vx * 1.5; w.vy = -w.vy * 1.5; // bounce off after stinging
     }
@@ -3246,8 +3265,10 @@ function drawCliff(cx, cy) {
   }
 }
 function drawWolf(w) {
+  const K = WOLF_KINDS[w.k || 0];
   ctx.save();
   ctx.translate(w.x, w.y);
+  ctx.scale(K.sc, K.sc);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(0, 6, 24, 9, 0, 0, 7); ctx.fill();
   ctx.translate(0, -6);
@@ -3255,28 +3276,28 @@ function drawWolf(w) {
   const st = Math.sin(w.walk) * 5, lunge = w.lungeT > 0 ? 1.12 : 1;
   ctx.scale(lunge, 1 / lunge);
   // legs
-  ctx.fillStyle = '#4b4e57';
+  ctx.fillStyle = K.dark;
   ctx.fillRect(-14 + st, -11, 6, 4); ctx.fillRect(-14 - st, 7, 6, 4);
   ctx.fillRect(8 - st, -11, 6, 4); ctx.fillRect(8 + st, 7, 6, 4);
   // tail
-  ctx.fillStyle = '#5d616b';
+  ctx.fillStyle = K.mid;
   ctx.beginPath(); ctx.ellipse(-26, Math.sin(w.walk * 0.5) * 3, 11, 4.5, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#d8dae0'; ctx.beginPath(); ctx.arc(-35, Math.sin(w.walk * 0.5) * 3, 3, 0, 7); ctx.fill();
+  ctx.fillStyle = K.tip; ctx.beginPath(); ctx.arc(-35, Math.sin(w.walk * 0.5) * 3, 3, 0, 7); ctx.fill();
   // body
-  ctx.fillStyle = w.hurt > 0 ? '#e8e0d0' : '#7a7e88';
+  ctx.fillStyle = w.hurt > 0 ? K.hurt : K.coat;
   ctx.beginPath(); ctx.ellipse(-2, 0, 20, 10, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#5d616b';
+  ctx.fillStyle = K.mid;
   ctx.beginPath(); ctx.ellipse(-4, 0, 15, 4, 0, 0, 7); ctx.fill();
   // head
   const hx = 19 + w.bite * 5;
-  ctx.fillStyle = '#7a7e88';
+  ctx.fillStyle = K.coat;
   ctx.beginPath(); ctx.arc(hx, 0, 8.5, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.moveTo(hx + 4, -5); ctx.lineTo(hx + 15, 0); ctx.lineTo(hx + 4, 5); ctx.fill();
-  ctx.fillStyle = '#d8dae0';
+  ctx.fillStyle = K.tip;
   ctx.beginPath(); ctx.moveTo(hx + 5, -2.5); ctx.lineTo(hx + 14, 0); ctx.lineTo(hx + 5, 2.5); ctx.fill();
   ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(hx + 15, 0, 1.8, 0, 7); ctx.fill();
   // ears
-  ctx.fillStyle = '#4b4e57';
+  ctx.fillStyle = K.dark;
   ctx.beginPath(); ctx.moveTo(hx - 4, -5); ctx.lineTo(hx - 10, -12); ctx.lineTo(hx + 1, -8); ctx.fill();
   ctx.beginPath(); ctx.moveTo(hx - 4, 5); ctx.lineTo(hx - 10, 12); ctx.lineTo(hx + 1, 8); ctx.fill();
   if (w.bite > 0.3) { ctx.fillStyle = '#fff'; ctx.fillRect(hx + 9, -3, 3, 2); ctx.fillRect(hx + 9, 1, 3, 2); }
@@ -3284,9 +3305,9 @@ function drawWolf(w) {
 }
 // glowing eyes, drawn over the night darkness
 function drawWolfEyes(w, alpha) {
-  const hx = 19 + w.bite * 5, c = Math.cos(w.a), s = Math.sin(w.a);
-  for (const side of [-3.5, 3.5]) {
-    const ex = w.x + c * (hx + 3) - s * side, ey = w.y - 6 + s * (hx + 3) + c * side;
+  const sc = WOLF_KINDS[w.k || 0].sc, hx = (19 + w.bite * 5) * sc, c = Math.cos(w.a), s = Math.sin(w.a);
+  for (const side of [-3.5 * sc, 3.5 * sc]) {
+    const ex = w.x + c * (hx + 3 * sc) - s * side, ey = w.y - 6 * sc + s * (hx + 3 * sc) + c * side;
     ctx.fillStyle = `rgba(255,230,80,${alpha})`;
     ctx.beginPath(); ctx.arc(ex, ey, 2, 0, 7); ctx.fill();
     ctx.fillStyle = `rgba(255,230,80,${alpha * 0.25})`;
@@ -4281,7 +4302,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { THREAT, threatAt, threatCell, threatHere, foeHp, foeDmg, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, buddyIcons, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
