@@ -1035,7 +1035,7 @@ window.addEventListener('keydown', e => {
   const hk = HOTKEYS[n - 1];
   if (hk === 'dam') buy(UPS[0]); else if (hk) buyTrack(hk);
   if (e.key === 'Escape' && !document.getElementById('panel').classList.contains('hidden')) { setPanel(true); return; }
-  if (e.key.toLowerCase() === 'u') { if (document.getElementById('panel').classList.contains('hidden')) openUpgrades(); else setPanel(true); }
+  if (e.key.toLowerCase() === 'u' || e.key.toLowerCase() === 'g') { const fam = e.key.toLowerCase() === 'g', el = document.getElementById('panel'); if (el.classList.contains('hidden') || el.classList.contains('famMode') !== fam) openUpgrades(fam); else setPanel(true); }
   if (e.key.toLowerCase() === 'b') toggleBuild();
   if (e.key.toLowerCase() === 'c') setDigging(!digging);
   if (e.key.toLowerCase() === 'v') placeOutpost();
@@ -1085,7 +1085,7 @@ let secOpen = {};
 try { secOpen = JSON.parse(localStorage.getItem('db2_secs') || '{}'); } catch (e) {}
 function section(id, title, openByDefault) {
   const el = document.createElement('div');
-  el.className = 'sec' + ((secOpen[id] ?? openByDefault) ? ' open' : '');
+  el.className = 'sec sec_' + id + ((secOpen[id] ?? openByDefault) ? ' open' : '');
   el.innerHTML = `<button class="secHead"><span class="secT">${title}</span><span class="secB" id="sb_${id}"></span><span class="secArr">▸</span></button><div class="secBody"></div>`;
   el.querySelector('.secHead').onclick = () => {
     el.classList.toggle('open'); secOpen[id] = el.classList.contains('open');
@@ -1285,16 +1285,22 @@ function setPanel(hidden) {
   document.body.classList.toggle('panelOpen', !hidden);
   if (!hidden && buildEl.classList.contains('open')) setBuild(false); // full-screen panel: one thing at a time
 }
-function openUpgrades() {
+// One panel, two pages (the owner asked for Family apart from Upgrades): #panel.famMode shows only the Family
+// section (jobs and growing up), without it every other section. CSS does the hiding by the sections' sec_<id> class.
+function openUpgrades(fam) {
+  fam = fam === true;
   if (!inSafeZone(player.x, player.y)) {
-    if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, '🔒 Walk into a dam ring to upgrade', '#ffd678', 15); }
+    if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, fam ? '🔒 Walk into a dam ring to manage the family' : '🔒 Walk into a dam ring to upgrade', '#ffd678', 15); }
     return;
   }
+  document.getElementById('panel').classList.toggle('famMode', fam);
+  document.getElementById('pTitle').textContent = fam ? '🦫 Family' : '🛠️ Upgrades';
   setPanel(false); refreshUI();
 }
+document.getElementById('famBtn').onclick = () => openUpgrades(true);
 // The Upgrades button sits on screen above Build and shows only inside a dam's ring (body.safe, set each frame).
 // It used to be a button drawn in the world under every dam; the owner asked for it on screen.
-document.getElementById('upBtn').onclick = openUpgrades;
+document.getElementById('upBtn').onclick = () => openUpgrades(false);
 document.getElementById('toggle').onclick = () => setPanel(true);
 document.getElementById('pClose').onclick = () => setPanel(true); // always on screen, in thumb reach
 setPanel(true);
@@ -1345,6 +1351,7 @@ function refreshUI() {
   const ub = id => btns[UPS.findIndex(u => u.id === id)];
   const tb = job => trackCards.filter((el, i) => TRACKS[i].job === job).map(el => el.querySelector('.tBuy'));
   badge('fam', 0, ` ${fs} / ${capN} 🦫`);
+  $('famFree').textContent = state.fam.idle ? `${state.fam.idle} free` : '';
   badge('work', canBuy(tb('worker')));
   badge('fight', canBuy(tb('warrior')));
   badge('arch', canBuy(tb('archer')));

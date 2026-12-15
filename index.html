@@ -204,8 +204,14 @@
   #buildMenu .up.on:hover { background: #3a8fcb; }
   #buildBtn { background: #8a5a2e; color: #ffd98a; border: 3px solid #3b2412; border-radius: 12px; padding: 8px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #2a180b; }
   #upBtn { display: none; margin-bottom: 8px; background: #3f8f35; color: #fff3dc; border: 3px solid #1f4a1b; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #173814, 0 0 12px #9bffb066; }
-  #upBtn .key { font-size: 10px; opacity: .7; }
-  body.safe #upBtn { display: block; }
+  #upBtn .key, #famBtn .key { font-size: 10px; opacity: .7; }
+  #famBtn { display: none; margin-bottom: 8px; background: #b8862b; color: #fff3dc; border: 3px solid #5a3f10; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #3d2a0a; }
+  #famFree:not(:empty) { background: #3f8f35; border-radius: 9px; padding: 1px 7px; font-size: 12px; letter-spacing: 0; margin-left: 2px; }
+  body.safe #upBtn, body.safe #famBtn { display: block; }
+  #panel.famMode .sec:not(.sec_fam), #panel:not(.famMode) .sec_fam { display: none; }
+  #panel.famMode .sec_fam { border: 0; background: none; }
+  #panel.famMode .sec_fam .secHead { display: none; }
+  #panel.famMode .sec_fam .secBody { display: block; padding: 0; }
   #build.open #buildBtn { background: #d98a2b; color: #fff3dc; }
   #buildBtn .key { font-size: 10px; opacity: .6; }
   #digTag { display: none; margin-left: 6px; font-size: 12px; letter-spacing: 0; }
@@ -239,7 +245,7 @@
 </div>
 <div id="where"></div>
 <div id="panel">
-  <div class="pTop"><h2>🛠️ Upgrades</h2><span id="pWood"></span><button id="toggle" title="Close" aria-label="Close upgrades">✕</button></div>
+  <div class="pTop"><h2 id="pTitle">🛠️ Upgrades</h2><span id="pWood"></span><button id="toggle" title="Close" aria-label="Close upgrades">✕</button></div>
   <div id="ups"></div>
   <div class="pBot"><button id="pClose">✕ Close</button></div>
 </div>
@@ -250,6 +256,7 @@
     <button class="up" id="bNursery"><span class="ic">🛖</span><span><div class="nm">Nursery</div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[N]</div></span></button>
     <button class="up" id="bFishery"><span class="ic">🐟</span><span><div class="nm">Fishery</div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[H]</div></span></button>
   </div>
+  <button id="famBtn">🦫 Family <span id="famFree"></span><span class="key">[G]</span></button>
   <button id="upBtn">🛠️ Upgrades <span class="key">[U]</span></button>
   <button id="buildBtn">🔨 Build<span id="digTag"></span> <span class="key">[B]</span></button>
 </div>
@@ -271,7 +278,7 @@
     <li><span class="desk">WASD / arrows to waddle</span><span class="mob">Hold &amp; drag anywhere to steer</span> · you only lead: your kits do all the work</li>
     <li>🪓 Workers fan out in front of you and chop what's there, then haul the wood to the nearest dam. Fighters guard you: 🗡️ warriors are tough, 🏹 archers hit hard from range but are frail</li>
     <li>The button at the bottom centre sets their strategy, one tap at a time: 🌿 Natural (work and fight) → 🛡️ Defensive (workers stop and pack in behind you; fighters fight) → 🏃 Retreat (everyone to you, no fighting)</li>
-    <li>🛠️ Inside a dam's ring (the green Upgrades button above Build<span class="desk"> or U</span>): give free kits a job, and upgrade their tools. Each tool has 5 levels, then comes a new tool (teeth → flint hatchet → bronze axe → iron axe) and costs far more than the small ones between. The 🔒 tools need resources that aren't in the game yet</li>
+    <li>🦫 🛠️ Inside a dam's ring two buttons appear above Build: <b>Family</b><span class="desk"> (G)</span> to give free kits a job and grow them up, and <b>Upgrades</b><span class="desk"> (U)</span> for their tools. Each tool has 5 levels, then comes a new tool (teeth → flint hatchet → bronze axe → iron axe) and costs far more than the small ones between. The 🔒 tools need resources that aren't in the game yet</li>
     <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×3 health, damage and load each time, and they act faster: teens 1.25×, adults 1.5×). It costs fish (10 for a teen, 40 for an adult), frees room for more kits, and can't be undone</li>
     <li>🐟 Every dam catches 1 fish every 2 minutes and holds 10. Fisheries you build in a dam's pond are faster: one fish every 30 seconds each, and each holds 20. Fish are only for growing beavers up</li>
     <li>🧨 Only demolition beavers get through cliffs: they blast any cliff near you with dynamite. Workers can't</li>
@@ -288,6 +295,6 @@
   </ul>
   <button id="restart">🔄 Restart game</button>
 </div>
-<script src="game.js?v=1797293101"></script>
+<script src="game.js?v=1797293349"></script>
 </body>
 </html>
