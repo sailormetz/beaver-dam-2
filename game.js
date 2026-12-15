@@ -2488,8 +2488,17 @@ function foesNear(x, y, r) {
   return out;
 }
 // air: an arrow can hit an eagle at any height
+// Aggro, kept simple (the owner asked): a foe goes for whoever hits it. A warrior's jab pulls it onto that warrior
+// and holds it there for AGGRO_T seconds; an archer's arrow pulls it only when no warrior holds it. So warriors in
+// the fight keep foes off the archers. Wolves, zombies and storm beasts follow this (not gators, which only take
+// swimmers); hunters and eagles pick their targets their own way.
+const AGGRO_T = 4;
 function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
+  if (from && from !== player && buddies.includes(from) && !inSafeZone(from.x, from.y) && (wolves.includes(f) || zombies.includes(f) || (beasts.includes(f) && f.kind !== 'gator'))) {
+    if (from.job === 'warrior') { f.target = from; f.aggroT = now + AGGRO_T; }
+    else if (!(f.aggroT > now)) f.target = from;
+  }
   if (zombies.includes(f)) hitZombie(f, amt, from);
   else if (wolves.includes(f)) hitWolf(f, amt, from);
   else if (hunters.includes(f)) hitHunter(f, amt, from && from !== f ? from : player);
@@ -2559,7 +2568,7 @@ function updateZombies(dt) {
       if (Math.random() < 0.3) chip(z.x + (Math.random() - .5) * 20, z.y + 4, '#6b4a2a');
       continue;
     }
-    if (!z.target || !targets.includes(z.target) || Math.random() < dt * 0.5) {
+    if (!z.target || !targets.includes(z.target) || (Math.random() < dt * 0.5 && !(z.aggroT > now))) {
       z.target = null; let best = ZOMBIE_AGGRO;
       for (const t of targets) { const d = Math.hypot(t.x - z.x, t.y - z.y); if (d < best) { best = d; z.target = t; } }
     }
@@ -2870,7 +2879,7 @@ function updateBeasts(dt) {
         }
       }
     } else { // wolverines and bears hunt beavers, but won't follow them out of the storm
-      if (!e.target || !targets.includes(e.target) || Math.random() < dt * 0.5) {
+      if (!e.target || !targets.includes(e.target) || (Math.random() < dt * 0.5 && !(e.aggroT > now))) {
         e.target = null; let best = B.aggro;
         for (const t of targets) { const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best && stormAt(t.x, t.y) > 0.05) { best = d; e.target = t; } }
       }
