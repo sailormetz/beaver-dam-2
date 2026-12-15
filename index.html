@@ -224,6 +224,14 @@
   body.touch .key { display: none; }
   #toggle { width: 44px; height: 44px; border-radius: 10px; border: 2px solid #3b2412; background: #8b5a2b; color: #fff3dc; font: 900 20px Trebuchet MS, sans-serif; cursor: pointer; }
   body.panelOpen #build, body.panelOpen #hud, body.panelOpen #where { display: none; }
+  #venture { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); width: 330px; max-width: calc(100vw - 24px); z-index: 9; background: #5b3a1ef2; border: 3px solid #3b2412; border-radius: 14px; padding: 12px 14px; color: #fff3dc; font-size: 14px; text-align: center; box-shadow: 0 6px 0 #2a180b; }
+  #venture b { font-size: 16px; color: #ffd98a; }
+  #venture p { margin: 6px 0 10px; line-height: 1.35; }
+  #venture .vBtns { display: flex; gap: 10px; }
+  #venture button { flex: 1; min-height: 50px; border: 3px solid #3b2412; border-radius: 12px; font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; color: #fff; }
+  #ventStay { background: #3f8f4f; box-shadow: 0 4px 0 #1f4a28; }
+  #ventGo { background: #c0392b; box-shadow: 0 4px 0 #6b1d14; }
+  #venture.hidden, body.panelOpen #venture { display: none; }
   #where { position: fixed; top: 10px; right: 10px; text-align: right; white-space: pre; font: 600 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #fff8e6; opacity: .8; text-shadow: 0 1px 0 #3b2412, 0 0 4px #000a; pointer-events: none; }
   #panel.hidden { display: none; }
   @media (max-width: 700px) {
@@ -247,6 +255,11 @@
   <div id="storm" class="hidden"></div>
 </div>
 <div id="where"></div>
+<div id="venture" class="hidden" role="dialog" aria-label="The edge of the safe zone">
+  <b>⚠️ The edge of the safe zone</b>
+  <p>Nothing can hurt you in here. Step out and enemies start to appear, and the safe zone is gone for good.</p>
+  <div class="vBtns"><button id="ventStay">🏡 Stay safe</button><button id="ventGo">⚔️ Venture forth</button></div>
+</div>
 <div id="panel">
   <div class="pTop"><h2 id="pTitle">🛠️ Upgrades</h2><span id="pWood"></span><button id="toggle" title="Close" aria-label="Close upgrades">✕</button></div>
   <div id="ups"></div>
@@ -299,6 +312,6 @@
   </ul>
   <button id="restart">🔄 Restart game</button>
 </div>
-<script src="game.js?v=1797341196"></script>
+<script src="game.js?v=1797341863"></script>
 </body>
 </html>

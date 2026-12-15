@@ -77,7 +77,7 @@ const TYPES = [
 // soon); then six kinds 2 points apart, growing in over 3.
 const TREE_FULL = 0.5, TREE_TOP = 10, TREE_STEP = TREE_TOP / (TYPES.length - 1), TREE_RAMP = TREE_STEP * 1.5, PINE_HOME = 0.2;
 function treeKind(cx, cy) {
-  const th = threatCell(cx, cy); let u = hash(cx, cy, 4);
+  const th = landThreat(cx, cy); let u = hash(cx, cy, 4); // the land's own curve: trees never change when the zone falls
   for (let k = TYPES.length - 1; k >= 1; k--) {
     const r = k === 1 ? PINE_HOME + (TREE_FULL - PINE_HOME) * Math.min(1, th / TREE_STEP)
       : TREE_FULL * Math.max(0, Math.min(1, (th - (k * TREE_STEP - TREE_RAMP)) / TREE_RAMP));
@@ -728,6 +728,7 @@ const state = {
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
   fam: { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0, forager: 0 }, // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
   mates: 0,      // females found so far (each one is farther out)
+  ventured: false, // true once the player chose Venture forth at the safe zone's edge: the zone is gone for good
   quick: 0,      // how many of the game's first QUICK_KITS females have nested (they give their kit at once)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, any number following
   felled: new Set(),
@@ -836,10 +837,15 @@ function pushOutOfZones(e, pad) {
 // No wasp nests inside it; eagle territories and hunter camps start far enough past its edge that they can't
 // notice you inside; and no wolf pack, zombie horde, or storm beast spawns while you are in it
 // (or at a spot inside it). Foes you pick up outside can still follow you in. Nothing is drawn for it.
-const PEACE_R = 40;                                                            // cells from the home dam
-const PEACE_EAGLE = PEACE_R + 6, PEACE_HUNTER = PEACE_R + 9;                   // + an eagle's circle and aggro / a hunter's sight
-const inPeace = (x, y) => Math.hypot(x, y) < PEACE_R * CELL;                   // world px
-const peaceCell = (cx, cy) => Math.hypot(cx + 0.5, cy + 0.5) < PEACE_R;        // cell coords
+// THE SAFE ZONE NOW (the owner's rework): a circle 80 m across (PEACE_R 13.33 cells from the start) that the player
+// cannot walk out of. At its edge a popup offers "Stay safe" or "Venture forth" (see `// ---------- venture forth`).
+// Until the player ventures forth (state.ventured) NOTHING spawns anywhere: no pack, horde, storm beast or wasp
+// nest. Venturing ends the zone for good: the land inside it, and everything else below threat 1, becomes threat 1.
+// Eagle territories and hunter camps are fixed features of the world, so they keep the distances they had (46 and 49
+// cells: moving them would move camps, and their clearings, in existing worlds).
+const PEACE_R = 80 / 2 / 3;                                                    // cells from the start: 80 m across, at 3 m a cell
+const PEACE_EAGLE = 46, PEACE_HUNTER = 49;
+const zoneR = () => THREAT.SAFE * CELL;                                        // world px; follows the ?safe= knob
 
 // ---------- the threat curve ----------
 // One number says how dangerous a place is: 0 inside the quiet woods, then
@@ -863,7 +869,10 @@ try {
   const q = new URLSearchParams(location.search);
   for (const k in THREAT) { const v = parseFloat(q.get(k.toLowerCase())); if (isFinite(v) && v >= 0 && (v > 0 || (k !== 'SPAN' && k !== 'CURVE' && k !== 'RAMP'))) THREAT[k] = v; }
 } catch (e) {}
-const threatCell = (cx, cy) => { const d = Math.hypot(cx, cy) - THREAT.SAFE; return d <= 0 ? 0 : Math.pow(d / THREAT.SPAN, THREAT.CURVE); };
+// landThreat is the land's own curve, a pure function of the place (trees grow by it). threatCell is what enemies
+// go by: the same, but never under 1 once the safe zone is gone (the owner's rule: that area becomes threat 1).
+const landThreat = (cx, cy) => { const d = Math.hypot(cx, cy) - THREAT.SAFE; return d <= 0 ? 0 : Math.pow(d / THREAT.SPAN, THREAT.CURVE); };
+const threatCell = (cx, cy) => state.ventured ? Math.max(1, landThreat(cx, cy)) : landThreat(cx, cy);
 const threatAt = (x, y) => threatCell(x / CELL, y / CELL);                        // world px
 const threatHere = () => threatAt(player.x, player.y);
 const M_PER_CELL = 3;
@@ -874,7 +883,8 @@ let whereTxt = '';
 const THREAT_RINGS = true, RING_COL = '255,255,255';
 const threatR = n => (THREAT.SAFE + THREAT.SPAN * Math.pow(n, 1 / THREAT.CURVE)) * CELL; // world px from the start
 function ringsNear(d, reach, f) { // f(n, r) for every ring whose radius is within `reach` px of distance d
-  for (let n = 0; n < 400; n++) { const r = threatR(n); if (r > d + reach) break; if (r > d - reach) f(n, r); }
+  for (let n = state.ventured ? 1 : 0; n < 400; n++) { // the safe zone's ring goes when the zone does
+    const r = threatR(n); if (r > d + reach) break; if (r > d - reach) f(n, r); }
 }
 const ringName = n => n ? 'threat ' + n : 'safe zone';
 function drawThreatRings() {
@@ -916,7 +926,7 @@ function wolfMix(n, th) {
 const wasps = [];
 const nestPopped = new Set();
 let hurtT = -9, invulnUntil = 0;
-const hasNest = t => t.t > 0 && hash(t.cx, t.cy, 30) < NEST_CHANCE && !nestPopped.has(t.key) && !peaceCell(t.cx, t.cy);
+const hasNest = t => t.t > 0 && hash(t.cx, t.cy, 30) < NEST_CHANCE && !nestPopped.has(t.key) && state.ventured;
 
 // ---------- save (browser cookies) ----------
 const COOKIE_AGE = 60 * 60 * 24 * 365 * 2; // 2 years
@@ -1052,6 +1062,8 @@ function load() {
     state.kills = s.kk | 0; state.lost = s.kl | 0;
     // save v7: fish became lilies, and growing up went from 10 / 40 fish to 3 / 12 lilies, so an old count is scaled
     state.lily = Math.max(0, (s.v | 0) >= 7 ? s.fi | 0 : Math.floor((s.fi | 0) * 0.3));
+    // save v9: the safe zone. An older save has left it if it ever had a family or wood, or stands outside it
+    state.ventured = (s.v | 0) >= 9 ? !!s.vf : !!((s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 || Math.hypot(+s.px || 0, +s.py || 0) > zoneR());
     // a save from before the quick first kits has used them up if it ever had a family
     state.quick = s.qk !== undefined ? ((s.v | 0) < 8 && (s.qk | 0) >= 2 ? QUICK_KITS : s.qk | 0) : (s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 ? QUICK_KITS : 0;
     if (WEATHER_ON && Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
@@ -1077,7 +1089,7 @@ const roleN = j => state.fam[j]; // kits in a role
 function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 8, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
+    v: 9, vf: state.ventured ? 1 : 0, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo, forager: state.fam.forager }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.lily), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
@@ -2012,7 +2024,7 @@ function updateCycle(dt) {
     floatText(player.x, player.y - 80, '🌙 Night is falling... trees give ×1.5 wood till dawn', '#c9d6ff', 18);
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
-  const quiet = inPeace(player.x, player.y); // the quiet woods: no pack, no horde. Step out at night and they come then
+  const quiet = !state.ventured; // the safe zone still stands: no pack, no horde. Venture forth at night and they come then
   if (isNight() && !nightSpawned && !quiet) { spawnPack(); spawnHorde(); }
   if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // a second horde at midnight
   if (wasNight && !isNight()) {
@@ -2027,9 +2039,7 @@ function updateCycle(dt) {
 
 function spawnPack() {
   nightSpawned = true;
-  // never from inside the quiet woods: failing a few random sides, straight out from home (always outside)
-  let a = Math.random() * Math.PI * 2; const dist = 620;
-  for (let i = 0; i < 12 && inPeace(player.x + Math.cos(a) * dist, player.y + Math.sin(a) * dist); i++) a = i < 11 ? Math.random() * Math.PI * 2 : Math.atan2(player.y, player.x);
+  const a = Math.random() * Math.PI * 2, dist = 620;
   const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
   const th = threatHere();
   const n = PACK + Math.round(THREAT.WOLF * th); // the farther out, the bigger the pack
@@ -2709,7 +2719,7 @@ function spawnHorde() {
   for (let tries = 0; tries < 20; tries++) {
     const a = Math.random() * Math.PI * 2, dist = 760 + Math.random() * 200;
     const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
-    if (inPeace(cx, cy) || inSafeZone(cx, cy) || damAt(cx, cy) || allDams().some(d => Math.hypot(d.x - cx, d.y - cy) < d.r + 150)) continue;
+    if (inSafeZone(cx, cy) || damAt(cx, cy) || allDams().some(d => Math.hypot(d.x - cx, d.y - cy) < d.r + 150)) continue;
     let made = 0;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = cx + (Math.random() - .5) * 200, y = cy + (Math.random() - .5) * 200, gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
@@ -2876,7 +2886,7 @@ function stormSpawn() {
   for (let tries = 0; tries < 40; tries++) {
     const a = Math.random() * 7, dist = kind === 'gator' ? 380 + Math.random() * 400 : 700 + Math.random() * 250;
     const x = player.x + Math.cos(a) * dist, y = player.y + Math.sin(a) * dist, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-    if (stormCell(cx, cy) < 0.5 || isCliff(cx, cy) || inPeace(x, y) || inSafeZone(x, y) || allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + 120)) continue;
+    if (stormCell(cx, cy) < 0.5 || isCliff(cx, cy) || inSafeZone(x, y) || allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + 120)) continue;
     if (kind === 'gator' ? !isWater(cx, cy) : isWater(cx, cy)) continue;
     for (let i = 0; i < n; i++) spawnBeast(kind, x + (Math.random() - .5) * 70, y + (Math.random() - .5) * 70);
     if (kind !== 'gator') floatText(player.x, player.y - 90, `${B.ic} ${n > 1 ? n + ' ' + kind + 's' : 'A ' + kind} in the storm!`, '#ffd0a0', 18);
@@ -2890,7 +2900,7 @@ function updateStorm(dt) {
     if (state.storm.t <= 0) endStorm();
   }
   const I = state.storm ? stormAt(player.x, player.y) : 0, k = state.storm && state.storm.k;
-  if (state.storm && I > 0.4 && !inPeace(player.x, player.y) && (stormSpawnCd -= dt) <= 0) { stormSpawnCd = BEAST[STORMS[k].foe].every; stormSpawn(); }
+  if (state.storm && I > 0.4 && state.ventured && (stormSpawnCd -= dt) <= 0) { stormSpawnCd = BEAST[STORMS[k].foe].every; stormSpawn(); }
   // ⛈️ lightning: a glowing circle, then the bolt
   if (k === 'E' && I > 0.3 && (stormNext -= dt) <= 0) {
     stormNext = 2.2 + Math.random() * 1.8;
@@ -3253,6 +3263,17 @@ const onScreen = (x, y, pad = 120) => Math.abs(x - player.x) < VW() / 2 + pad &&
 const leavers = [];
 const byState = st => state.females.filter(f => f.st === st);
 function spawnMate() {
+  if (!state.ventured) { // the player can't leave the safe zone yet, so she turns up inside it
+    const R = zoneR() - CELL;
+    for (let i = 0; i < 90; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * R, x = Math.cos(a) * r, y = Math.sin(a) * r, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+      if (isCliff(cx, cy) || isWater(cx, cy) || treeAt(cx, cy) || inSafeZone(x, y) || (i < 60 && onScreen(x, y))) continue;
+      if (Math.hypot(x - player.x, y - player.y) < CELL * 5 || state.females.some(f => Math.hypot(f.x - x, f.y - y) < CELL * 4)) continue;
+      state.females.push({ st: 'wild', x, y, t: 0 });
+      return;
+    }
+    return;
+  }
   const far = mateFar();
   // the emptiest quarter around you (ties picked at random)
   const n = [0, 0, 0, 0]; for (const f of byState('wild')) n[mateSide(f)]++;
@@ -3283,7 +3304,7 @@ function nestHasRoom(m) {
 function updateMate(dt) {
   // a wild one you've left far behind is taken away (the loop below puts her back near you), unless you can see her
   const lim = (mateFar() + MATE_DROP) * CELL;
-  state.females = state.females.filter(f => f.st !== 'wild' || Math.hypot(f.x - player.x, f.y - player.y) <= lim || onScreen(f.x, f.y));
+  state.females = state.females.filter(f => f.st !== 'wild' || !state.ventured || Math.hypot(f.x - player.x, f.y - player.y) <= lim || onScreen(f.x, f.y));
   let wild = byState('wild').length;
   while (wild++ < WILD_N) spawnMate();
   let lead = player, k = 0;
@@ -3470,6 +3491,28 @@ function onFallLanded(f) {
 function chip(x, y, c) {
   parts.push({ x, y, vx: (Math.random() - .5) * 160, vy: -Math.random() * 160 - 40, life: 0.6 + Math.random() * 0.4, t: 0, c, s: 2 + Math.random() * 3 });
 }
+// ---------- venture forth ----------
+// The edge of the safe zone is a wall until the player chooses to cross it. Walking into it opens #venture: "Stay
+// safe" closes the popup (it comes back after the player has stepped VENT_REARM px inside and returns), "Venture
+// forth" sets state.ventured, which is what ends the zone (see the quiet woods). The game doesn't pause for it.
+const VENT_PAD = 14, VENT_REARM = 50, ventEl = document.getElementById('venture');
+let ventArmed = true;
+const setVenture = open => ventEl.classList.toggle('hidden', !open);
+function holdInZone() {
+  if (state.ventured) return;
+  const R = zoneR() - VENT_PAD, d = Math.hypot(player.x, player.y);
+  if (d > R) { player.x *= R / d; player.y *= R / d; if (ventArmed) { ventArmed = false; setVenture(true); } }
+  else if (d < R - VENT_REARM) { ventArmed = true; if (d < R - 2 * VENT_REARM) setVenture(false); }
+}
+function ventureForth() {
+  setVenture(false); if (state.ventured) return;
+  state.ventured = true;
+  floatText(player.x, player.y - 80, '⚠️ The safe zone is gone. Enemies roam now.', '#ffd0a0', 20);
+  save();
+}
+document.getElementById('ventStay').onclick = () => setVenture(false);
+document.getElementById('ventGo').onclick = ventureForth;
+
 function floatText(x, y, s, c, size) { texts.push({ x, y, s, c, size: size || 16, t: 0 }); }
 
 function moveCollide(e, nx, ny, rad) {
@@ -3512,6 +3555,7 @@ function update(dt) {
     player.a = Math.atan2(my, mx);
     player.walk += dt * sp * 0.08;
   }
+  holdInZone();
   state.px = player.x; state.py = player.y;
 
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
@@ -4863,7 +4907,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
