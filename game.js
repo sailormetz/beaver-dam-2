@@ -1094,8 +1094,48 @@ function section(id, title, openByDefault) {
   upsEl.appendChild(el);
   return el.querySelector('.secBody');
 }
-const secFam = section('fam', '🦫 Family', true), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Warriors', true), secArch = section('arch', '🏹 Archers', true), secDemo = section('demo', '🧨 Demolition', true),
+const secFam = section('fam', '🦫 Family', true), secStats = section('stats', '📊 Stats', false), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Warriors', true), secArch = section('arch', '🏹 Archers', true), secDemo = section('demo', '🧨 Demolition', true),
   secDam = section('dam', '🏗️ This Dam', false);
+// Stats: what one beaver of each job does at each maturity, with the upgrades bought so far (the owner asked for
+// it). Everything is read from the same functions the game uses, so it can't drift from play.
+function refreshStats() {
+  const n1 = v => v >= 100 ? fmt(Math.round(v)) : String(Math.round(v * 10) / 10), sec = v => (Math.round(v * 100) / 100) + 's';
+  const A3 = f => [0, 1, 2].map(a => f({ age: a }, a));
+  const c = chopHand(), R = blastReach();
+  const units = [
+    ['worker', '🪓 Workers', `${TR.chop.tiers[tierOf('chop')][1]} ${stepOf('chop')}/${TIER_L} · ${TR.haul.tiers[tierOf('haul')][1]} ${stepOf('haul')}/${TIER_L}`, [
+      ['Health', A3(b => BUDDY_HP * ageX(b))],
+      ['Chop a swing' + (c.n > 1 ? ` (${c.n} trees)` : ''), A3(b => n1(c.dmg * ageX(b)))],
+      ['A swing every', A3(b => sec(c.cd / ageSpd(b)))],
+      ['Chop a second', A3(b => n1(c.dmg * ageX(b) * ageSpd(b) / c.cd))],
+      ['Load', A3(b => fmt(capOf(b)))],
+      ['Haul speed vs you', A3((b, a) => Math.round(KIT_SPEED * HAUL_X[a] / SPEED * 100) + '%')]]],
+    ['warrior', '🗡️ Warriors', `${TR.arms.tiers[tierOf('arms')][1]} ${stepOf('arms')}/${TIER_L} · ${TR.armor.tiers[tierOf('armor')][1]} ${stepOf('armor')}/${TIER_L}`, [
+      ['Health', A3(b => fmt(armorHp() * ageX(b)))],
+      ['Damage a jab', A3(b => n1(jabDmg() * ageX(b)))],
+      ['A jab every', A3(b => sec(JAB_CD / ageSpd(b)))],
+      ['Damage a second', A3(b => n1(jabDmg() * ageX(b) * ageSpd(b) / JAB_CD))]]],
+    ['archer', '🏹 Archers', `${TR.bow.tiers[tierOf('bow')][1]} ${stepOf('bow')}/${TIER_L} · ${TR.garb.tiers[tierOf('garb')][1]} ${stepOf('garb')}/${TIER_L}`, [
+      ['Health', A3(b => fmt(garbHp() * ageX(b)))],
+      ['Damage a shot', A3(b => n1(bowDmg() * ageX(b)))],
+      ['A shot every', A3(b => sec(BOW_CD / ageSpd(b)))],
+      ['Damage a second', A3(b => n1(bowDmg() * ageX(b) * ageSpd(b) / BOW_CD))],
+      ['Range', A3(() => Math.round(BOW_RANGE / CELL * M_PER_CELL) + ' m')]]],
+    ['demo', '🧨 Demolition', `${TR.blast.tiers[tierOf('blast')][1]} ${stepOf('blast')}/${TIER_L}`, [
+      ['Health', A3(b => BUDDY_HP * ageX(b))],
+      ['Cliff damage a throw', A3(b => n1(demoDmg() * ageX(b)))],
+      ['A throw every', A3(b => sec(DEMO_CD / ageSpd(b)))],
+      ['Throws to open a block', A3(b => Math.ceil(CLIFF_HP / (demoDmg() * ageX(b))))],
+      ['Spills out', A3(() => R + (R > 1 ? ' blocks' : ' block'))]]],
+  ];
+  statsEl.innerHTML = units.map(([job, title, tools, rows]) => `<div class="stCard"><div class="stHd"><b>${title}</b><small>${tools}</small></div><table class="stTb">
+    <tr><th></th>${AGES.map(g => `<th>${g[2]}</th>`).join('')}</tr>
+    <tr class="stHave"><td>You have</td>${[0, 1, 2].map(a => `<td>${ageN(job, a)}</td>`).join('')}</tr>
+    ${rows.map(([nm, v]) => `<tr><td>${nm}</td>${v.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')
+    + '<div class="stNote">One beaver of each kind, with the upgrades you have now.</div>';
+}
+const statsEl = document.createElement('div');
+secStats.appendChild(statsEl);
 // Family: who's in the family and what they do
 const famEl = document.createElement('div');
 famEl.className = 'fam';
@@ -1300,6 +1340,7 @@ function refreshUI() {
   refreshKits(fs, capN);
   // section badges: how many things you could buy right now
   const canBuy = list => list.filter(b => !b.disabled).length;
+  if (!document.getElementById('panel').classList.contains('hidden')) refreshStats();
   const badge = (id, n, extra = '') => { $('sb_' + id).textContent = (n ? `${n} ⬆` : '') + extra; };
   const ub = id => btns[UPS.findIndex(u => u.id === id)];
   const tb = job => trackCards.filter((el, i) => TRACKS[i].job === job).map(el => el.querySelector('.tBuy'));
