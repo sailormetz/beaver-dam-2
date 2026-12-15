@@ -203,7 +203,7 @@ With those values:
 | Distance (cells) | 27 | 57 | 147 | 267 | 507 | 987 | 1,987 |
 |---|---|---|---|---|---|---|---|
 | Threat | 1 (0 for trees) | 1 | 2.8 | 4.8 | 8 | 13.5 | 23 |
-| Wolves a night (brown / gray / white) | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 2 / 0 | 1 / 7 / 0 | 0 / 0 / 11 | 0 / 0 / 16 | 0 / 0 / 26 |
+| Wolves a night (brown / gray / white) | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 2 / 0 | 1 / 8 / 0 | 0 / 0 / 12 | 0 / 0 / 17 | 0 / 0 / 27 |
 | Zombies a horde | none | none | 12 | 16 | 22 | 33 | 45 (the cap) |
 
 In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 170 / 305 / 470 / 850 / 1,520 / 2,555 m from the start.

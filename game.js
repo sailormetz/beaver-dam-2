@@ -777,7 +777,7 @@ const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 
 const SPEED = 214;
 const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED * 0.94, WASP_PACE = SPEED / 196;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 100;
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 a point of threat: 5 in threat 1 (the owner's; it was 3 + 1)
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
@@ -817,7 +817,7 @@ const jabDmg = () => spearDmg();
 const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240, EAGLE_CHUNK = 20;
 const eagles = [];
 const deadEagles = new Map(); // territory key -> time killed
-let nightSpawned = false, warned = false, hordeTwo = false;
+let nightSpawned = false, warned = false, hordeTwo = false, packCd = 0;
 const isNight = () => state.cycle >= DAY_LEN;
 // 0 = full day, 1 = full night, with a 6s dusk/dawn fade
 function darkness() {
@@ -2111,7 +2111,7 @@ function faint() {
 const canSleep = () => isNight() && state.cycle < CYCLE - SLEEP_LEFT && inSafeZone(player.x, player.y);
 function sleepNight() {
   if (!canSleep()) return;
-  state.cycle = CYCLE - SLEEP_LEFT; nightSpawned = true; hordeTwo = true;
+  state.cycle = CYCLE - SLEEP_LEFT; nightSpawned = true; hordeTwo = true; packCd = PACK_EVERY;
   floatText(player.x, player.y - 70, '😴 You sleep through the night...', '#c9d6ff', 18);
   save();
 }
@@ -2124,7 +2124,13 @@ function updateCycle(dt) {
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
   const quiet = !state.ventured; // the safe zone still stands: no pack, no horde. Venture forth at night and they come then
-  if (isNight() && !nightSpawned && !quiet) { spawnPack(); spawnHorde(); }
+  if (isNight() && !nightSpawned && !quiet) { spawnPack(); spawnHorde(); packCd = PACK_EVERY; }
+  // Packs keep coming all night (the owner's rule): one pack at a time, and a new one PACK_EVERY (60) seconds after
+  // the last wolf of the pack before it is dead or gone. The clock only runs while no wolf is out.
+  else if (isNight() && !quiet) {
+    if (wolves.some(w => !w.leaving)) packCd = PACK_EVERY;
+    else if ((packCd -= dt) <= 0) { spawnPack(); packCd = PACK_EVERY; }
+  }
   if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // a second horde at midnight
   if (wasNight && !isNight()) {
     nightSpawned = false; warned = false; hordeTwo = false;
