@@ -110,7 +110,7 @@ const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
 // HOME_GROW (200), doubling (it tripled). See damGrowCost.
 // Grows rise GROW_G (1.5) a level at every dam, and the home dam's first is 100 (they doubled, from 200, until the
 // owner found the first dam slow to get going).
-const DAM_BASE = 3000, HOME_GROW = 100, GROW_G = 1.5;
+const DAM_BASE = 3000, HOME_GROW = 50, GROW_G = 1.5; // the home dam's first Grow: 50 (the owner's; it was 100, and 200 before)
 const damBuildCost = i => DAM_BASE * Math.pow(2, i);        // the i-th dam you build (0-based)
 const outpostCost = () => damBuildCost(outposts.length);
 const totalLv = () => state.lv.dam + outposts.reduce((n, o) => n + o.lv, 0);
