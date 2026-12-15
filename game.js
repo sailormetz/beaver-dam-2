@@ -3246,6 +3246,9 @@ const LITTER = 1; // kits a female has
 // Spare population not already spoken for by a nest. A female can only nest while this covers her kit (the owner's
 // rule: lead as many as you like, deposit only as many as you have room for); the rest go back to the wild.
 const nestRoom = () => famRoom() - LITTER * byState('nest').length;
+// NEST_OVER (2) females may nest past that and wait (the owner's rule): their kits start once room frees up
+// (nestHasRoom holds their timers). Any more go back to the wild.
+const NEST_OVER = 2;
 // nests are served in order: each one needs room for her own kit on top of the ones ahead of her
 function nestHasRoom(m) {
   const ahead = byState('nest').indexOf(m);
@@ -3286,10 +3289,10 @@ function updateMate(dt) {
       }
       lead = m; k++;
       const home = damAt(m.x, m.y);
-      if (home && Math.hypot(m.x - home.x, m.y - home.y) < home.r - 10 && nestRoom() < LITTER) {
-        // no spare population for her kit: she can't nest, so she goes back to the wild (the owner's rule; for a
+      if (home && Math.hypot(m.x - home.x, m.y - home.y) < home.r - 10 && nestRoom() + NEST_OVER * LITTER < LITTER) {
+        // no spare population for her kit and NEST_OVER already waiting: she goes back to the wild (the owner's rule; for a
         // moment they kept following instead). She walks off like a mother after a birth; a new wild one appears.
-        floatText(m.x, m.y - 40, '🦫 No room for her kit: she heads back to the wild', '#ffd678', 14);
+        floatText(m.x, m.y - 40, '🦫 The dam is full: she heads back to the wild', '#ffd678', 14);
         leavers.push({ x: m.x, y: m.y, a: Math.atan2(m.y - home.y, m.x - home.x), walk: 0, moving: true, chomp: 0, bow: true, t: 0 });
         state.females.splice(state.females.indexOf(m), 1);
         refreshUI(); save();
@@ -3301,7 +3304,7 @@ function updateMate(dt) {
         m.st = 'nest'; m.t = 0; m.nx = home.x + Math.cos(ang) * 92; m.ny = home.y + 30 + Math.sin(ang) * 40;
         const quick = state.quick < QUICK_KITS && famRoom() > 0;
         if (quick) { state.quick++; m.t = GESTATION; }
-        floatText(home.x, home.y - 60 - taken * 22, quick ? `🪺 She's nesting! A kit right away` : taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
+        floatText(home.x, home.y - 60 - taken * 22, quick ? `🪺 She's nesting! A kit right away` : !nestHasRoom(m) ? `🪺 She'll wait: her kit starts when there's room` : taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
         refreshUI(); save();
       }
     } else if (m.st === 'nest') {
