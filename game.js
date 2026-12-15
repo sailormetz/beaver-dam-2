@@ -659,24 +659,12 @@ const BOW_RANGE = 230, BOW_CD = 1.5, ARROW_SPEED = 640;
 const isFighter = b => b.job === 'warrior' || b.job === 'archer';
 const JOBS = ['idle', 'worker', 'warrior', 'archer', 'demo']; // the order jobs are saved in (new ones go on the end)
 const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer', demo: 'blaster' };
-// Warriors surround a foe: RING_N evenly spaced slots in reach (RING_R out), extras wait on an outer
-// ring. FOE_GUARD caps jabs per foe to about one per slot per second, however many crowd in.
-const RING_N = 6, RING_R = 38, RING_OUT_R = 74, FOE_GUARD = 0.16;
-// Slot around `foe` for warrior b: attackers are ordered by where they stand around it, so nobody
-// has to cross through it, and spread evenly from a fixed base angle (so the ring doesn't spin).
-function ringSlot(b, foe) {
-  const ring = buddies.filter(o => o === b || (o.job === 'warrior' && !o.down && o.foe === foe && Math.hypot(o.x - foe.x, o.y - foe.y) < 220));
-  if (foe.ringBase === undefined) foe.ringBase = Math.atan2(b.y - foe.y, b.x - foe.x);
-  const rel = o => ((Math.atan2(o.y - foe.y, o.x - foe.x) - foe.ringBase) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-  // the closest RING_N get the inner ring; the rest queue outside
-  ring.sort((p, q) => Math.hypot(p.x - foe.x, p.y - foe.y) - Math.hypot(q.x - foe.x, q.y - foe.y));
-  const inner = ring.slice(0, RING_N), outer = ring.slice(RING_N);
-  const mine = inner.includes(b) ? inner : outer;
-  mine.sort((p, q) => rel(p) - rel(q));
-  const n = mine.length, i = mine.indexOf(b), R = mine === inner ? RING_R : RING_OUT_R;
-  const ang = foe.ringBase + (i + 0.5) * Math.PI * 2 / n;
-  return [foe.x + Math.cos(ang) * R, foe.y + Math.sin(ang) * R];
-}
+// Combat is kept plain on purpose (the owner's call: simplify, then build up only what works smoothly). Warriors
+// and melee foes walk straight at each other, stop when in reach and trade blows. MELEE is the one reach for all
+// of them (a warrior's jab, a wolf's or zombie's bite, a hunter's club), and everyone stops MELEE_STOP short of its
+// target, so nobody chases anybody. There is NO knockback anywhere, no lunge, and no ring of slots round a foe
+// (ringSlot is gone: it made fights wander). FOE_GUARD still caps jabs on one foe to about six a second.
+const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
 const CLIFF_HP = 100;                                        // a cliff block's HP (workers chip it with picks)
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (not saved: a half-eaten block heals on reload)
 const cost = (u, l) => Math.ceil(UP_X * u.base * Math.pow(u.g, l));
@@ -1899,6 +1887,7 @@ function hurtBeaver(t, amt, src) {
   if (t === player) { hurtPlayer(amt); return; }
   t.hp -= amt;
   floatText(t.x, t.y - 26, '-' + amt, '#ff5a4a', 14);
+  if (t.job === 'archer' && src) t.backT = ARCHER_BACK;
   if (t.hp <= 0) killKit(t);
   else if (!t.down && t.job !== 'warrior' && t.hp <= maxHpOf(t) * WOUNDED) { // warriors never limp home: they fight until dead (the owner's rule; the retreat stance is how you pull them out)
     t.down = true; t.target = null; floatText(t.x, t.y - 44, JOB_NM[t.job] + ' wounded! limping home', '#ff8a6b', 13); }
@@ -2013,8 +2002,6 @@ function hitEagle(e, amt, from) {
 
 function hitWolf(w, amt, from) {
   w.hp -= amt; w.hurt = 0.18;
-  const dx = w.x - from.x, dy = w.y - from.y, d = Math.hypot(dx, dy) || 1;
-  w.vx += dx / d * 120; w.vy += dy / d * 120; w.lungeT = 0;
   floatText(w.x, w.y - 30, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 3; i++) chip(w.x, w.y - 8, '#7a7e88');
   if (w.hp > 0) return;
@@ -2183,7 +2170,7 @@ function updateHunters(dt) {
   for (const h of hunters) {
     h.hurt = Math.max(0, h.hurt - dt); h.t += dt; h.clubCd = (h.clubCd || 0) - dt; h.club = Math.max(0, (h.club || 0) - dt * 4);
     if (h.clubCd <= 0 && h.st !== 'watch') {
-      let near = null, nd = 55;
+      let near = null, nd = MELEE;
       for (const t of targets) { const d = Math.hypot(t.x - h.x, t.y - h.y); if (d < nd) { nd = d; near = t; } }
       if (near) { h.clubCd = CLUB_CD; h.club = 1; h.a = Math.atan2(near.y - h.y, near.x - h.x); hurtBeaver(near, CLUB_DMG, h); floatText(h.x, h.y - 40, 'WHACK!', '#ffd0a0', 13); }
     }
@@ -2309,10 +2296,7 @@ function warriorAI(b, dt) {
   b.foe = kind === 'wasp' ? null : foe;
   let tx, ty, reach;
   if (foe && kind === 'wasp') { tx = foe.x; ty = foe.y; reach = 30; }
-  else if (foe) { // close in on its own slot in a ring around the foe
-    if (Math.hypot(foe.x - b.x, foe.y - b.y) > 160) { tx = foe.x; ty = foe.y; reach = 40; }
-    else { [tx, ty] = ringSlot(b, foe); reach = 6; }
-  }
+  else if (foe) { tx = foe.x; ty = foe.y; reach = MELEE_STOP; } // walk straight at it and stop in reach
   // (warriors used to run to guard whoever a high eagle was hunting; it looked like running away from the eagle, and
   // the owner had it removed: they hold their ranks until it swoops)
   if (!foe) {
@@ -2323,9 +2307,14 @@ function warriorAI(b, dt) {
   const lag = foe ? 0 : Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
   kitWalk(b, tx, ty, spd * (fromP > 350 ? 1.6 : 1) * (1 + 0.7 * lag), dt, reach);
   if (foe && (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60)) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
+  if (foe) for (const o of buddies) { // fighting warriors shuffle apart a little, so they don't stand inside each other
+    if (o === b || o.job !== 'warrior' || !o.foe) continue;
+    const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy);
+    if (d > 0 && d < 20) { b.x += dx / d * 40 * dt; b.y += dy / d * 40 * dt; }
+  }
   if (!foe && !b.moving) b.a += angTo(b.a, b.escortA) * Math.min(1, 6 * dt); // in its place: turn to face the way you face
   const fd = foe ? Math.hypot(foe.x - b.x, foe.y - b.y) : Infinity;
-  if (foe && b.jabCd <= 0 && fd < (kind === 'wasp' ? 32 : 46) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
+  if (foe && b.jabCd <= 0 && fd < (kind === 'wasp' ? 32 : MELEE) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
       && (kind === 'wasp' || !(foe.guardT > now))) { // no gang-jabbing: one jab per FOE_GUARD per foe
     b.jabCd = JAB_CD / ageSpd(b); b.jab = 1;
     if (kind !== 'wasp') foe.guardT = now + FOE_GUARD;
@@ -2335,8 +2324,10 @@ function warriorAI(b, dt) {
   if (Math.hypot(b.x - player.x, b.y - player.y) > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
 }
 // ---------- archers ----------
-// An archer closes to bow range, then stands and shoots. It doesn't back away: whatever reaches it gets to bite,
-// and with a third of a warrior's health that's soon over. So it wants warriors in front to hold the foe.
+// An archer walks in until the foe is in range and in a clear line, then stands and shoots. It gives ground only
+// when something lands a hit on it: hurtBeaver sets b.backT, and for ARCHER_BACK seconds it runs toward the player
+// (never away from the family), then turns and shoots again.
+const ARCHER_BACK = 0.9;
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
 const foeAlive = f => zombies.includes(f) || wolves.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
 function archerAI(b, dt) {
@@ -2353,6 +2344,8 @@ function archerAI(b, dt) {
     const fd = Math.hypot(foe.x - b.x, foe.y - b.y), los = clearLine(b.x, b.y, foe.x, foe.y, 4);
     // walk in until well inside range, then hold until the foe gets out of it again (so it doesn't dither at the edge)
     if (fd > BOW_RANGE || !los) b.closing = true; else if (fd < BOW_RANGE * 0.8) b.closing = false;
+    b.backT = (b.backT || 0) - dt;
+    if (b.backT > 0) { kitWalk(b, player.x, player.y, FIGHTER_SPEED * 1.2, dt, 40); return; } // just been hit: fall back toward you
     if (b.closing) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, 30); else b.moving = false;
     if (!b.moving || fd < BOW_RANGE) b.a += angTo(b.a, Math.atan2(foe.y - b.y, foe.x - b.x)) * Math.min(1, 12 * dt);
     if (b.jabCd <= 0 && fd < BOW_RANGE + 12 && los) {
@@ -2545,7 +2538,7 @@ function hitZombie(z, amt, from) {
   if (Math.random() < 0.4) floatText(z.x, z.y - 44, '🧟 down!', '#d4f5a8', 15);
   if (z.night && !zombies.some(o => o.night) && isNight()) floatText(player.x, player.y - 90, '🗡️ The horde is beaten!', '#fff3a0', 22);
 }
-const ZOMBIE_REACH = 44; // how close a zombie bites from: just past the warriors' ring (RING_R 38)
+const ZOMBIE_REACH = MELEE; // the same reach as everyone
 function updateZombies(dt) {
   if (!zombies.length) return;
   const targets = beaverTargets();
@@ -2796,7 +2789,6 @@ function igniteTree(t) {
 function hitBeast(e, amt, from) {
   if (e.kind === 'gator' && e.st === 'lurk') return; // underwater: can't be reached
   e.hp -= amt; e.hurt = 0.18; e.taken = (e.taken || 0) + amt;
-  if (from && from !== e && e.kind !== 'bear') { const dx = e.x - from.x, dy = e.y - from.y, d = Math.hypot(dx, dy) || 1; e.vx += dx / d * 60; e.vy += dy / d * 60; }
   floatText(e.x, e.y - 34, '-' + fmt(amt), '#ffd0a0', 13);
   for (let i = 0; i < 2; i++) chip(e.x, e.y - 8, e.kind === 'gator' ? '#4f6b3a' : '#6b4a2a');
   if (e.hp > 0) return;
@@ -2886,10 +2878,6 @@ function updateBeasts(dt) {
         tx = e.target.x; ty = e.target.y; sp = B.sp;
         if (Math.hypot(tx - e.x, ty - e.y) < B.r + 16 && e.biteCd <= 0) {
           e.biteCd = B.cd; e.bite = 1; hurtBeaver(e.target, B.dmg, e);
-          if (e.kind === 'bear') { // a swipe that sends you flying
-            const t = e.target, dx = t.x - e.x, dy = t.y - e.y, d = Math.hypot(dx, dy) || 1;
-            moveCollide(t, t.x + dx / d * 60, t.y + dy / d * 60, 12);
-          }
         }
       } else { e.walk += dt * 0.2; tx = e.hx + Math.cos(e.walk + i) * 150; ty = e.hy + Math.sin(e.walk + i) * 150; }
     }
@@ -3187,9 +3175,8 @@ function updateWolves(dt) {
       if (w.target) {
         tx = w.target.x; ty = w.target.y;
         const d = Math.hypot(tx - w.x, ty - w.y);
-        if (d < 120 && w.lungeCd <= 0) { w.lungeT = 0.5; w.lungeCd = 2.2; }
-        if (w.lungeT > 0) sp = WOLF_LUNGE;
-        if (d < 26 && w.biteCd <= 0) biteBeaver(w, w.target);
+        if (d < MELEE_STOP) sp = 0;                      // in reach: stand and bite (no lunge any more)
+        if (d < MELEE && w.biteCd <= 0) biteBeaver(w, w.target);
       } else {
         // nobody to eat: prowl around the edge of the dam's safe zone
         w.orbit += dt * 0.35;
@@ -3201,14 +3188,16 @@ function updateWolves(dt) {
       }
     }
     // spacing within the pack
+    let sx = 0, sy = 0; // a capped nudge on its velocity (it used to move the spot the wolf was running to)
     for (const o of wolves) {
       if (o === w) continue;
       const dx = w.x - o.x, dy = w.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 34) { tx += dx / d * 40; ty += dy / d * 40; }
+      if (d > 0 && d < 30) { sx += dx / d * (1 - d / 30); sy += dy / d * (1 - d / 30); }
     }
+    const sl = Math.hypot(sx, sy); if (sl > 1) { sx /= sl; sy /= sl; }
     const dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy) || 1;
-    w.vx += (dx / d * sp - w.vx) * Math.min(1, dt * 6);
-    w.vy += (dy / d * sp - w.vy) * Math.min(1, dt * 6);
+    w.vx += (dx / d * sp + sx * 40 - w.vx) * Math.min(1, dt * 6);
+    w.vy += (dy / d * sp + sy * 40 - w.vy) * Math.min(1, dt * 6);
     const wade = inWaterAt(w.x, w.y) ? WOLF_WADE : 1;
     moveCollide(w, w.x + w.vx * wade * dt, w.y + w.vy * wade * dt, 12);
     // wolves won't set foot in the dam's safe zone
