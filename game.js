@@ -593,7 +593,9 @@ function treeAt(cx, cy) {
 // tier-up must not hand out a level), so a tier is TIER_N (6) values of l.
 const TIER_L = 5, TIER_N = TIER_L + 1, WOOD_TIERS = 5; // 5 since the owner asked for a fifth tier on every ladder (it was 4)
 const TRACKS = [
-  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 60, up: 1800,
+  // Chop's tier 1 is the owner's by hand: 50 for the first level (base 40 x UP_X), then g1 1.5x each (50, 75, 113,
+  // 169, 254); the other ladders' tier 1 still rises TRACK_G (10%).
+  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 40, g1: 1.5, up: 1800,
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
   { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 75, up: 1800,
     tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
@@ -633,7 +635,7 @@ const TRACK_G = 1.1, UP_X = 1.25, LV_START = 0.2, LV_G = 1.25;
 // TIER_R (8) times the one before. Levels: tier 1 starts at UP_X x `base`; in a later tier the first level is the
 // step that bought the tier / TIER_X (6). Each level costs TRACK_G (10%) more than the last.
 const tierUpCost = (id, T) => TR[id].up * Math.pow(TIER_R, T);                // from tier T (0-based) into the next
-const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l); return Math.ceil(isTierUp(id, l) ? tierUpCost(id, T) : T ? tierUpCost(id, T - 1) * LV_START * Math.pow(LV_G, stepOf(id, l)) : UP_X * TR[id].base * Math.pow(TRACK_G, stepOf(id, l))); };
+const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l); return Math.ceil(isTierUp(id, l) ? tierUpCost(id, T) : T ? tierUpCost(id, T - 1) * LV_START * Math.pow(LV_G, stepOf(id, l)) : UP_X * TR[id].base * Math.pow(TR[id].g1 || TRACK_G, stepOf(id, l))); };
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
 // What a level is worth, on every ladder: LV_X (10%) of the tier's starting value, added each level (not compounded),
 // so a tier at 5/5 is 1.5x its start: Chop goes 1, 1.1 ... 1.5, then 3, 3.3 ... 4.5. The owner's rule; it was 15% compounding
