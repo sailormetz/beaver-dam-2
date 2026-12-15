@@ -3303,13 +3303,13 @@ function update(dt) {
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * (stormIs('S') ? 1 - 0.5 * stormAt(b.x, b.y) : 1) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
-    // a fighter with a foe in reach doesn't lie down for the nap: stepping into a dam ring mustn't end a fight
-    const nap = napDam && !(isFighter(b) && !b.down && !noFight() && pickFoe(b, false)[0]);
-    if (b.down || nap || b.job === 'idle') {
+    // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
+    if (b.down || napDam || b.job === 'idle') {
       // go home to a dam: wounded kits until fully healed, unassigned ones until given work (both to the nearest dam),
       // and everyone else while you are inside a dam (to that dam: see the nap)
       const idx = buddies.indexOf(b), ang = idx * 2.4 + 0.6, rr = 20 + (idx % 4) * 13;
-      const hd = b.down || b.job === 'idle' || !nap ? nearestDam(b.x, b.y) : napDam;
+      const hd = b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
+      b.foe = null;
       const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
       b.target = null;
       kitWalk(b, hx, hy, b.down ? 140 : 190, dt);
@@ -4201,7 +4201,7 @@ function draw() {
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
     const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
     drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
-    if (b.down || (b.job !== 'idle' && napDam && !b.moving && !b.foe)) {
+    if (b.down || (b.job !== 'idle' && napDam && !b.moving)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
     } else if (b.hp < maxHpOf(b)) {
