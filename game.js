@@ -545,14 +545,18 @@ const TRACK_G = 1.1, TIER_X = 6, UP_X = 1.25;
 const tierUpCost = (id, T) => TR[id].up * Math.pow(TIER_R, T);                // from tier T (0-based) into the next
 const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l); return Math.ceil(isTierUp(id, l) ? tierUpCost(id, T) : (T ? tierUpCost(id, T - 1) / TIER_X : UP_X * TR[id].base) * Math.pow(TRACK_G, stepOf(id, l))); };
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
+// What a level is worth, on every ladder: LV_X (10%) of the tier's starting value, added each level (not compounded),
+// so a tier at 5/5 is 1.5x its start: Chop goes 1, 1.1 ... 1.5, then 3, 3.3 ... 4.5. The owner's rule; it was 15% compounding
+// (2x a tier), which made cheap levels far too strong.
+const LV_X = 0.1, lvX = l => 1 + LV_X * (l % TIER_N);
 // Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. +15% damage a level inside a tier.
 const CHOP = [[1, 0.45, 1], [3, 0.45, 1], [9, 0.45, 1], [25, 0.45, 1], [60, 0.45, 2], [140, 0.45, 2], [320, 0.3, 3]];
-const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * Math.pow(1.15, l % TIER_N), cd: c[1], n: c[2] }; };
+const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * lvX(l), cd: c[1], n: c[2] }; };
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
 // Haul, per hand tier: what one worker carries. +16% a level inside a tier.
 const HAUL = [8, 28, 90, 280, 800, 2200, 6000];
-const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * Math.pow(1.16, l % TIER_N)); };
+const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * lvX(l)); };
 // The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_X × a
 // kit's pace: kits 1.25×, teens 1.75×, adults 2.25×, the same both ways. There is no slowdown for the load any
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
@@ -563,7 +567,7 @@ const HAUL_X = [1.25, 1.75, 2.25];
 // a second. What a blast has left over after its block spills into the cliff blocks around it, nearest first, as
 // far as blastReach() blocks out (1 at first, +1 a tier).
 const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600]; // +15% a level inside a tier now (5 levels a tier)
-const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * Math.pow(1.1, l % TIER_N); }; // 10% a level: 15% x 5 levels would pass the next tier's stick
+const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * lvX(l); };
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
@@ -582,12 +586,15 @@ const popCap = () => POP_BASE + totalLv() * POP_PER;
 //   archers are the damage:  BOW_DMG 2× the damage,   BOW_HP 0.5× the health (shot 20 → 98, 40 → 247 HP)
 // So an archer hits about 3× as hard as a warrior and has a third of the health, level for level.
 const WAR_DMG = 0.7, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5;
-const baseDmg = l => 10 + 2 * l + 5 * Math.floor(l / TIER_N), baseHp = l => 80 + 12 * l + 30 * Math.floor(l / TIER_N); // a level is worth twice what it was: there are half as many a tier
+// The baseline by tier (the start of each), a level adding LV_X of it like every other ladder. They were straight
+// lines (10 + 2 a level + 5 a tier; 80 + 12 + 30); the tiers are spaced so 5/5 of one stays under the next.
+const F_DMG = [10, 20, 35, 60, 100, 160, 250], F_HP = [80, 160, 280, 480, 800, 1300, 2000];
+const baseDmg = l => F_DMG[Math.floor(l / TIER_N)] * lvX(l), baseHp = l => F_HP[Math.floor(l / TIER_N)] * lvX(l);
 const n1 = v => +v.toFixed(1);
 const spearDmg = (l = state.lv.arms) => n1(WAR_DMG * baseDmg(handLv('arms', l)));
-const armorHp = (l = state.lv.armor) => Math.round(WAR_HP * baseHp(l));
+const armorHp = (l = state.lv.armor) => Math.round(WAR_HP * baseHp(handLv('armor', l)));
 const bowDmg = (l = state.lv.bow) => n1(BOW_DMG * baseDmg(handLv('bow', l)));
-const garbHp = (l = state.lv.garb) => Math.round(BOW_HP * baseHp(l));
+const garbHp = (l = state.lv.garb) => Math.round(BOW_HP * baseHp(handLv('garb', l)));
 // Archers stand off and shoot: anything within BOW_RANGE and in a clear line (cliffs block it), one arrow every
 // BOW_CD seconds, flying at ARROW_SPEED. Arrows reach an eagle at any height, and one shot drops a wasp (the owner asked for archers to shoot them; they used to ignore wasps).
 const BOW_RANGE = 230, BOW_CD = 1.5, ARROW_SPEED = 640;

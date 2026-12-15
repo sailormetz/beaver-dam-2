@@ -46,17 +46,19 @@ Every job has its own ladders, and every ladder is the same shape: **7 tiers of 
 | 🧣 **Armor** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
 | 🧨 **Blast** (demolition) | Firecracker | Dynamite stick | Twin sticks | Dynamite bundle | Powder keg | Nitro flask | Nitro barrel |
 
+**Every level adds 10% of what its tool starts with**, so a tool at 5/5 is one and a half times as good as when it was new (teeth chop 1, then 1.1, 1.2 … 1.5; the flint hatchet 3, 3.3 … 4.5).
+
 What the four wood tiers do, and what they cost. **These numbers are placeholders**: they will be redone together with the trees' and enemies' numbers.
 
-| Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds | First level of each tier costs 🪵 | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
+| Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds, in tiers 1 / 2 / 3 / 4 | First level of each tier costs 🪵 | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
 |---|---|---|---|---|---|
-| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +15% | 75 · 300 · 2,400 · 19,200 | 1,800 · 14,400 · 115,200 | 265,567 |
-| 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +16% | 94 · 300 · 2,400 · 19,200 | 1,800 · 14,400 · 115,200 | 265,683 |
-| 🗡️ Weapon (warriors) | 7 / 18.9 / 30.8 / 42.7 a jab (49.7 at the top) | +1.4 | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
-| 🛡️ Armor (warriors) | 120 / 273 / 426 / 579 HP (669 at the top) | +18 | 313 · 667 · 5,334 · 42,667 | 4,000 · 32,000 · 256,000 | 591,033 |
-| 🏹 Weapon (archers) | 20 / 54 / 88 / 122 a shot (142 at the top) | +4 | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
-| 🧣 Armor (archers) | 40 / 91 / 142 / 193 HP (223 at the top) | +6 | 313 · 667 · 5,334 · 42,667 | 4,000 · 32,000 · 256,000 | 591,033 |
-| 🧨 Blast | 20 / 36 / 65 / 115 cliff damage a throw; leftover damage spills 1 / 2 / 3 / 4 blocks out | +10% | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
+| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +0.1 / 0.3 / 0.9 / 2.5 | 75 · 300 · 2,400 · 19,200 | 1,800 · 14,400 · 115,200 | 265,567 |
+| 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +0.8 / 2.8 / 9 / 28 | 94 · 300 · 2,400 · 19,200 | 1,800 · 14,400 · 115,200 | 265,683 |
+| 🗡️ Weapon (warriors) | 7 / 14 / 24.5 / 42 a jab (63 at the top) | +0.7 / 1.4 / 2.45 / 4.2 | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
+| 🛡️ Armor (warriors) | 120 / 240 / 420 / 720 HP (1,080 at the top) | +12 / 24 / 42 / 72 | 313 · 667 · 5,334 · 42,667 | 4,000 · 32,000 · 256,000 | 591,033 |
+| 🏹 Weapon (archers) | 20 / 40 / 70 / 120 a shot (180 at the top) | +2 / 4 / 7 / 12 | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
+| 🧣 Armor (archers) | 40 / 80 / 140 / 240 HP (360 at the top) | +4 / 8 / 14 / 24 | 313 · 667 · 5,334 · 42,667 | 4,000 · 32,000 · 256,000 | 591,033 |
+| 🧨 Blast | 20 / 36 / 65 / 115 cliff damage a throw; leftover damage spills 1 / 2 / 3 / 4 blocks out | +2 / 3.6 / 6.5 / 11.5 | 375 · 834 · 6,667 · 53,334 | 5,000 · 40,000 · 320,000 | 738,694 |
 
 Each Chop tier also adds a 3% chance that a falling tree knocks the next one over.
 
