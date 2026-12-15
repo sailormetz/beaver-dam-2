@@ -2505,16 +2505,27 @@ function foesNear(x, y, r) {
   return out;
 }
 // air: an arrow can hit an eagle at any height
-// Aggro, kept simple (the owner asked): a foe goes for whoever hits it. A warrior's jab pulls it onto that warrior
-// and holds it there for AGGRO_T seconds; an archer's arrow pulls it only when no warrior holds it. So warriors in
-// the fight keep foes off the archers. Wolves, zombies and storm beasts follow this (not gators, which only take
-// swimmers); hunters and eagles pick their targets their own way.
+// Targeting, kept simple (the owner's rules), the same for every enemy:
+//  1. An enemy locks onto the first beaver it picks and stays on it until that beaver dies or reaches a dam's ring
+//     (nobody re-picks the nearest every so often any more).
+//  2. Aggro: a hit pulls it off. A warrior's jab puts it on that warrior and holds it for AGGRO_T seconds; an
+//     archer's arrow pulls it only when no warrior holds it. So warriors in the fight keep enemies off everyone else.
+// Per enemy: a hunter turns unless it has already locked its aim (the shot it telegraphed still goes where it
+// showed); a circling eagle starts hunting whoever hit it; a gator only ever takes a beaver that is swimming.
 const AGGRO_T = 4;
 function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
-  if (from && from !== player && buddies.includes(from) && !inSafeZone(from.x, from.y) && (wolves.includes(f) || zombies.includes(f) || (beasts.includes(f) && f.kind !== 'gator'))) {
-    if (from.job === 'warrior') { f.target = from; f.aggroT = now + AGGRO_T; }
-    else if (!(f.aggroT > now)) f.target = from;
+  if (from && from !== player && buddies.includes(from) && !inSafeZone(from.x, from.y) && !wasps.includes(f)) {
+    const war = from.job === 'warrior';
+    if (war || !(f.aggroT > now)) {
+      const gator = beasts.includes(f) && f.kind === 'gator', hunter = hunters.includes(f);
+      const ok = gator ? !f.hold && isWater(Math.floor(from.x / CELL), Math.floor(from.y / CELL)) : hunter ? (f.st === 'aim' || f.st === 'reload') && !f.locked : true;
+      if (ok) {
+        f.target = from;
+        if (eagles.includes(f) && f.st === 'circle') { f.st = 'hunt'; f.cd = 0.7; }
+      }
+      if (war) f.aggroT = now + AGGRO_T;
+    }
   }
   if (zombies.includes(f)) hitZombie(f, amt, from);
   else if (wolves.includes(f)) hitWolf(f, amt, from);
@@ -2585,7 +2596,7 @@ function updateZombies(dt) {
       if (Math.random() < 0.3) chip(z.x + (Math.random() - .5) * 20, z.y + 4, '#6b4a2a');
       continue;
     }
-    if (!z.target || !targets.includes(z.target) || (Math.random() < dt * 0.5 && !(z.aggroT > now))) {
+    if (!z.target || !targets.includes(z.target)) { // locked on its first pick (see hitFoe)
       z.target = null; let best = ZOMBIE_AGGRO;
       for (const t of targets) { const d = Math.hypot(t.x - z.x, t.y - z.y); if (d < best) { best = d; z.target = t; } }
     }
@@ -2857,7 +2868,7 @@ function updateBeasts(dt) {
           if (t !== player) { e.dps = (e.dps || 0) + 6 * dt; if (e.dps >= 3) { hurtBeaver(t, Math.floor(e.dps), e); e.dps -= Math.floor(e.dps); } }
         }
       } else {
-        if (!e.target || !targets.includes(e.target) || Math.random() < dt) {
+        if (!e.target || !targets.includes(e.target) || !isWater(Math.floor(e.target.x / CELL), Math.floor(e.target.y / CELL))) { // locked, until its prey leaves the water
           e.target = null; let best = B.aggro;
           for (const t of targets) { if (!isWater(Math.floor(t.x / CELL), Math.floor(t.y / CELL))) continue; /* swimmers only */ const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best) { best = d; e.target = t; } }
         }
@@ -2896,7 +2907,7 @@ function updateBeasts(dt) {
         }
       }
     } else { // wolverines and bears hunt beavers, but won't follow them out of the storm
-      if (!e.target || !targets.includes(e.target) || (Math.random() < dt * 0.5 && !(e.aggroT > now))) {
+      if (!e.target || !targets.includes(e.target)) {
         e.target = null; let best = B.aggro;
         for (const t of targets) { const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best && stormAt(t.x, t.y) > 0.05) { best = d; e.target = t; } }
       }
