@@ -194,6 +194,7 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 | `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. | 30 cells |
 | `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.75 (0.6 at first, then 0.65 and 0.7; the owner found the levels too far apart far out) |
 | `WOLF`, `ZOMBIE` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
+| `UNDEAD`, `HUNTER` | The threat where zombie hordes and hunter camps start. Below it the only enemies are wolves (night only), eagles and wasps: the owner found zombies and hunters far too advanced for threat 1. | 2, 2 |
 | `GRAY`, `WHITE` | The threat where each tougher kind of wolf starts to appear. | 2, 5 |
 | `RAMP` | How many points of threat past its milestone until a kind makes up the whole pack. | 3 |
 
@@ -203,7 +204,7 @@ With those values:
 |---|---|---|---|---|---|---|---|
 | Threat | 1 (0 for trees) | 1 | 2.8 | 4.8 | 8 | 13.5 | 23 |
 | Wolves a night (brown / gray / white) | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 2 / 0 | 1 / 7 / 0 | 0 / 0 / 11 | 0 / 0 / 16 | 0 / 0 / 26 |
-| Zombies a horde | 8 | 8 | 12 | 16 | 22 | 33 | 45 (the cap) |
+| Zombies a horde | none | none | 12 | 16 | 22 | 33 | 45 (the cap) |
 
 In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 170 / 305 / 470 / 850 / 1,520 / 2,555 m from the start.
 

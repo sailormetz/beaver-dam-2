@@ -881,6 +881,8 @@ const THREAT = {
   GRAY: 2,       // threat where gray wolves start to appear
   WHITE: 5,      // threat where white wolves start to appear
   RAMP: 3,       // points of threat past its milestone until a kind makes up the whole pack
+  UNDEAD: 2,     // threat where zombie hordes start (the owner: none in threat 1, they're too advanced for it)
+  HUNTER: 2,     // threat where hunter camps start (the same)
 };
 try {
   const q = new URLSearchParams(location.search);
@@ -2290,7 +2292,7 @@ const HUNTER_HP = 420, MUSKET_DMG = 40, CLUB_DMG = 18, CLUB_CD = 1.1, HUNTER_SIG
 // Aiming: AIM_T to fire (AIM_CLOSE within 120px). The last LOCK_T of it the aim is frozen, so that's your window to dodge.
 const AIM_T = 1.3, AIM_CLOSE = 0.8, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
-const HUNTER_CHUNK = 24, CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = PEACE_HUNTER;
+const HUNTER_CHUNK = 24, CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = Math.max(PEACE_HUNTER, THREAT.SAFE + THREAT.SPAN * Math.pow(THREAT.HUNTER, 1 / THREAT.CURVE) + 9); // cells: where threat reaches HUNTER, plus a hunter's sight
 const camps = [];   // { key, x, y, hunters: [], dead }
 const hunters = [];
 const shots = [];   // musket tracers
@@ -2797,6 +2799,7 @@ function spawnZombie(x, y, extra) {
 }
 // a horde rises out of the ground off-screen, in one clump, and shambles toward you
 function spawnHorde() {
+  if (threatHere() < THREAT.UNDEAD) return; // threat 1 has wolves, eagles and wasps only
   // the farther out, the bigger the horde
   const n = Math.min(45, 6 + Math.round(THREAT.ZOMBIE * threatHere()));
   for (let tries = 0; tries < 20; tries++) {
