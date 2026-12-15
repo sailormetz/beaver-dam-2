@@ -54,7 +54,7 @@ function hash(x, y, s) {
 // keep their stats, and the kinds between are re-read off the same curve the six made (in log scale, at sixths
 // instead of fifths). Before it: life 10 / 30 / 150 / 750 / 3,750 / 19,000, wood 2 / 6 / 22 / 80 / 300 / 1,080.
 const TYPES = [
-  { name: 'Sapling', hp: 10,    wood: 3,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
+  { name: 'Sapling', hp: 10,    wood: 2,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
   { name: 'Pine',    hp: 35,    wood: 11,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
   { name: 'Birch',   hp: 125,   wood: 45,    r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
   { name: 'Oak',     hp: 440,   wood: 170,  r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
@@ -623,7 +623,7 @@ const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
 // (2x a tier), which made cheap levels far too strong.
 const LV_X = 0.1, lvX = l => 1 + LV_X * (l % TIER_N);
 // Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. +15% damage a level inside a tier.
-const CHOP = [[1, 0.45, 1], [3, 0.45, 1], [9, 0.45, 1], [25, 0.45, 1], [60, 0.45, 2], [140, 0.45, 2], [320, 0.3, 3]];
+const CHOP = [[1, 0.45, 1], [3, 0.45, 1], [7, 0.45, 1], [25, 0.45, 1], [60, 0.45, 2], [140, 0.45, 2], [320, 0.3, 3]];
 const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * lvX(l), cd: c[1], n: c[2] }; };
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
@@ -686,7 +686,10 @@ const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
 const CLIFF_HP = 100;                                        // a cliff block's HP (workers chip it with picks)
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (not saved: a half-eaten block heals on reload)
 // what the next Grow costs at dam d (an allDams() entry)
-const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(GROW_G, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(GROW_G, d.lv - 1));
+// The home dam breaks the pattern on purpose (the owner's call): its Grows triple (HOME_G), since 1.5x made it
+// far too cheap for too long; every built dam's rise GROW_G (1.5).
+const HOME_G = 3;
+const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(GROW_G, d.lv - 1));
 const cost = (u, l) => damGrowCost(curDam()); // the only non-track upgrade is the dam you're standing in
 
 const state = {

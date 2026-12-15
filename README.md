@@ -52,7 +52,7 @@ What the four wood tiers do, and what they cost. **These numbers are placeholder
 
 | Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds, in tiers 1 / 2 / 3 / 4 | First level of each tier costs 🪵 | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
 |---|---|---|---|---|---|
-| 🪓 Chop | 1 / 3 / 9 / 25 damage a swing | +0.1 / 0.3 / 0.9 / 2.5 | 75 · 360 · 2,160 · 12,960 | 1,800 · 10,800 · 64,800 | 204,907 |
+| 🪓 Chop | 1 / 3 / 7 / 25 damage a swing | +0.1 / 0.3 / 0.7 / 2.5 | 75 · 360 · 2,160 · 12,960 | 1,800 · 10,800 · 64,800 | 204,907 |
 | 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +0.8 / 2.8 / 9 / 28 | 94 · 360 · 2,160 · 12,960 | 1,800 · 10,800 · 64,800 | 205,023 |
 | 🗡️ Weapon (warriors) | 7 / 14 / 24.5 / 42 a jab (63 at the top) | +0.7 / 1.4 / 2.45 / 4.2 | 375 · 1,000 · 6,000 · 36,000 | 5,000 · 30,000 · 180,000 | 570,198 |
 | 🛡️ Armor (warriors) | 120 / 240 / 420 / 720 HP (1,080 at the top) | +12 / 24 / 42 / 72 | 313 · 800 · 4,800 · 28,800 | 4,000 · 24,000 · 144,000 | 456,234 |
@@ -72,7 +72,7 @@ Seven land squares in ten hold a tree. There are seven kinds, and **any tool cut
 
 | Tree | Life | Wood | First appears | At its most common around |
 |---|---|---|---|---|
-| Sapling | 10 | 3 | home | home (8 trees in 10) |
+| Sapling | 10 | 2 | home | home (8 trees in 10) |
 | Pine | 35 | 11 | home (2 trees in 10) | threat 1.7 (300 m) |
 | Birch | 125 | 45 | threat 0.8 (190 m) | threat 3.3 (570 m) |
 | Oak | 440 | 170 | threat 2.5 (425 m) | threat 5 (890 m) |
@@ -123,7 +123,7 @@ A kit's bite does 1 damage about twice a second, so three kits take a Sapling do
 
 - **Grow your family.** **The first two females of a game give their kit the moment they nest**; every one after that takes 45 seconds, at any dam. Three female beavers wait out in the woods at any time, **around you**: each is **45 to 65 m away** when she appears, and each new one goes on whichever side of you has the fewest, so they're spread around you instead of bunched together. Walk about 14 m past that range from one (79 m) and she turns up nearer, on an emptier side, so they keep up with you as you explore. None ever appears or vanishes on screen, and one that is following you or nesting is never moved. Faint pink arrows point to the ones off screen, and the nearest has a distance label. Touch one and she follows you; you can lead **up to 2 at once** in a line behind you. Inside any dam ring each takes her own nest; they're pregnant at the same time for **45 seconds**, and **each has one kit**, so bringing 2 home gives you 2 kits together. Then they wander off, and new females keep appearing.
 - **Growing a dam** also adds **10% more wood** to every load dropped there (×1.1 at level 1, ×1.2 at level 2…) and widens its safe ring and pond by **15%** of its starting size.
-- **Population:** you start with room for **4** beavers. Every dam you build adds room for **4 more**, and every Grow the Dam, at any dam, adds **2** (like houses in Age of Empires). Growing the home dam costs 🪵100, then 1.5 times as much each time (150, 225, 338…). Growing a dam you built starts at half of what that dam cost to build, then 1.5 times each time (1,500, 2,250, 3,375… on your first one; 3,000, 4,500… on your second). Each nesting female needs room for her own kit; if there isn't enough, the ones at the back of the line wait until you grow a dam.
+- **Population:** you start with room for **4** beavers. Every dam you build adds room for **4 more**, and every Grow the Dam, at any dam, adds **2** (like houses in Age of Empires). Growing the home dam costs 🪵100, then 3 times as much each time (300, 900, 2,700…). Growing a dam you built starts at half of what that dam cost to build, then 1.5 times each time (1,500, 2,250, 3,375… on your first one; 3,000, 4,500… on your second). Each nesting female needs room for her own kit; if there isn't enough, the ones at the back of the line wait until you grow a dam.
 - **Nobody runs home when hurt.** Workers keep working and fighters keep fighting, whatever their health; switch to Defensive or Retreat, or step into a dam's ring (everyone naps and heals there), to pull them out. Warriors They won't chase a foe more than a little way off your screen.
 - **Kits can die for good.** At 0 HP a kit dies, leaving a 🪦. Worker kits have 45 HP; warrior kits start at 120 and Armor raises it; archer kits start at 40 and Garb raises it. Teens have 3× that and adults 9×.
 - 💤 **Home is nap time.** Walk into any dam's ring and the whole working family comes in after you and dozes there (workers stash what they're carrying on the way in, fighters break off and come too). Walk out and they go straight back to work. There are no buttons for it. You count as inside until you're 16 px past the ring, so they don't flip back and forth while you stand on the edge.

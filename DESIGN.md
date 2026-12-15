@@ -101,7 +101,7 @@ Wood is the primary resource. Loggers harvest it from trees, which come in types
 
 ## Trees
 
-Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, in even steps: about 3.5× the life of the kind before and 3.7× the wood. **Bigger trees pay slightly better per bite** (0.30 wood per point of life for a Sapling, up about 9% a kind to 0.50 for an Ancient; the owner raised it from 0.40). The owner's rule: the payoff must get better as the game goes on, since going further should be worth it; what holds a player back from the big trees is the danger around them, the time they take and loads too small to carry them, not a worse rate. (Earlier the rate fell from 0.2 to 0.06, which made the Saplings by the dam the best trees in the game.)
+Any tool cuts any tree. There is no "this tree needs that tool" rule: the life of a tree alone makes the wrong tool impractical. Each kind has fixed stats, in even steps: about 3.5× the life of the kind before and 3.7× the wood. **Bigger trees pay slightly better per bite** (0.31 wood per point of life for a Pine, up about 10% a kind to 0.50 for an Ancient; the owner raised it from 0.40. The Sapling sits below that line at 2 wood, the owner's cut). The owner's rule: the payoff must get better as the game goes on, since going further should be worth it; what holds a player back from the big trees is the danger around them, the time they take and loads too small to carry them, not a worse rate. (Earlier the rate fell from 0.2 to 0.06, which made the Saplings by the dam the best trees in the game.)
 
 | Tree | Life | Wood | Starts at threat | Reaches its half at threat |
 |---|---|---|---|---|
