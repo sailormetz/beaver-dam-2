@@ -105,7 +105,12 @@ let campDebt = [];                 // seconds until each razed camp is replaced 
 let campsDirty = false;
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
 const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
-const outpostCost = () => Math.round(2000 * Math.pow(1.8, outposts.length));
+// Dam prices (the owner's): a new dam costs DAM_BASE (3,000), doubling with each one built (it was 2,000 and +80%).
+// Growing a built dam costs half of what that dam cost to build, doubling each level; the home dam's first Grow is
+// HOME_GROW (200), doubling (it tripled). See damGrowCost.
+const DAM_BASE = 3000, HOME_GROW = 200;
+const damBuildCost = i => DAM_BASE * Math.pow(2, i);        // the i-th dam you build (0-based)
+const outpostCost = () => damBuildCost(outposts.length);
 const totalLv = () => state.lv.dam + outposts.reduce((n, o) => n + o.lv, 0);
 let buildDirty = false;
 // Nurseries: beaver lodges built in a dam's pond. Each one raises a kit every NURSERY_T (5 minutes)
@@ -629,15 +634,17 @@ const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_D
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
-  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, base: 160, g: 3, max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
+  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
 const damMult = l => 1 + l * 0.2;
 // Family: a bigger dam means a bigger pond and room for more beavers (like AoE houses).
 // Room in the family: POP_BASE to begin with, and every dam level, at any dam, adds room for POP_PER more. It was
 // 2 + 6 a level; the owner cut it because a family grew far faster than the tools could matter (15 workers in 5 minutes).
-const POP_BASE = 4, POP_PER = 4;
-const popCap = () => POP_BASE + totalLv() * POP_PER;
+// Now: POP_BASE (4) to begin with, POP_DAM (4) for every dam you build, and POP_PER (2) for every Grow at any dam.
+// A Grow gave 4 until the owner halved it: a new dam plus its first Grow was 8 beavers in an instant.
+const POP_BASE = 4, POP_DAM = 4, POP_PER = 2;
+const popCap = () => POP_BASE + state.lv.dam * POP_PER + outposts.reduce((n, o) => n + POP_DAM + (o.lv - 1) * POP_PER, 0);
 // Fighters. Linear on purpose: enemies don't scale. Both kinds are cut from one baseline (10 damage +1 a level +5
 // a tier; 80 HP +6 a level +30 a tier), pulled hard in opposite directions so that which one you raise matters:
 //   warriors are the wall:   WAR_DMG 0.7× the damage, WAR_HP 1.5× the health (jab 7 → 34.3, 120 → 741 HP)
@@ -667,7 +674,9 @@ const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'arc
 const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
 const CLIFF_HP = 100;                                        // a cliff block's HP (workers chip it with picks)
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (not saved: a half-eaten block heals on reload)
-const cost = (u, l) => Math.ceil(UP_X * u.base * Math.pow(u.g, l));
+// what the next Grow costs at dam d (an allDams() entry)
+const damGrowCost = d => d.main ? HOME_GROW * Math.pow(2, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(2, d.lv - 1);
+const cost = (u, l) => damGrowCost(curDam()); // the only non-track upgrade is the dam you're standing in
 
 const state = {
   wood: 0, fish: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
@@ -1549,7 +1558,7 @@ function outpostSpot() {
   if (!best) spot.why = 'Stand by a canal you dug';
   else if (allDams().some(d => Math.hypot(d.x - spot.x, d.y - spot.y) < DAM_MIN_GAP)) spot.why = 'Too close to another dam';
   else if (state.wood < outpostCost()) spot.why = `Need ${fmt(outpostCost())} 🪵 in stash`;
-  else { spot.ok = true; spot.why = `A new Lv1 dam: drop-off, safe, +${POP_PER} population`; }
+  else { spot.ok = true; spot.why = `A new Lv1 dam: drop-off, safe, +${POP_DAM} population`; }
   return spot;
 }
 // Canals are 2 cells wide: each dug cell brings the one beside it (across the way you're walking,
@@ -1579,7 +1588,7 @@ function placeOutpost() {
   state.wood -= outpostCost();
   outposts.push({ cx: sp.cx, cy: sp.cy, x: sp.x, y: sp.y, lv: 1, pd: pondDir(sp.cx, sp.cy) }); buildDirty = true;
   for (let i = 0; i < 30; i++) chip(sp.x + (Math.random() - .5) * 70, sp.y - Math.random() * 20, i % 2 ? '#8b5a2b' : '#e1b77e');
-  floatText(sp.x, sp.y - 50, `🦫 DAM ${outposts.length + 1} BUILT! +${POP_PER} population`, '#7fffa0', 22);
+  floatText(sp.x, sp.y - 50, `🦫 DAM ${outposts.length + 1} BUILT! +${POP_DAM} population`, '#7fffa0', 22);
   shake = Math.max(shake, 6);
   refreshUI(); save();
 }
@@ -4666,7 +4675,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();

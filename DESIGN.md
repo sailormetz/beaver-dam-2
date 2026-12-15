@@ -227,7 +227,7 @@ From the owner's list, against the current build:
 - ~~Trees should have more life.~~ Done: 3× to 17× the life, and the kinds are spread out along the threat curve. To be judged in play.
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
-- ~~Dams grant too much population.~~ Cut to 4 a level, with a dearer dam and fewer females; to be judged in play.
+- ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 3,000 doubling and a built dam's Grows at half its price doubling (the owner's numbers); to be judged in play.
 - **Buildings need a rework** (see Building).
 - **More resources**, eventually.
 - **Save to a database.**
