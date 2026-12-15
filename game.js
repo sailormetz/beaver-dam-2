@@ -1632,34 +1632,42 @@ restartBtn.onclick = e => {
 };
 
 // ---------- building: canals and new dams ----------
-// Canal digging is a toggle: while it's on, every dry cell you step onto that touches water becomes
-// canal (so canals always branch off the river), until you run out of wood or switch it off.
-let digging = false;
+// Canal digging is a toggle: while it's on you dig with a ROUND BRUSH CENTRED ON YOU (the owner's rule: the canal
+// must be even around the player at all times; it used to be the cell you stood on plus one beside it, which put
+// you in one half of it). Every dry, tree-free, rock-free cell whose centre is within DIG_R cells of you becomes
+// canal, as long as it is joined to water (directly, or through the other cells of the brush), so canals still
+// always branch off the river. The canal comes out 2 to 3 cells wide and you are never more than a quarter of a
+// cell off its middle. The price is still CANAL_COST a step: it is charged once for each cell YOU stand in while
+// anything is dug (`digAt`), however many cells the brush takes there.
+let digging = false, digAt = '';
+const DIG_R = 1.25;
 function canalSpot() {
-  const cx = Math.floor(player.x / CELL), cy = Math.floor(player.y / CELL);
-  const spot = { cx, cy, ok: false, why: '' };
-  if (isWater(cx, cy)) spot.why = 'Walk onto the bank';
-  else if (isCliff(cx, cy)) spot.why = "Can't dig rock";
-  else if (treeAt(cx, cy)) spot.why = 'Fell the tree here first'; // canals need clear ground (the owner's rule: they used to plough through trees)
-  else if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isWater(cx + dx, cy + dy))) {
-    // walking diagonally: if water touches only at a corner, dig one connecting cell too
-    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      if (!isWater(cx + dx, cy + dy)) continue;
-      const via = [[cx + dx, cy], [cx, cy + dy]].find(([x, y]) => !isCliff(x, y) && !isWater(x, y) && !treeAt(x, y));
-      if (via) { spot.via = via; break; }
-    }
-    if (!spot.via) spot.why = 'Stand next to water';
+  const fx = player.x / CELL, fy = player.y / CELL, cx = Math.floor(fx), cy = Math.floor(fy), R = Math.ceil(DIG_R);
+  const spot = { cx, cy, ok: false, why: '', cells: [], cost: digAt === cx + ',' + cy ? 0 : CANAL_COST };
+  const cand = [];
+  for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
+    if (Math.hypot(x + 0.5 - fx, y + 0.5 - fy) > DIG_R || isWater(x, y) || isCliff(x, y) || treeAt(x, y)) continue; // canals need clear ground (the owner's rule: they used to plough through trees)
+    cand.push([x, y]);
   }
-  if (spot.why) return spot;
-  if (state.wood < CANAL_COST * (spot.via ? 2 : 1)) spot.why = `Need ${CANAL_COST * (spot.via ? 2 : 1)} 🪵 in stash`;
-  else { spot.ok = true; spot.why = 'Digs where you stand'; }
+  // keep the ones joined to water, through each other
+  const got = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [x, y] of cand) {
+      if (got.has(x + ',' + y)) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => got.has((x + dx) + ',' + (y + dy)) || isWater(x + dx, y + dy))) { got.add(x + ',' + y); spot.cells.push([x, y]); grew = true; }
+    }
+  }
+  if (!spot.cells.length) spot.why = cand.length ? 'Stand next to water' : isCliff(cx, cy) ? "Can't dig rock" : treeAt(cx, cy) ? 'Fell the tree here first' : 'Walk onto the bank';
+  else if (state.wood < spot.cost) spot.why = `Need ${CANAL_COST} 🪵 in stash`;
+  else { spot.ok = true; spot.why = 'Digs around you'; }
   return spot;
 }
 function setDigging(on) {
   if (on && state.wood < CANAL_COST) { floatText(player.x, player.y - 44, `Need ${CANAL_COST} 🪵 in stash`, '#ff8a6b', 14); on = false; }
   if (on && !buildEl.classList.contains('open')) setBuild(true);
   if (on === digging) { refreshBuild(); return; }
-  digging = on;
+  digging = on; digAt = '';
   floatText(player.x, player.y - 44, on ? '🌊 Digging ON: walk to dig' : 'Digging off', on ? '#7fd3ff' : '#e8d4b0', 15);
   refreshBuild();
 }
@@ -1687,26 +1695,69 @@ function outpostSpot() {
   else { spot.ok = true; spot.why = `A new Lv1 dam: drop-off, safe, +${POP_DAM} population`; }
   return spot;
 }
-// Canals are 2 cells wide: each dug cell brings the one beside it (across the way you're walking,
-// on the side of the cell you're standing in) for free.
-function canalSide(cx, cy) {
-  const vert = Math.abs(Math.sin(player.a)) > Math.abs(Math.cos(player.a));
-  const f = vert ? player.x / CELL - cx : player.y / CELL - cy, d = f >= 0.5 ? 1 : -1;
-  const sx = vert ? cx + d : cx, sy = vert ? cy : cy + d;
-  return isCliff(sx, sy) || isWater(sx, sy) || treeAt(sx, sy) ? null : [sx, sy]; // a tree in the way: the canal is one cell wide there
-}
-function widenCanal(cx, cy, side) {
-  if (side) { canals.add(side[0] + ',' + side[1]); for (let i = 0; i < 4; i++) chip((side[0] + 0.5) * CELL + (Math.random() - .5) * 40, (side[1] + 0.5) * CELL - Math.random() * 10, i % 2 ? '#7fc3ef' : '#8b6a3a'); }
-}
 function digCanal(sp) {
-  if (sp.via) digCanal({ cx: sp.via[0], cy: sp.via[1] });
-  state.wood -= CANAL_COST;
-  const side = canalSide(sp.cx, sp.cy);
-  canals.add(sp.cx + ',' + sp.cy); buildDirty = true; // saved by the regular 4s autosave
-  widenCanal(sp.cx, sp.cy, side);
-  const x = (sp.cx + 0.5) * CELL, y = (sp.cy + 0.5) * CELL;
-  for (let i = 0; i < 12; i++) chip(x + (Math.random() - .5) * 40, y - Math.random() * 10, i % 2 ? '#7fc3ef' : '#8b6a3a');
-  floatText(x, y - 30, '-' + CANAL_COST + ' 🪵', '#7fd3ff', 13);
+  if (sp.cost) { state.wood -= sp.cost; digAt = sp.cx + ',' + sp.cy; floatText(player.x, player.y - 34, '-' + sp.cost + ' 🪵', '#7fd3ff', 13); }
+  for (const [cx, cy] of sp.cells) {
+    canals.add(cx + ',' + cy);
+    for (let i = 0; i < 6; i++) chip((cx + 0.5) * CELL + (Math.random() - .5) * 40, (cy + 0.5) * CELL - Math.random() * 10, i % 2 ? '#7fc3ef' : '#8b6a3a');
+  }
+  buildDirty = true; // saved by the regular 4s autosave
+}
+// ---------- canal outlines ----------
+// Canals are dug cell by cell but drawn as ONE SMOOTH BODY OF WATER (the owner asked: a dig at an angle showed as a
+// staircase of blobs). canalArt() walks the outline of the canal cells in view (canal on the right hand, so loops
+// run clockwise and islands the other way; where two cells touch only at a corner they are joined), takes the
+// middle of every unit edge of that outline, which turns each stair into a slope, and rounds the corners with a
+// curve through the middles of the lines between those points. The water rules don't change: isWater() still goes
+// by cells, so the drawn bank and the real one differ by up to a third of a cell at a corner. The river, pond or
+// cove cell beside a canal cell counts as part of the shape, so a canal keeps its full width into the water it
+// joins and its rounded end is hidden inside that water. Rebuilt only when the view moves a cell or the water changes.
+let canalArtMemo = null;
+function canalArt(c0x, c0y, c1x, c1y) {
+  const x0 = c0x - 2, y0 = c0y - 2, W = c1x - c0x + 5, H = c1y - c0y + 5; // 2 cells past the view, so outlines close off screen
+  let lv = state.lv.dam; for (const o of outposts) lv += o.lv + 100;
+  const key = x0 + ',' + y0 + ',' + W + ',' + H + ',' + canals.size + ',' + lv + ',' + (state.storm ? Math.floor(now) : 0);
+  if (canalArtMemo && canalArtMemo.key === key) return canalArtMemo;
+  const art = canalArtMemo = { key, path: new Path2D() };
+  const g = new Uint8Array(W * H);
+  let any = false;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (canals.has((x0 + x) + ',' + (y0 + y))) { g[y * W + x] = 1; any = true; }
+  if (!any) return art;
+  const at = (x, y) => x >= 0 && y >= 0 && x < W && y < H && g[y * W + x] !== 0;
+  const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], VN = W + 1, edges = new Set(); // an edge: (the corner it starts at) × 4 + its direction
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (g[y * W + x] !== 1) continue;
+    for (let d = 0; d < 4; d++) { // the other water it runs into
+      const nx = x + DX[d], ny = y + DY[d];
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H && !g[ny * W + nx] && isWater(x0 + nx, y0 + ny)) g[ny * W + nx] = 2;
+    }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!g[y * W + x]) continue;
+    if (!at(x, y - 1)) edges.add((y * VN + x) * 4);
+    if (!at(x + 1, y)) edges.add((y * VN + x + 1) * 4 + 1);
+    if (!at(x, y + 1)) edges.add(((y + 1) * VN + x + 1) * 4 + 2);
+    if (!at(x - 1, y)) edges.add(((y + 1) * VN + x) * 4 + 3);
+  }
+  for (const e0 of edges) {
+    const pts = [];
+    let e = e0;
+    for (let guard = 0; guard < 20000; guard++) {
+      const d = e & 3, v = e >> 2, vx = v % VN, vy = (v - vx) / VN;
+      pts.push((x0 + vx + DX[d] / 2) * CELL, (y0 + vy + DY[d] / 2) * CELL); // the middle of this edge
+      const n = ((vy + DY[d]) * VN + vx + DX[d]) * 4, L = n + ((d + 3) & 3), S = n + d, Rt = n + ((d + 1) & 3);
+      e = L === e0 || edges.has(L) ? L : S === e0 || edges.has(S) ? S : Rt; // left first: joins cells that touch at a corner
+      if (e === e0 || !edges.has(e)) break;
+      edges.delete(e);
+    }
+    edges.delete(e0);
+    const n = pts.length / 2;
+    if (n < 3) continue;
+    art.path.moveTo((pts[2 * n - 2] + pts[0]) / 2, (pts[2 * n - 1] + pts[1]) / 2);
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; art.path.quadraticCurveTo(pts[2 * i], pts[2 * i + 1], (pts[2 * i] + pts[2 * j]) / 2, (pts[2 * i + 1] + pts[2 * j + 1]) / 2); }
+    art.path.closePath();
+  }
+  return art;
 }
 function placeOutpost() {
   const sp = outpostSpot();
@@ -1959,12 +2010,13 @@ function drawBuildGhost() {
   const open = buildEl.classList.contains('open');
   if (!open && !digging) return;
   const c = canalSpot();
-  if (digging && (c.ok || c.why.startsWith('Need'))) {
-    ctx.strokeStyle = c.ok ? 'rgba(127,211,255,0.9)' : 'rgba(255,138,107,0.9)'; ctx.fillStyle = c.ok ? 'rgba(127,211,255,0.22)' : 'rgba(255,138,107,0.15)';
+  if (digging) { // the brush: always shown while digging is on (cells are dug the moment it reaches them), red when wood is short
+    const short = c.why.startsWith('Need');
+    ctx.strokeStyle = short ? 'rgba(255,138,107,0.9)' : 'rgba(127,211,255,0.75)'; ctx.fillStyle = short ? 'rgba(255,138,107,0.15)' : 'rgba(127,211,255,0.12)';
     ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.roundRect(c.cx * CELL + 3, c.cy * CELL + 3, CELL - 6, CELL - 6, 10); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(player.x, player.y, DIG_R * CELL, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); // the brush
   }
-  if (!open) return; // menu collapsed: only the canal cell you're digging is shown
+  if (!open) return; // menu collapsed: only the canal brush is shown
   const ns = nurserySpot();
   if (ns.d) { // where a lodge would go
     ctx.strokeStyle = ns.ok ? 'rgba(127,255,160,0.8)' : 'rgba(255,138,107,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
@@ -4435,21 +4487,20 @@ function draw() {
       ctx.lineTo((riverXf(cy + 1) + 0.5) * CELL, (cy + 1.5) * CELL);
       ctx.stroke();
     }
-    // dug canals: a round blob per cell, joined to every neighbouring water cell
-    if (canals.size) for (let cy = c0y - 1; cy <= c1y + 1; cy++) for (let cx = c0x - 1; cx <= c1x + 1; cx++) {
-      if (!canals.has(cx + ',' + cy)) continue;
-      const bi = biome(cx, cy);
-      let col = pass ? [61, 143, 196] : [201, 178, 122];
-      col = mix(col, pass ? [150, 200, 228] : [232, 238, 244], bi.N);
-      col = mix(col, pass ? [70, 112, 104] : [112, 104, 72], bi.S);
-      ctx.strokeStyle = ctx.fillStyle = `rgb(${col.join(',')})`;
-      const w = pass ? CELL * 0.95 : CELL * 0.95 + 14, x0 = (cx + 0.5) * CELL, y0 = (cy + 0.5) * CELL;
-      ctx.lineWidth = w;
-      ctx.beginPath(); ctx.arc(x0, y0, w / 2, 0, 7); ctx.fill();
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (!isWater(cx + dx, cy + dy)) continue;
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx * CELL, y0 + dy * CELL); ctx.stroke();
+    // dug canals: one smooth outline (canalArt), coloured by the biome along the line out from the start
+    if (canals.size) {
+      const art = canalArt(c0x, c0y, c1x, c1y), mx = (c0x + c1x + 1) / 2, my = (c0y + c1y + 1) / 2, md = Math.hypot(mx, my) || 1;
+      const ux = md > 1 ? mx / md : 1, uy = md > 1 ? my / md : 0, L = Math.hypot(c1x - c0x, c1y - c0y) / 2 + 3;
+      const grad = ctx.createLinearGradient((mx - ux * L) * CELL, (my - uy * L) * CELL, (mx + ux * L) * CELL, (my + uy * L) * CELL);
+      for (const t of [0, 0.5, 1]) {
+        const bi = biome(Math.round(mx + ux * L * (2 * t - 1)), Math.round(my + uy * L * (2 * t - 1)));
+        let col = pass ? [61, 143, 196] : [201, 178, 122];
+        col = mix(col, pass ? [150, 200, 228] : [232, 238, 244], bi.N);
+        col = mix(col, pass ? [70, 112, 104] : [112, 104, 72], bi.S);
+        grad.addColorStop(t, `rgb(${col.join(',')})`);
       }
+      ctx.strokeStyle = ctx.fillStyle = grad;
+      if (pass) ctx.fill(art.path); else { ctx.lineWidth = 14; ctx.stroke(art.path); } // the sandy bank is 7px round the water
     }
   }
   // every dam sits in its round pond, which is also its safe zone
@@ -4929,7 +4980,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { get wakeLock() { return wakeLock; }, inZone, holdKit, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { get wakeLock() { return wakeLock; }, inZone, holdKit, setDigging, canalArt, DIG_R, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
