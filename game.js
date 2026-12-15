@@ -117,7 +117,7 @@ const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurserie
 // count (state.fish; nobody carries fish) and adds FISH_STORE of storage; with storage full, fishing stops.
 // A dam holds FISHERY_PER_LV a level, counted apart from its nurseries. All first-cut numbers.
 const fisheries = [];              // { x, y, t } t = seconds toward the next fish
-const FISHERY_BASE = 800, FISHERY_G = 1.6, FISHERY_PER_LV = 1, FISH_T = 120, FISH_STORE = 20; // a fish every 2 minutes (it was 30s; the owner slowed it), dams catch none
+const FISHERY_BASE = 800, FISHERY_G = 1.6, FISHERY_PER_LV = 1, FISH_T = 120, FISH_STORE = 10; // a fish every 2 minutes (it was 30s; the owner slowed it), dams catch none
 const GROW_FISH = [10, 40];        // fish to raise a teen (from 4 kits), an adult (from 4 teens)
 const fisheryCost = () => Math.round(FISHERY_BASE * Math.pow(FISHERY_G, fisheries.length));
 // Fisheries are the only source of fish and the only storage. Dams caught 1 every 2 minutes and held 10 for a while;
@@ -1448,11 +1448,12 @@ function canalSpot() {
   const spot = { cx, cy, ok: false, why: '' };
   if (isWater(cx, cy)) spot.why = 'Walk onto the bank';
   else if (isCliff(cx, cy)) spot.why = "Can't dig rock";
+  else if (treeAt(cx, cy)) spot.why = 'Fell the tree here first'; // canals need clear ground (the owner's rule: they used to plough through trees)
   else if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isWater(cx + dx, cy + dy))) {
     // walking diagonally: if water touches only at a corner, dig one connecting cell too
     for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       if (!isWater(cx + dx, cy + dy)) continue;
-      const via = [[cx + dx, cy], [cx, cy + dy]].find(([x, y]) => !isCliff(x, y) && !isWater(x, y));
+      const via = [[cx + dx, cy], [cx, cy + dy]].find(([x, y]) => !isCliff(x, y) && !isWater(x, y) && !treeAt(x, y));
       if (via) { spot.via = via; break; }
     }
     if (!spot.via) spot.why = 'Stand next to water';
@@ -1500,7 +1501,7 @@ function canalSide(cx, cy) {
   const vert = Math.abs(Math.sin(player.a)) > Math.abs(Math.cos(player.a));
   const f = vert ? player.x / CELL - cx : player.y / CELL - cy, d = f >= 0.5 ? 1 : -1;
   const sx = vert ? cx + d : cx, sy = vert ? cy : cy + d;
-  return isCliff(sx, sy) || isWater(sx, sy) ? null : [sx, sy];
+  return isCliff(sx, sy) || isWater(sx, sy) || treeAt(sx, sy) ? null : [sx, sy]; // a tree in the way: the canal is one cell wide there
 }
 function widenCanal(cx, cy, side) {
   if (side) { canals.add(side[0] + ',' + side[1]); for (let i = 0; i < 4; i++) chip((side[0] + 0.5) * CELL + (Math.random() - .5) * 40, (side[1] + 0.5) * CELL - Math.random() * 10, i % 2 ? '#7fc3ef' : '#8b6a3a'); }
@@ -3233,7 +3234,9 @@ function update(dt) {
   if (ml > 0) {
     mx /= ml; my /= ml;
     const inWater = inWaterAt(player.x, player.y);
-    const sp = SPEED * (inWater ? SWIM : stormSlow(player.x, player.y));
+    // no swimming speed in a canal while you're digging it (the owner's rule: digging must not be a fast way to travel)
+    const slowDig = digging && canals.has(Math.floor(player.x / CELL) + ',' + Math.floor(player.y / CELL));
+    const sp = SPEED * (slowDig ? 1 : inWater ? SWIM : stormSlow(player.x, player.y));
     if (inWater && Math.random() < dt * 14) parts.push({ x: player.x - mx * 18 + (Math.random() - .5) * 14, y: player.y - my * 18 + 4, vx: -mx * 40 + (Math.random() - .5) * 30, vy: -my * 40 - 30, life: 0.4, t: 0, c: 'rgba(220,240,255,0.8)', s: 3 }); // wake
     moveCollide(player, player.x + mx * sp * dt, player.y + my * sp * dt, 16);
     player.a = Math.atan2(my, mx);
