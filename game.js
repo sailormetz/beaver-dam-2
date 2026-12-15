@@ -814,7 +814,7 @@ const jabDmg = () => spearDmg();
 // Eagles: always out, day and night. Each one owns a territory and circles over it; get too close
 // and it dive-bombs you (or any beaver). Tougher than wolves: more HP, bigger hits, and spears only
 // reach it when it swoops low.
-const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240, EAGLE_CHUNK = 20;
+const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_EVERY = 2, EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240, EAGLE_CHUNK = 20;
 const eagles = [];
 const deadEagles = new Map(); // territory key -> time killed
 let nightSpawned = false, warned = false, hordeTwo = false, packCd = 0;
@@ -2229,6 +2229,9 @@ function updateEagles(dt) {
   const targets = beaverTargets();
   for (const e of eagles) {
     e.hurt = Math.max(0, e.hurt - dt); e.flap += dt; e.t += dt;
+    // ONE DIVE EVERY EAGLE_EVERY (2) SECONDS, no exceptions (the owner's rule): e.cd is the time until the next dive may
+    // start. It is set when a dive lands or misses and runs down in every state, so a kill doesn't bring the next one sooner.
+    e.cd -= dt;
     let gx, gy, sp = 170;
     if (e.target && (!targets.includes(e.target) || Math.hypot(e.target.x - e.hx, e.target.y - e.hy) > EAGLE_LEASH)) { e.target = null; e.st = 'circle'; }
     if (e.st === 'circle') {
@@ -2237,14 +2240,13 @@ function updateEagles(dt) {
       e.alt = Math.min(1, e.alt + dt);
       let best = EAGLE_AGGRO;
       for (const t of targets) { const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best) { best = d; e.target = t; } }
-      if (e.target) { e.st = 'hunt'; e.cd = 0.7; floatText(e.x, e.y - 90, 'SKREEE!', '#ffe08a', 18); }
+      if (e.target) { e.st = 'hunt'; e.cd = Math.max(e.cd, 0.7); floatText(e.x, e.y - 90, 'SKREEE!', '#ffe08a', 18); }
     } else if (e.st === 'hunt') {
       // hover around the prey, then dive
       const T = e.target, ha = Math.atan2(e.y - T.y, e.x - T.x) + dt * 1.2;
       gx = T.x + Math.cos(ha) * 130; gy = T.y + Math.sin(ha) * 130; sp = 230;
       e.alt = Math.min(1, e.alt + dt * 1.5);
-      e.cd -= dt;
-      if (e.cd <= 0) { e.st = 'dive'; e.t = 0; }
+      if (e.cd <= 0) { e.st = 'dive'; e.t = 0; e.cd = EAGLE_EVERY; }
     } else if (e.st === 'dive') {
       const T = e.target, d = Math.hypot(T.x - e.x, T.y - e.y);
       gx = T.x; gy = T.y; sp = 430;
@@ -2258,13 +2260,13 @@ function updateEagles(dt) {
     }
     if (e.st === 'perch') {
       gx = e.x; gy = e.y; sp = 0; e.alt = 0;
-      if (e.t > 0.7) { e.st = 'climb'; e.t = 0; }
+      if (e.t > 0.45) { e.st = 'climb'; e.t = 0; }
     }
     if (e.st === 'climb') {
       // swoop on through and back up: low and spearable for a moment
       gx = e.x + Math.cos(e.a) * 200; gy = e.y + Math.sin(e.a) * 200; sp = 260;
-      e.alt = Math.min(1, e.t / 1.1);
-      if (e.t > 1.1) { e.st = e.target ? 'hunt' : 'circle'; e.cd = 2 + Math.random() * 0.8; }
+      e.alt = Math.min(1, e.t / 0.9);
+      if (e.t > 0.9) e.st = e.target ? 'hunt' : 'circle';
     }
     const dx = gx - e.x, dy = gy - e.y, d = Math.hypot(dx, dy) || 1;
     const turn = e.st === 'dive' ? 9 : 3;
@@ -2516,6 +2518,25 @@ function pickFoe(b, swat) {
   let foe = null, kind = 'wolf', best = 520;
   // a warrior doesn't chase past CHASE_OFF px beyond the edge of the screen: it lets that foe go and comes back
   const cw = VW() / 2 + CHASE_OFF, ch = VH() / 2 + CHASE_OFF, far = f => b.job === 'warrior' && (Math.abs(f.x - player.x) > cw || Math.abs(f.y - player.y) > ch);
+  // DEFENSIVE STANCE: take the aggro (the owner's rule). A fighter first goes for the nearest enemy that isn't on a
+  // fighter (it has locked onto a worker, the player, or nobody yet) and that no other fighter is already running
+  // at, and hits it, which pulls it onto the fighter (the aggro rule in hitFoe). With none of those left it picks
+  // as it does in the natural stance. Same reach as the natural stance; nobody runs faster for it.
+  if (state.stance === 'defensive') {
+    const loose = f => !(f.target && f.target !== player && isFighter(f.target)) && !buddies.some(o => o !== b && o.foe === f && isFighter(o));
+    let lf = null, lk = 'wolf', lb = 520;
+    const tryF = (f, k, anyD) => {
+      if (far(f) || !loose(f)) return;
+      const d = Math.hypot(f.x - b.x, f.y - b.y);
+      if (d < lb && (anyD || d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) { lb = d; lf = f; lk = k; }
+    };
+    for (const w of wolves) if (!w.leaving) tryF(w, 'wolf');
+    for (const z of zombies) if (z.rise >= 1) tryF(z, 'zombie');
+    for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk')) tryF(e, 'beast');
+    for (const h of hunters) if (h.st === 'aim' || h.st === 'reload' || Math.hypot(h.x - b.x, h.y - b.y) < 260) { if (Math.hypot(h.x - b.x, h.y - b.y) < 460) tryF(h, 'hunter', true); }
+    for (const e of eagles) if (e.st !== 'circle' && !(b.job === 'warrior' && e.alt >= 0.5) && Math.hypot(e.x - b.x, e.y - b.y) < 380) tryF(e, 'eagle', true);
+    if (lf) return [lf, lk];
+  }
   for (const w of wolves) {
     if (w.leaving) continue;
     if (far(w)) continue;
@@ -2798,7 +2819,7 @@ function hitFoe(f, amt, from, air) {
       const ok = gator ? !f.hold && isWater(Math.floor(from.x / CELL), Math.floor(from.y / CELL)) : hunter ? (f.st === 'aim' || f.st === 'reload') && !f.locked : true;
       if (ok) {
         f.target = from;
-        if (eagles.includes(f) && f.st === 'circle') { f.st = 'hunt'; f.cd = 0.7; }
+        if (eagles.includes(f) && f.st === 'circle') { f.st = 'hunt'; f.cd = Math.max(f.cd, 0.7); }
       }
       if (war) f.aggroT = now + AGGRO_T;
     }
