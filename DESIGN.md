@@ -255,7 +255,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Kit / teen / adult at 4:1 | Built: 4:1, ×2.5 health and ×1.5 damage and load a step, action speed ×1.25 / ×1.5. Health is meant to be the main gain (the owner's call: ×3 on everything was far too strong, since lost kits are replaced at once). | No **courage** stat. No special tiers. |
 | Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player; any number can follow, but only as many nest as there is population room for, plus 2 that wait for room (the rest go back to the wild). A nest gives its kit after 45 s; the first 4 nested at the home dam give theirs at once, so a new family starts quickly. | None. |
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
-| Stranded beavers | Not built. | All of it. |
+| Stranded beavers | A first form, the owner's rescue event: every 4th day, as the sun goes down, 2 kits cry for help 100 m from the player, held by a wolf pack sized for that spot. Kill the pack before morning and the kits join as free kits; otherwise they're gone. | Only this one event: none found by exploring, no groups or other sizes, no other ways of helping, always kits. |
 | Population from dams, 1 a beaver | Built: 4, plus 4 for each dam built and 2 for each Grow at any dam. The home dam's Grows cost 50 and triple; a new dam costs 3,000 and doubles, and its Grows start at half its price and rise 1.5×. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
 | Wood, then more resources | Wood, and lilies picked by foragers at each dam's pond (only for growing beavers up). | Iron and ether, later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
@@ -302,7 +302,7 @@ Answers get written into the sections above, and the question is deleted.
 
 14. Population targets: how big should the family be early, mid and late?
 15. The nursery's female: taken from the wild for good? Does she count toward population? How do the two timers compare?
-16. Stranded beavers: what does "helping" mean in play (fight off what has them cornered, clear a path, bring wood)? Do they arrive as kits, or at any maturity and job?
+16. Stranded beavers: what does "helping" mean in play (fight off what has them cornered, clear a path, bring wood)? Do they arrive as kits, or at any maturity and job? *(First answer, the owner's rescue event: fight off the wolves holding them; they arrive as kits with no job. Other forms are still open.)*
 
 **Building**
 

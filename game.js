@@ -151,6 +151,17 @@ const inCoveCell = (cx, cy, d) => { const c = coveOf(d); return Math.hypot((cx +
 const coveClear = (cx, cy) => { const near = d => { const c = coveOf(d); return Math.hypot((cx + 0.5) * CELL - c.x, (cy + 0.5) * CELL - c.y) < c.r + 30; }; if (near(HOME_CELL)) return true; for (const o of outposts) if (near(o)) return true; return false; };
 const inCove = (d, x, y) => { const c = coveOf(d); return Math.hypot(x - c.x, y - c.y) < c.r; };
 const damKey = d => d.cx + ',' + d.cy;
+// Players can name their dams (the owner asked). Names live in db2_build.nm by damKey ('0,0' is home); a dam
+// with no name shows its old one ("Home" / "Dam 2"). DAM_NAME_MAX keeps labels short on a phone screen.
+const damNames = new Map(), DAM_NAME_MAX = 20;
+const damDefault = d => d.main ? 'Home' : 'Dam ' + d.n;
+const damName = d => damNames.get(damKey(d)) || damDefault(d);
+const cleanDamName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, DAM_NAME_MAX);
+function nameDam(d, s) {
+  const nm = cleanDamName(s), k = damKey(d);
+  if (nm && nm !== damDefault(d)) damNames.set(k, nm); else damNames.delete(k);
+  buildDirty = true; save(); refreshUI();
+}
 const ponds = new Map();           // dam 'cx,cy' -> { t: secs toward the next lily, lilies: [{a, f, hp, born}], bud: {a, f} | null }
 let pondLoad = null, fisheryRefund = 0; // from the save: foragers per pond, and wood owed for the removed fisheries
 // Water is a beaver highway: beavers swim much faster than they waddle. Wolves hate it.
@@ -1027,6 +1038,7 @@ function load() {
         // fisheries are gone (lily ponds replaced them): their wood comes back, once (`f` is never written again)
         (bd.f || []).forEach((_, i) => { fisheryRefund += Math.round(800 * Math.pow(1.6, i)); });
         pondLoad = bd.l || null;
+        for (const [k, nm] of bd.nm || []) { const c = cleanDamName(nm); if (c) damNames.set(k, c); }
         for (const [key, n, t] of bd.l || []) ponds.set(key, { t: t || 0, bud: null, lilies: Array.from({ length: Math.min(40, n | 0) }, (_, i) => ({ a: i * 2.4 + 0.5, f: 0.5, hp: LILY_HP, born: -9, re: true })) });
       }
     } catch (e) {}
@@ -1129,7 +1141,7 @@ function save() {
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
   { // lily ponds always tick, so this is written every save
-    try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), l: allDams().map(d => { const p = pondOf(d), k = damKey(d); return [k, p.lilies.length, Math.round(p.t), [0, 1, 2].map(a => buddies.filter(b => b.job === 'forager' && b.pond === k && (b.age || 0) === a).length)]; }) })); buildDirty = false; } catch (e) {}
+    try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], l: allDams().map(d => { const p = pondOf(d), k = damKey(d); return [k, p.lilies.length, Math.round(p.t), [0, 1, 2].map(a => buddies.filter(b => b.job === 'forager' && b.pond === k && (b.age || 0) === a).length)]; }) })); buildDirty = false; } catch (e) {}
   }
   if (campsDirty) {
     try { localStorage.setItem('db2_camps', JSON.stringify({ o: [...campOver].map(([k, c]) => c ? [k, c.cx, c.cy] : [k]), d: campDebt.map(Math.round) })); campsDirty = false; } catch (e) {}
@@ -1235,6 +1247,7 @@ function restAll() {
 // ---------- input ----------
 const keys = {};
 window.addEventListener('keydown', e => {
+  if (e.target && e.target.matches && e.target.matches('input, textarea')) return; // typing a dam's name
   if (e.key.toLowerCase() === 'm' || (e.key === 'Escape' && mapOpen)) { setMap(!mapOpen); return; }
   if (mapOpen) return;
   keys[e.key.toLowerCase()] = true;
@@ -1304,6 +1317,16 @@ function section(id, title, openByDefault) {
 }
 const secFam = section('fam', '🦫 Family', true), secStats = section('stats', '📊 Stats', false), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Warriors', true), secArch = section('arch', '🏹 Archers', true), secDemo = section('demo', '🧨 Demolition', true),
   secDam = section('dam', '🏗️ This Dam', false);
+// the dam's name, first in its section: type and press Enter (or tap away) to keep it; empty brings back the old name
+const damNameRow = document.createElement('div');
+damNameRow.className = 'damNm';
+damNameRow.innerHTML = `<label for="damNmIn">✏️ Name</label><input id="damNmIn" type="text" maxlength="${DAM_NAME_MAX}" autocomplete="off" enterkeyhint="done" aria-label="Name this dam"><button id="damNmOk" aria-label="Save the dam's name">Save</button>`;
+secDam.appendChild(damNameRow);
+const $damNmIn = damNameRow.querySelector('input');
+const keepDamName = () => { if (inSafeZone(player.x, player.y)) nameDam(curDam(), $damNmIn.value); };
+$damNmIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $damNmIn.blur(); } if (e.key === 'Escape') { $damNmIn.value = damNames.get(damKey(curDam())) || ''; $damNmIn.blur(); } });
+$damNmIn.addEventListener('blur', keepDamName);
+damNameRow.querySelector('button').onclick = () => $damNmIn.blur(); // blur saves; a tap on Save already blurs, this covers a click while unfocused
 // Stats: what one beaver of each job does at each maturity, with the upgrades bought so far (the owner asked for
 // it). Everything is read from the same functions the game uses, so it can't drift from play.
 function refreshStats() {
@@ -1573,6 +1596,8 @@ function refreshUI() {
   badge('arch', canBuy(tb('archer')));
   badge('demo', canBuy(tb('demo')));
   badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
+  { const d = curDam(); secDam.parentNode.querySelector('.secT').textContent = '🏗️ ' + damName(d);
+    $damNmIn.placeholder = damDefault(d); if (document.activeElement !== $damNmIn) $damNmIn.value = damNames.get(damKey(d)) || ''; }
   $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood)) + ' · 🪷 ' + Math.floor(state.lily);
   $fish.textContent = `🪷 ${Math.floor(state.lily)}`;
   const fol = byState('follow').length, nests = byState('nest');
@@ -2128,7 +2153,7 @@ function updateCycle(dt) {
   // Packs keep coming all night (the owner's rule): one pack at a time, and a new one PACK_EVERY (60) seconds after
   // the last wolf of the pack before it is dead or gone. The clock only runs while no wolf is out.
   else if (isNight() && !quiet) {
-    if (wolves.some(w => !w.leaving)) packCd = PACK_EVERY;
+    if (wolves.some(w => !w.leaving && !w.guard)) packCd = PACK_EVERY;
     else if ((packCd -= dt) <= 0) { spawnPack(); packCd = PACK_EVERY; }
   }
   if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // a second horde at midnight
@@ -2138,7 +2163,7 @@ function updateCycle(dt) {
     if (WEATHER_ON && !state.storm && state.day % STORM_EVERY === 0) startStorm();
     if (zombies.some(z => z.night)) floatText(player.x, player.y - 110, '☀️ The zombies crumble in the sun', '#d4f5a8', 18);
     floatText(player.x, player.y - 80, '☀️ Morning! The wolves slink away.', '#fff3a0', 20);
-    for (const w of wolves) w.leaving = true;
+    for (const w of wolves) if (!w.guard) w.leaving = true; // the wolves holding stranded beavers stay
   }
 }
 
@@ -2157,6 +2182,64 @@ function spawnPack() {
   if (top > 0) floatText(player.x, player.y - 112, WOLF_KINDS[top].nm + 's!', '#ffd0a0', 18);
   floatText(player.x, player.y - 80, '🐺 AWOOOOO!', '#c9d6ff', 26);
   shake = Math.max(shake, 6);
+}
+
+// ---------- stranded beavers ----------
+// The owner's event (the vision's "stranded beavers", first form): every RESCUE_EVERY (4) days, as the sun goes
+// down (RESCUE_LEAD seconds before nightfall), RESCUE_KITS (2) kits cry for help RESCUE_M (100) metres from the
+// player, held by a pack of wolves the size and kinds of a night pack at that spot. Kill every guard before
+// morning and the kits join the family (as free kits, even past the population limit: they're a reward);
+// at dawn they're gone (so sleeping through that night gives them up).
+// Guard wolves (w.guard) don't follow the player around and don't hold up the night's own packs:
+// they circle the kits and only go for a beaver that comes within RESCUE_AGGRO of the camp, out to RESCUE_LEASH.
+// Not saved (like every foe): reloading mid-event loses it. Nothing happens until the player has ventured forth.
+const RESCUE_EVERY = 4, RESCUE_LEAD = 3, RESCUE_M = 100, RESCUE_KITS = 2, RESCUE_AGGRO = 330, RESCUE_LEASH = 700;
+let rescue = null, rescueDay = -1; // rescue: { x, y, kits: [{x, y, a, ...}], night: has night fallen on it, cryT }
+function rescueSpot() {
+  const dist = RESCUE_M / M_PER_CELL * CELL, a0 = Math.random() * Math.PI * 2;
+  for (let i = 0; i < 48; i++) { // sweep the compass from a random start, a little nearer or farther each lap
+    const a = a0 + i * 2.4, d = dist * (1 + ((i / 12 | 0) % 2 ? -0.06 : 0.06) * (i / 12 | 0));
+    const x = player.x + Math.cos(a) * d, y = player.y + Math.sin(a) * d, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    let ok = true;
+    for (let ox = -1; ox <= 1 && ok; ox++) for (let oy = -1; oy <= 1; oy++) if (isCliff(cx + ox, cy + oy) || isWater(cx + ox, cy + oy)) { ok = false; break; }
+    if (ok && allDams().every(dm => Math.hypot(x - dm.x, y - dm.y) > dm.r + 500)) return { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+  }
+  return null;
+}
+function startRescue() {
+  if (rescue || !state.ventured) return false;
+  const sp = rescueSpot(); if (!sp) return false;
+  rescue = { x: sp.x, y: sp.y, night: isNight(), cryT: 0, kits: [] };
+  for (let i = 0; i < RESCUE_KITS; i++) { const a = i / RESCUE_KITS * Math.PI * 2; rescue.kits.push({ job: 'idle', age: 0, x: sp.x + Math.cos(a) * 15, y: sp.y + Math.sin(a) * 15, a: a + Math.PI, walk: 0, moving: false, chomp: 0, jab: 0, carry: 0, logs: 0, down: false }); }
+  const th = threatAt(sp.x, sp.y), n = PACK + Math.round(THREAT.WOLF * th), mix = wolfMix(n, th);
+  for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
+    const hp = Math.round(WOLF_HP * WOLF_KINDS[k].hp), a = Math.random() * 7;
+    wolves.push({ k, guard: rescue, x: sp.x + Math.cos(a) * 70, y: sp.y + Math.sin(a) * 70, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, hurt: 0,
+      target: null, biteCd: 0, lungeT: 0, lungeCd: 0, orbit: a, leaving: false, bite: 0 });
+  }
+  floatText(player.x, player.y - 112, `🆘 Beavers are crying for help, ${RESCUE_M} m away!`, '#ffe14a', 20);
+  floatText(player.x, player.y - 86, 'Beat the wolves holding them before morning', '#fff3dc', 15);
+  return true;
+}
+function endRescue(saved) {
+  const r = rescue; if (!r) return; rescue = null;
+  for (const w of wolves) if (w.guard === r) { w.guard = null; w.leaving = true; }
+  if (saved) {
+    for (const k of r.kits) { newKit('idle', k.x, k.y); state.fam.idle++; }
+    floatText(r.x, r.y - 56, `🦫 RESCUED! ${r.kits.length} kits join the family`, '#7fffa0', 24);
+    shake = Math.max(shake, 6); refreshUI(); save();
+  } else floatText(player.x, player.y - 112, '💔 The cries for help have gone quiet...', '#c9d6ff', 18);
+}
+function updateRescue(dt) {
+  if (!rescue) {
+    if (state.ventured && !isNight() && state.cycle >= DAY_LEN - RESCUE_LEAD && (state.day + 1) % RESCUE_EVERY === 0 && rescueDay !== state.day) { rescueDay = state.day; startRescue(); }
+    return;
+  }
+  const r = rescue;
+  if (isNight()) r.night = true; else if (r.night) { endRescue(false); return; } // morning came
+  if (!wolves.some(w => w.guard === r)) { endRescue(true); return; }
+  if ((r.cryT -= dt) <= 0 && onScreen(r.x, r.y, 0)) { r.cryT = 2.2; const k = r.kits[Math.random() * r.kits.length | 0]; floatText(k.x, k.y - 30, Math.random() < 0.5 ? 'Help!' : 'Over here!', '#ffe14a', 14); }
+  for (const k of r.kits) k.a += Math.sin(now * 5 + k.x) * dt * 2; // they fidget
 }
 
 function beaverTargets() {
@@ -2300,7 +2383,7 @@ function hitWolf(w, amt, from) {
   for (let i = 0; i < 14; i++) chip(w.x + (Math.random() - .5) * 30, w.y - Math.random() * 14, i % 2 ? '#7a7e88' : '#d8dae0');
   floatText(w.x, w.y - 44, '🐺 WOLF DOWN!', '#ffe08a', 20);
   shake = Math.max(shake, 5);
-  if (!wolves.some(o => !o.leaving) && isNight()) floatText(player.x, player.y - 90, '🗡️ The pack is beaten!', '#fff3a0', 22);
+  if (!w.guard && !wolves.some(o => !o.leaving && !o.guard) && isNight()) floatText(player.x, player.y - 90, '🗡️ The pack is beaten!', '#fff3a0', 22);
 }
 
 // Warriors: hunt wolves near the family, swat wasps, otherwise escort the player.
@@ -3515,15 +3598,20 @@ function updateWolves(dt) {
       if (d > 950) { wolves.splice(i, 1); continue; }
     } else {
       // hunt the closest exposed beaver
+      const g = w.guard; // a guard only goes for beavers near the stranded kits, and lets go past its leash
+      if (g && w.target && Math.hypot(w.target.x - g.x, w.target.y - g.y) > RESCUE_LEASH) w.target = null;
       if (!w.target || !targets.includes(w.target)) {
         w.target = null; let best = 1100;
-        for (const t of targets) { const d = Math.hypot(t.x - w.x, t.y - w.y); if (d < best) { best = d; w.target = t; } }
+        for (const t of targets) { if (g && Math.hypot(t.x - g.x, t.y - g.y) > RESCUE_AGGRO) continue; const d = Math.hypot(t.x - w.x, t.y - w.y); if (d < best) { best = d; w.target = t; } }
       }
       if (w.target) {
         tx = w.target.x; ty = w.target.y;
         const d = Math.hypot(tx - w.x, ty - w.y);
         if (d < MELEE_STOP) sp = 0;                      // in reach: stand and bite (no lunge any more)
         if (d < MELEE && w.biteCd <= 0) biteBeaver(w, w.target);
+      } else if (g) { // circle the stranded kits
+        w.orbit += dt * 0.6;
+        tx = g.x + Math.cos(w.orbit) * 75; ty = g.y + Math.sin(w.orbit) * 75; sp = WOLF_SPEED * 0.45;
       } else {
         // nobody to eat: prowl around the edge of the dam's safe zone
         w.orbit += dt * 0.35;
@@ -3551,7 +3639,7 @@ function updateWolves(dt) {
     if (!w.leaving) pushOutOfZones(w, 14);
     if (Math.hypot(w.vx, w.vy) > 10) { w.a = Math.atan2(w.vy, w.vx); w.walk += dt * Math.hypot(w.vx, w.vy) * 0.07; }
     // wolves that fall far behind catch up from off-screen
-    if (!w.leaving && Math.hypot(w.x - player.x, w.y - player.y) > 1400) {
+    if (!w.leaving && !w.guard && Math.hypot(w.x - player.x, w.y - player.y) > 1400) {
       const a = Math.random() * 7; w.x = player.x + Math.cos(a) * 700; w.y = player.y + Math.sin(a) * 700;
     }
   }
@@ -3826,6 +3914,7 @@ function update(dt) {
   if (!state.ventured) for (const b of buddies) holdKit(b); // nobody ends a frame beyond the safe zone (catch-up jumps, paths round cliffs)
 
   updateCycle(dt);
+  updateRescue(dt);
   updateWolves(dt);
   updateZombies(dt);
   updateArrows(dt);
@@ -4643,6 +4732,10 @@ function draw() {
     }
   } });
   for (const m of state.females) sprites.push({ y: m.y, f: () => drawMate(m) });
+  if (rescue) for (const k of rescue.kits) sprites.push({ y: k.y, f: () => { // the stranded kits: huddled, calling
+    drawBeaver(k, 0.8 * AGE_SC[0], AGE_FUR.worker[0]);
+    ctx.font = '900 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🆘', k.x, k.y - 26 - Math.abs(Math.sin(now * 4 + k.x)) * 4);
+  } });
   for (const l of leavers) sprites.push({ y: l.y, f: () => { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - l.t / 4); drawBeaver(l, 0.85, '#a4683c'); ctx.restore(); } });
   for (const w of wolves) sprites.push({ y: w.y, f: () => {
     drawWolf(w);
@@ -4728,6 +4821,7 @@ function draw() {
   const wildF = byState('wild').filter(m => Math.abs(m.x - player.x) >= VW() / 2 || Math.abs(m.y - player.y) >= VH() / 2)
     .sort((p, q) => Math.hypot(p.x - player.x, p.y - player.y) - Math.hypot(q.x - player.x, q.y - player.y));
   wildF.forEach((m, i) => edgeArrow(m.x, m.y, '#ff6fb0', i ? null : '♀', false, 0.5, 0.55));
+  if (rescue) edgeArrow(rescue.x, rescue.y, '#ffe14a', '🆘 HELP', true, 0.8);
 }
 function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
   const dx = wx - player.x, dy = wy - player.y, dd = Math.hypot(dx, dy);
@@ -4828,10 +4922,11 @@ function drawDam(d) {
   }
   ctx.restore();
   drawZoneRing(d.x, d.y, d.r);
-  if (L > 0) {
+  const named = damNames.has(damKey(d));
+  if (L > 0 || named) { // a named dam always shows its name; an unnamed one only once it has grown
     ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 4; ctx.strokeStyle = '#3b2412';
-    const s = `${d.main ? 'THE DAM' : 'DAM ' + d.n} · LV ${L}`;
+    const s = `${named ? damName(d) : d.main ? 'THE DAM' : 'DAM ' + d.n}${L > 0 ? ' · LV ' + L : ''}`;
     ctx.strokeText(s, d.x, d.y + 40); ctx.fillStyle = '#ffd98a'; ctx.fillText(s, d.x, d.y + 40);
   }
 }
@@ -4949,9 +5044,13 @@ function drawMap() {
     mctx.beginPath(); mctx.arc(x, y, rr, 0, 7); mctx.fill(); mctx.stroke();
     mctx.fillStyle = '#8b5a2b'; mctx.strokeStyle = '#3b2412'; mctx.lineWidth = 1.5;
     mctx.beginPath(); mctx.roundRect(x - 9, y - 4, 18, 8, 4); mctx.fill(); mctx.stroke();
-    const lbl = (dm.main ? '🏠 Home' : '🦫 Dam ' + dm.n) + ' · Lv' + dm.lv;
+    const lbl = (dm.main ? '🏠 ' : '🦫 ') + damName(dm) + ' · Lv' + dm.lv;
     mctx.font = '900 12px Trebuchet MS, sans-serif'; mctx.textAlign = 'center'; mctx.lineWidth = 3; mctx.strokeStyle = '#3b2412'; mctx.fillStyle = '#fff3dc';
     mctx.strokeText(lbl, x, y - Math.max(rr, 9) - 5); mctx.fillText(lbl, x, y - Math.max(rr, 9) - 5);
+  }
+  if (rescue) { // the stranded beavers
+    const [x, y] = mapToScreen(rescue.x, rescue.y, w, h);
+    mctx.font = '900 16px Trebuchet MS, sans-serif'; mctx.textAlign = 'center'; mctx.fillText('🆘', x, y + 5);
   }
   // you: a pulsing dot with a heading arrow (pinned to the edge if you're off the map view)
   let [px, py] = mapToScreen(player.x, player.y, w, h);
@@ -5025,7 +5124,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { get wakeLock() { return wakeLock; }, inZone, holdKit, setDigging, canalArt, DIG_R, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { get wakeLock() { return wakeLock; }, startRescue, endRescue, get rescue() { return rescue; }, RESCUE_EVERY, RESCUE_AGGRO, damNames, damName, nameDam, inZone, holdKit, setDigging, canalArt, DIG_R, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
