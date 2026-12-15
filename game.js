@@ -1849,7 +1849,8 @@ function hurtBeaver(t, amt, src) {
   t.hp -= amt;
   floatText(t.x, t.y - 26, '-' + amt, '#ff5a4a', 14);
   if (t.hp <= 0) killKit(t);
-  else if (!t.down && t.hp <= maxHpOf(t) * WOUNDED) { t.down = true; t.target = null; floatText(t.x, t.y - 44, JOB_NM[t.job] + ' wounded! limping home', '#ff8a6b', 13); }
+  else if (!t.down && t.job !== 'warrior' && t.hp <= maxHpOf(t) * WOUNDED) { // warriors never limp home: they fight until dead (the owner's rule; the retreat stance is how you pull them out)
+    t.down = true; t.target = null; floatText(t.x, t.y - 44, JOB_NM[t.job] + ' wounded! limping home', '#ff8a6b', 13); }
 }
 // Kits die for good: the family shrinks and only a new female can replace them.
 const graves = [];
@@ -2181,26 +2182,35 @@ function updateHunters(dt) {
 
 const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: first rank this far behind you, ranks and files this far apart
 // The foe a fighter goes for, and what kind it is. swat: wasps count too (a warrior's job; arrows can't hit them).
+// How far past the edge of the screen a warrior will follow a foe (the owner's number). Archers stand and shoot,
+// so they have no such limit.
+const CHASE_OFF = 150;
 function pickFoe(b, swat) {
   let foe = null, kind = 'wolf', best = 520;
+  // a warrior doesn't chase past CHASE_OFF px beyond the edge of the screen: it lets that foe go and comes back
+  const cw = VW() / 2 + CHASE_OFF, ch = VH() / 2 + CHASE_OFF, far = f => b.job === 'warrior' && (Math.abs(f.x - player.x) > cw || Math.abs(f.y - player.y) > ch);
   for (const w of wolves) {
     if (w.leaving) continue;
+    if (far(w)) continue;
     const d = Math.hypot(w.x - b.x, w.y - b.y);
     if (d < best && (d < 300 || Math.hypot(w.x - player.x, w.y - player.y) < 600)) { best = d; foe = w; }
   }
   for (const z of zombies) {
     if (z.rise < 1) continue;
+    if (far(z)) continue;
     const d = Math.hypot(z.x - b.x, z.y - b.y);
     if (d < best && (d < 300 || Math.hypot(z.x - player.x, z.y - player.y) < 600)) { best = d; foe = z; kind = 'zombie'; }
   }
   for (const e of beasts) { // storm foes (a gator only once it surfaces)
     if (e.leaving || (e.kind === 'gator' && e.st === 'lurk')) continue;
+    if (far(e)) continue;
     const d = Math.hypot(e.x - b.x, e.y - b.y);
     if (d < best && (d < 300 || Math.hypot(e.x - player.x, e.y - player.y) < 600)) { best = d; foe = e; kind = 'beast'; }
   }
   if (!foe) { // hunters: once they're after someone, or when they're close
     best = 460;
     for (const h of hunters) {
+      if (far(h)) continue;
       const d = Math.hypot(h.x - b.x, h.y - b.y);
       if (d < best && (h.st === 'aim' || h.st === 'reload' || d < 260)) { best = d; foe = h; kind = 'hunter'; }
     }
@@ -2209,6 +2219,7 @@ function pickFoe(b, swat) {
     best = 380;
     for (const e of eagles) {
       if (e.st === 'circle') continue;
+      if (far(e)) continue;
       const d = Math.hypot(e.x - b.x, e.y - b.y);
       if (d < best) { best = d; foe = e; kind = 'eagle'; }
     }
@@ -2218,6 +2229,7 @@ function pickFoe(b, swat) {
     best = 240;
     for (const w of wasps) {
       if (arch && arrows.some(s => s.foe === w)) continue;
+      if (far(w)) continue;
       const d = Math.hypot(w.x - b.x, w.y - b.y);
       if (d < best) { best = d; foe = w; kind = 'wasp'; }
     }
@@ -3291,11 +3303,13 @@ function update(dt) {
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * (stormIs('S') ? 1 - 0.5 * stormAt(b.x, b.y) : 1) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
-    if (b.down || napDam || b.job === 'idle') {
+    // a fighter with a foe in reach doesn't lie down for the nap: stepping into a dam ring mustn't end a fight
+    const nap = napDam && !(isFighter(b) && !b.down && !noFight() && pickFoe(b, false)[0]);
+    if (b.down || nap || b.job === 'idle') {
       // go home to a dam: wounded kits until fully healed, unassigned ones until given work (both to the nearest dam),
       // and everyone else while you are inside a dam (to that dam: see the nap)
       const idx = buddies.indexOf(b), ang = idx * 2.4 + 0.6, rr = 20 + (idx % 4) * 13;
-      const hd = b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
+      const hd = b.down || b.job === 'idle' || !nap ? nearestDam(b.x, b.y) : napDam;
       const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
       b.target = null;
       kitWalk(b, hx, hy, b.down ? 140 : 190, dt);
@@ -4187,7 +4201,7 @@ function draw() {
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
     const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
     drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
-    if (b.down || (b.job !== 'idle' && napDam && !b.moving)) {
+    if (b.down || (b.job !== 'idle' && napDam && !b.moving && !b.foe)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
     } else if (b.hp < maxHpOf(b)) {
@@ -4566,7 +4580,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { TIER_L, tierUpCost, DAM_FISH_T, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, DAM_FISH_T, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
