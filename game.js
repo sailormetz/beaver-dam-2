@@ -1915,7 +1915,7 @@ function hurtBeaver(t, amt, src) {
   floatText(t.x, t.y - 26, '-' + amt, '#ff5a4a', 14);
   if (t.job === 'archer' && src) t.backT = ARCHER_BACK;
   if (t.hp <= 0) killKit(t);
-  else if (!t.down && t.job !== 'warrior' && t.hp <= maxHpOf(t) * WOUNDED) { // warriors never limp home: they fight until dead (the owner's rule; the retreat stance is how you pull them out)
+  else if (RETREAT_HURT && !t.down && t.hp <= maxHpOf(t) * WOUNDED) { // off: nobody limps home any more, see RETREAT_HURT
     t.down = true; t.target = null; floatText(t.x, t.y - 44, JOB_NM[t.job] + ' wounded! limping home', '#ff8a6b', 13); }
 }
 // Kits die for good: the family shrinks and only a new female can replace them.
@@ -2521,6 +2521,10 @@ function foesNear(x, y, r) {
 //     archer's arrow pulls it only when no warrior holds it. So warriors in the fight keep enemies off everyone else.
 // Per enemy: a hunter turns unless it has already locked its aim (the shot it telegraphed still goes where it
 // showed); a circling eagle starts hunting whoever hit it; a gator only ever takes a beaver that is swimming.
+// Hurt beavers used to limp home at half health (`down`). The owner turned that off, first for warriors and then
+// for workers: pulling the family back is what the Defensive and Retreat stances and the dam ring are for. It is off
+// for every job now; the `down` code is still there behind this flag.
+const RETREAT_HURT = false;
 const AGGRO_T = 4;
 function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
