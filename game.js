@@ -117,7 +117,7 @@ const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurserie
 // count (state.fish; nobody carries fish) and adds FISH_STORE of storage; with storage full, fishing stops.
 // A dam holds FISHERY_PER_LV a level, counted apart from its nurseries. All first-cut numbers.
 const fisheries = [];              // { x, y, t } t = seconds toward the next fish
-const FISHERY_BASE = 800, FISHERY_G = 1.6, FISHERY_PER_LV = 1, FISH_T = 30, FISH_STORE = 20;
+const FISHERY_BASE = 800, FISHERY_G = 1.6, FISHERY_PER_LV = 1, FISH_T = 120, FISH_STORE = 20; // a fish every 2 minutes (it was 30s; the owner slowed it), the same rate as a dam
 const GROW_FISH = [10, 40];        // fish to raise a teen (from 4 kits), an adult (from 4 teens)
 const fisheryCost = () => Math.round(FISHERY_BASE * Math.pow(FISHERY_G, fisheries.length));
 // Every dam catches fish too, slowly: one every DAM_FISH_T seconds whatever its level, and it adds DAM_FISH_STORE
