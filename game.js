@@ -2473,7 +2473,8 @@ function spawnHorde() {
 }
 function hitZombie(z, amt, from) {
   z.hp -= amt; z.hurt = 0.18;
-  if (from && from !== z) { const dx = z.x - from.x, dy = z.y - from.y, d = Math.hypot(dx, dy) || 1; z.vx += dx / d * 40; z.vy += dy / d * 40; }
+  // no knockback: a horde is fought from one side, so every jab shoved it the same way and the whole fight slid
+  // away from the player, sometimes off the screen (the owner saw it). Zombies are heavy: they just take the hit.
   floatText(z.x, z.y - 32, '-' + fmt(amt), '#d4f5a8', 13);
   for (let i = 0; i < 2; i++) chip(z.x, z.y - 8, '#6f8a5a');
   if (z.hp > 0) return;
@@ -2482,6 +2483,7 @@ function hitZombie(z, amt, from) {
   if (Math.random() < 0.4) floatText(z.x, z.y - 44, '🧟 down!', '#d4f5a8', 15);
   if (z.night && !zombies.some(o => o.night) && isNight()) floatText(player.x, player.y - 90, '🗡️ The horde is beaten!', '#fff3a0', 22);
 }
+const ZOMBIE_REACH = 44; // how close a zombie bites from: just past the warriors' ring (RING_R 38)
 function updateZombies(dt) {
   if (!zombies.length) return;
   const targets = beaverTargets();
@@ -2509,19 +2511,26 @@ function updateZombies(dt) {
     let tx, ty, sp = ZOMBIE_SPEED;
     if (z.target) {
       tx = z.target.x; ty = z.target.y;
-      if (Math.hypot(tx - z.x, ty - z.y) < 26 && z.biteCd <= 0) { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(z.target, ZOMBIE_DMG, z); }
+      if (Math.hypot(tx - z.x, ty - z.y) < ZOMBIE_REACH && z.biteCd <= 0) { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(z.target, ZOMBIE_DMG, z); }
     } else if (tx === undefined) { tx = player.x; ty = player.y; sp *= 0.7; } // shamble toward you
     // shuffle apart a little so a horde reads as a crowd, not a blob
+    // (a sideways nudge on its velocity, capped: it used to move the spot the zombie was walking to by 30px for
+    // every neighbour, so one in a crowd could be sent walking straight away from its prey)
+    let sx = 0, sy = 0;
     for (let j = Math.max(0, i - 12); j < Math.min(zombies.length, i + 12); j++) {
       const o = zombies[j]; if (o === z) continue;
       const dx = z.x - o.x, dy = z.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 26) { tx += dx / d * 30; ty += dy / d * 30; }
+      if (d > 0 && d < 26) { sx += dx / d * (1 - d / 26); sy += dy / d * (1 - d / 26); }
     }
+    const sl = Math.hypot(sx, sy); if (sl > 1) { sx /= sl; sy /= sl; }
     const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1;
     const wob = Math.sin(now * 3 + z.lurch) * 0.5; // a drunken lurch
     const ux = dx / d * Math.cos(wob) - dy / d * Math.sin(wob), uy = dx / d * Math.sin(wob) + dy / d * Math.cos(wob);
-    const go = d > 8 ? sp : 0;
-    z.vx += (ux * go - z.vx) * Math.min(1, dt * 4); z.vy += (uy * go - z.vy) * Math.min(1, dt * 4);
+    // It stops once its prey is in reach. It used to need 26px, but warriors stand 38px out on their ring, and the
+    // ring is placed around the zombie: so it walked at its warrior for ever, the warrior backed off to keep its
+    // slot, and each such pair wandered off across the map (the owner saw the mob drift off screen).
+    const go = (z.target ? Math.hypot(z.target.x - z.x, z.target.y - z.y) > ZOMBIE_REACH - 8 : d > 8) ? sp : 0;
+    z.vx += (ux * go + sx * 28 - z.vx) * Math.min(1, dt * 4); z.vy += (uy * go + sy * 28 - z.vy) * Math.min(1, dt * 4);
     const wade = inWaterAt(z.x, z.y) ? 0.5 : 1; // zombies can't swim
     moveCollide(z, z.x + z.vx * wade * dt, z.y + z.vy * wade * dt, 12);
     pushOutOfZones(z, 14);
