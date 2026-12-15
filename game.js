@@ -2208,6 +2208,7 @@ function pickFoe(b, swat) {
     best = 380;
     for (const e of eagles) {
       if (e.st === 'circle') continue;
+      if (b.job === 'warrior' && e.alt >= 0.5) continue; // a spear can't reach an eagle up high, so a warrior leaves it alone until it swoops. Archers shoot it at any height
       if (far(e)) continue;
       const d = Math.hypot(e.x - b.x, e.y - b.y);
       if (d < best) { best = d; foe = e; kind = 'eagle'; }
@@ -2250,12 +2251,9 @@ function warriorAI(b, dt) {
     if (Math.hypot(foe.x - b.x, foe.y - b.y) > 160) { tx = foe.x; ty = foe.y; reach = 40; }
     else { [tx, ty] = ringSlot(b, foe); reach = 6; }
   }
-  // an eagle up high can't be reached: guard whoever it's hunting, so we're there when it swoops
-  if (kind === 'eagle' && foe.alt >= 0.5 && foe.target) {
-    const ga = buddies.indexOf(b) * 2.1;
-    tx = foe.target.x + Math.cos(ga) * 22; ty = foe.target.y + Math.sin(ga) * 22; reach = 8;
-  }
-  else if (!foe) {
+  // (warriors used to run to guard whoever a high eagle was hunting; it looked like running away from the eagle, and
+  // the owner had it removed: they hold their ranks until it swoops)
+  if (!foe) {
     [tx, ty, b.escortA] = escortSpot(b); reach = 6;
   }
   const fromP = Math.hypot(b.x - player.x, b.y - player.y);
