@@ -703,7 +703,13 @@ const bowDmg = (l = state.lv.bow) => n1(BOW_DMG * baseDmg(handLv('bow', l)));
 const garbHp = (l = state.lv.garb) => Math.round(BOW_HP * baseHp(handLv('garb', l)));
 // Archers stand off and shoot: anything within BOW_RANGE and in a clear line (cliffs block it), one arrow every
 // BOW_CD seconds, flying at ARROW_SPEED. Arrows reach an eagle at any height, and one shot drops a wasp (the owner asked for archers to shoot them; they used to ignore wasps).
-const BOW_RANGE = 230, BOW_CD = 1.5, ARROW_SPEED = 640;
+// ONE ATTACK RATE (the owner's rule, to make balance easy to ballpark): every attack in the game lands once a
+// second, so a unit's damage a second IS its damage. Jabs, shots, bites and clubs all use ATK_CD. Maturity still
+// speeds a beaver up (AGE_SPD). Not attack rates, so left alone: an eagle's dive cycle, a hunter's musket (aim and
+// reload are its telegraph), a gator's grab, a demolition beaver's throw at a cliff, a worker's swing at a tree.
+// (Before: shots 1.5 s, wolf bites 1.3, zombie bites 1.2, clubs 1.1, wolverines 0.5, bears 1.6.)
+const ATK_CD = 1;
+const BOW_RANGE = 230, BOW_CD = ATK_CD, ARROW_SPEED = 640;
 const isFighter = b => b.job === 'warrior' || b.job === 'archer';
 const JOBS = ['idle', 'worker', 'warrior', 'archer', 'demo', 'forager']; // the order jobs are saved in (new ones go on the end)
 const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer', demo: 'blaster', forager: 'forager' };
@@ -763,12 +769,12 @@ const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 
 const SPEED = 214;
 const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED * 0.94, WASP_PACE = SPEED / 196;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
-const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
+const WOLF_DMG = 15, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
-const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
+const WOLF_HP = 120, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo + state.fam.forager;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, jab, blast) and load, so four-into-one gives up a quarter of the raw output and
@@ -793,7 +799,7 @@ const ageN = (job, age) => { let n = 0; for (const b of buddies) if (b.job === j
 const wolves = [];
 // Zombies: slow, tanky undead beavers that come in hordes. Lots of HP, weak bites, shamble at well
 // under half your speed. Two hordes rise each night (at dusk and at midnight) and crumble at dawn.
-const ZOMBIE_HP = 220, ZOMBIE_DMG = 6, ZOMBIE_BITE_CD = 1.2, ZOMBIE_SPEED = 70, ZOMBIE_AGGRO = 650, ZOMBIE_MAX = 90;
+const ZOMBIE_HP = 220, ZOMBIE_DMG = 6, ZOMBIE_BITE_CD = ATK_CD, ZOMBIE_SPEED = 70, ZOMBIE_AGGRO = 650, ZOMBIE_MAX = 90;
 const zombies = [];
 // (Treasure chests and the warrior gear they held are gone: a fighter is what its two tracks make it.)
 const jabDmg = () => spearDmg();
@@ -2288,7 +2294,7 @@ function hitWolf(w, amt, from) {
 // whole camp aims (a red danger lane narrows onto the target), locks 0.5s before firing (step out of the lane to dodge), fires
 // for 40 (a kit dies in 2 shots), reloads, chases a bit, then searches where they last saw you.
 // Up close they aim faster and swing the musket butt at anything within reach, even while reloading.
-const HUNTER_HP = 420, MUSKET_DMG = 40, CLUB_DMG = 18, CLUB_CD = 1.1, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55, RELOAD_T = 2.6;
+const HUNTER_HP = 420, MUSKET_DMG = 40, CLUB_DMG = 18, CLUB_CD = ATK_CD, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55, RELOAD_T = 2.6;
 // Aiming: AIM_T to fire (AIM_CLOSE within 120px). The last LOCK_T of it the aim is frozen, so that's your window to dodge.
 const AIM_T = 1.3, AIM_CLOSE = 0.8, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
@@ -2907,8 +2913,8 @@ const STORMS = {
 };
 // storm foes, next to the regulars (wolf 120 HP / 15 bite, zombie 220 / 6, eagle 260 / 25, hunter 420 / 40):
 const BEAST = {
-  wolverine: { ic: '🦡', hp: 180, dmg: 8,  cd: 0.5, sp: 205, aggro: 600, r: 12, every: 35 }, // fast, relentless nibbles
-  bear:      { ic: '🐻', hp: 600, dmg: 35, cd: 1.6, sp: 115, aggro: 520, r: 22, every: 55 }, // the tankiest foe, knocks you back
+  wolverine: { ic: '🦡', hp: 180, dmg: 8,  cd: ATK_CD, sp: 205, aggro: 600, r: 12, every: 35 }, // fast, relentless nibbles
+  bear:      { ic: '🐻', hp: 600, dmg: 35, cd: ATK_CD, sp: 115, aggro: 520, r: 22, every: 55 }, // the tankiest foe, knocks you back
   gator:     { ic: '🐊', hp: 300, dmg: 30, cd: 4,   sp: 150, aggro: 420, r: 16, every: 12 }, // lurks underwater, grabs swimmers
   raccoon:   { ic: '🦝', hp: 90,  dmg: 0,  cd: 0,   sp: 235, aggro: 900, r: 11, every: 30 }, // steals wood and runs
 };
