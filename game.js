@@ -1150,6 +1150,7 @@ const famEl = document.createElement('div');
 famEl.className = 'fam';
 // One kit budget: every kit is free (resting at a dam), a worker, a warrior or an archer. + only ever uses free kits,
 // − always frees one, so the big "free" number is all you need to watch.
+const BAND_W = 5.25;
 const KJOBS = [
   { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040' },
   { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a' },
@@ -3831,7 +3832,11 @@ function drawBeaver(b, scale, tint) {
   // eyes
   ctx.fillStyle = '#111';
   ctx.beginPath(); ctx.arc(hx + 3, -5, 1.8, 0, 7); ctx.arc(hx + 3, 5, 1.8, 0, 7); ctx.fill();
+  // Head bands tell the jobs apart at a glance: workers blue, warriors red, demolition yellow (archers have their
+  // hood). BAND_W is 1.5x the 3.5 the warriors' band began at; the owner asked for thicker, and for these colours.
+  const band = col => { ctx.fillStyle = col; ctx.fillRect(hx - 5.5, -10, BAND_W, 20); };
   if (b.job === 'worker') {
+    band('#3f8fe0');
     // what the workers have been given: something to carry wood in (Haul tier) and a tool (Chop tier), swung forward
     // on each chop
     const hT = Math.floor(handLv('haul') / TIER_N), cT = Math.floor(handLv('chop') / TIER_N);
@@ -3874,7 +3879,7 @@ function drawBeaver(b, scale, tint) {
     // their Armor tier shows as a vest, their Arms tier as the spear
     const aT = tierOf('armor'), sT = Math.floor(handLv('arms') / TIER_N);
     if (aT >= 1) { ctx.fillStyle = ['', '#a8763e', '#6b4a2a', '#4a2f1c', '#c98a3c', '#8a8f98', '#c9d2dc'][aT]; ctx.beginPath(); ctx.roundRect(-13, -10, 18, 20, 5); ctx.fill(); if (aT >= 4) { ctx.strokeStyle = '#5a6068'; ctx.lineWidth = 1; for (const py of [-4, 3]) { ctx.beginPath(); ctx.moveTo(-13, py); ctx.lineTo(5, py); ctx.stroke(); } } }
-    ctx.fillStyle = '#d0453a'; ctx.fillRect(hx - 4, -10, 3.5, 20); // the warriors' red headband
+    band('#d0453a'); // the warriors' red headband
     const ex = (b.jab || 0) * 14;
     ctx.lineCap = 'round';
     {
@@ -3922,6 +3927,7 @@ function drawBeaver(b, scale, tint) {
     ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(hx - 1, -11); ctx.lineTo(hx - 1, 11); ctx.stroke();      // the brim
     ctx.beginPath(); ctx.moveTo(hx - 10, 0); ctx.lineTo(hx - 2, 0); ctx.stroke();         // the ridge
+    band('#ffe14d'); ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1; ctx.strokeRect(hx - 5.5, -10, BAND_W, 20); // the yellow band, edged so it shows on the yellow hat
     if (!(b.jab > 0.35)) { // in hand (it has just left the hand right after a throw)
       if (T >= 4) { // powder keg, then the nitro (dark steel, yellow bands)
         ctx.fillStyle = T >= 5 ? '#3d4a5c' : '#7a4b25'; ctx.beginPath(); ctx.roundRect(8, 9, 13, 11, 3); ctx.fill();
