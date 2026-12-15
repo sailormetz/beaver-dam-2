@@ -186,11 +186,11 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 
 `threat(d) = ((d − SAFE) / SPAN) ^ CURVE`, and 0 inside `SAFE`. `d` is the distance from the start in cells. That is the land's own curve, and trees grow by it. **Enemies go by the same number, but never less than 1 once the safe zone is gone** (the owner's rule: when the zone is left, that area becomes threat 1).
 
-**The safe zone** (the owner's rework): a circle 80 m across around the start. While it stands nothing hostile spawns anywhere, wild females turn up inside it, and the player can't walk out: at the edge a popup offers "Stay safe" or "Venture forth". Venturing forth is what ends the zone, for good.
+**The safe zone** (the owner's rework): a circle 160 m across (80 m from the start to its edge). While it stands nothing hostile spawns anywhere, wild females keep to the inside of it, and the player can't walk out: at the edge a popup offers "Stay safe" or "Venture forth". Venturing forth is what ends the zone, for good.
 
 | Knob | Does | Starting value |
 |---|---|---|
-| `SAFE` | The safe zone's radius, and where the land's threat starts. | 13.33 cells (80 m across; it was 40 cells) |
+| `SAFE` | The safe zone's radius, and where the land's threat starts. | 26.67 cells (80 m; it was 40 cells) |
 | `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. | 30 cells |
 | `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.75 (0.6 at first, then 0.65 and 0.7; the owner found the levels too far apart far out) |
 | `WOLF`, `ZOMBIE` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
@@ -199,13 +199,13 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 
 With those values:
 
-| Distance (cells) | 13 | 43 | 133 | 253 | 493 | 973 | 1,973 |
+| Distance (cells) | 27 | 57 | 147 | 267 | 507 | 987 | 1,987 |
 |---|---|---|---|---|---|---|---|
 | Threat | 1 (0 for trees) | 1 | 2.8 | 4.8 | 8 | 13.5 | 23 |
 | Wolves a night (brown / gray / white) | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 2 / 0 | 1 / 7 / 0 | 0 / 0 / 11 | 0 / 0 / 16 | 0 / 0 / 26 |
 | Zombies a horde | 8 | 8 | 12 | 16 | 22 | 33 | 45 (the cap) |
 
-In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 130 / 265 / 430 / 810 / 1,480 / 2,515 m from the start.
+In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 170 / 305 / 470 / 850 / 1,520 / 2,555 m from the start.
 
 **Threat never changes what one enemy can do.** A brown wolf has the same health and bite wherever it is met, so a player is never killed by something that looks like what they just beat. Threat does two things only:
 
@@ -276,14 +276,14 @@ Answers get written into the sections above, and the question is deleted.
 
 **World and distance**
 
-1. Tree kinds past the Ancient: the mix stops changing at threat 10 (1,980 m), and the world doesn't. Do cliffs follow the threat curve too?
+1. Tree kinds past the Ancient: the mix stops changing at threat 10 (2,020 m), and the world doesn't. Do cliffs follow the threat curve too?
 3. Fog of war: cleared for good, or does it close again behind the player? On the play view, the map, or both? Do dams, towers and beavers away from the player clear it?
 
 **Enemies**
 
 5. Variants for the other species: which, at what threat, and does a variant bring a new trick or only more health and damage and a new look?
 6. Damage types and weaknesses: what are the categories, and which unit beats which?
-7. Does each new dam get a safe zone of its own? (The one around home is settled: 80 m across, ended by venturing forth.)
+7. Does each new dam get a safe zone of its own? (The one around home is settled: 160 m across, ended by venturing forth.)
 
 **Units**
 

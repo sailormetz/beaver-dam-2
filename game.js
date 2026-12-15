@@ -837,13 +837,13 @@ function pushOutOfZones(e, pad) {
 // No wasp nests inside it; eagle territories and hunter camps start far enough past its edge that they can't
 // notice you inside; and no wolf pack, zombie horde, or storm beast spawns while you are in it
 // (or at a spot inside it). Foes you pick up outside can still follow you in. Nothing is drawn for it.
-// THE SAFE ZONE NOW (the owner's rework): a circle 80 m across (PEACE_R 13.33 cells from the start) that the player
+// THE SAFE ZONE NOW (the owner's rework): a circle 160 m across (PEACE_R 26.67 cells from the start) that the player
 // cannot walk out of. At its edge a popup offers "Stay safe" or "Venture forth" (see `// ---------- venture forth`).
 // Until the player ventures forth (state.ventured) NOTHING spawns anywhere: no pack, horde, storm beast or wasp
 // nest. Venturing ends the zone for good: the land inside it, and everything else below threat 1, becomes threat 1.
 // Eagle territories and hunter camps are fixed features of the world, so they keep the distances they had (46 and 49
 // cells: moving them would move camps, and their clearings, in existing worlds).
-const PEACE_R = 80 / 2 / 3;                                                    // cells from the start: 80 m across, at 3 m a cell
+const PEACE_R = 80 / 3;                                                        // cells from the start: 80 m, at 3 m a cell (160 m across)
 const PEACE_EAGLE = 46, PEACE_HUNTER = 49;
 const zoneR = () => THREAT.SAFE * CELL;                                        // world px; follows the ?safe= knob
 
@@ -3277,17 +3277,6 @@ const onScreen = (x, y, pad = 120) => Math.abs(x - player.x) < VW() / 2 + pad &&
 const leavers = [];
 const byState = st => state.females.filter(f => f.st === st);
 function spawnMate() {
-  if (!state.ventured) { // the player can't leave the safe zone yet, so she turns up inside it
-    const R = zoneR() - CELL;
-    for (let i = 0; i < 90; i++) {
-      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * R, x = Math.cos(a) * r, y = Math.sin(a) * r, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-      if (isCliff(cx, cy) || isWater(cx, cy) || treeAt(cx, cy) || inSafeZone(x, y) || (i < 60 && onScreen(x, y))) continue;
-      if (Math.hypot(x - player.x, y - player.y) < CELL * 5 || state.females.some(f => Math.hypot(f.x - x, f.y - y) < CELL * 4)) continue;
-      state.females.push({ st: 'wild', x, y, t: 0 });
-      return;
-    }
-    return;
-  }
   const far = mateFar();
   // the emptiest quarter around you (ties picked at random)
   const n = [0, 0, 0, 0]; for (const f of byState('wild')) n[mateSide(f)]++;
@@ -3297,6 +3286,7 @@ function spawnMate() {
     const a = i < 60 ? (side - 0.5 + Math.random()) * Math.PI / 2 : Math.random() * Math.PI * 2, r = (MATE_NEAR + Math.random() * (far - MATE_NEAR)) * CELL;
     const x = player.x + Math.cos(a) * r, y = player.y + Math.sin(a) * r, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
     if (isCliff(cx, cy) || isWater(cx, cy) || treeAt(cx, cy) || inSafeZone(x, y) || onScreen(x, y)) continue;
+    if (!state.ventured && Math.hypot(x, y) > zoneR() - CELL) continue; // while the safe zone stands she must be inside it: the player can't get out
     if (state.females.some(f => Math.hypot(f.x - x, f.y - y) < CELL * 6)) continue; // spread out
     state.females.push({ st: 'wild', x, y, t: 0 });
     return;
@@ -3318,7 +3308,7 @@ function nestHasRoom(m) {
 function updateMate(dt) {
   // a wild one you've left far behind is taken away (the loop below puts her back near you), unless you can see her
   const lim = (mateFar() + MATE_DROP) * CELL;
-  state.females = state.females.filter(f => f.st !== 'wild' || !state.ventured || Math.hypot(f.x - player.x, f.y - player.y) <= lim || onScreen(f.x, f.y));
+  state.females = state.females.filter(f => f.st !== 'wild' || Math.hypot(f.x - player.x, f.y - player.y) <= lim || onScreen(f.x, f.y));
   let wild = byState('wild').length;
   while (wild++ < WILD_N) spawnMate();
   let lead = player, k = 0;
