@@ -263,7 +263,7 @@ function haulRoute(b) {
   let best = Math.hypot(hd.x - b.x, hd.y - b.y) - 30, cell = null; // 30px in hand, so it doesn't flip between the two
   for (let dy = -CANAL_SEEK; dy <= CANAL_SEEK; dy++) for (let dx = -CANAL_SEEK; dx <= CANAL_SEEK; dx++) {
     const wd = m.get((cx + dx) + ',' + (cy + dy));
-    if (wd === undefined) continue;
+    if (wd === undefined || !inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL)) continue; // (no water beyond the safe zone's edge while it stands)
     const c = Math.hypot((cx + dx + 0.5) * CELL - b.x, (cy + dy + 0.5) * CELL - b.y) + wd * CELL / SWIM;
     if (c < best) { best = c; cell = [cx + dx, cy + dy]; }
   }
@@ -350,6 +350,7 @@ function treeSlot(b, t) {
     if (used.has(i)) continue;
     const a = i / n * Math.PI * 2;
     if (isCliff(Math.floor((t.x + Math.cos(a) * R) / CELL), Math.floor((t.y + Math.sin(a) * R) / CELL))) continue;
+    if (!inZone(t.x + Math.cos(a) * R, t.y + Math.sin(a) * R)) continue; // a place beyond the safe zone's edge
     const d = Math.abs(angTo(a0, a));
     if (d < bd) { bd = d; best = i; }
   }
@@ -391,6 +392,7 @@ function workFan(dt) {
     }
     k++;
   }
+  if (!state.ventured) for (const p of pts) holdKit(p); // spots past the safe zone's edge sit on it: the crew lines the wall
   for (const b of ws) if (b.target) claim.set(b.target.key, (claim.get(b.target.key) || 0) + 1);
   return { a: fanA, r, idle: playerIdle > 0.6, at, pts, claim };
 }
@@ -492,6 +494,7 @@ function navTo(b, tx, ty) {
 // Walk kit b toward (tx, ty) at speed sp, around cliffs. Stops within `stop` px.
 // Returns false if no path was found (it then walks straight and slides along the cliff, as before).
 function kitWalk(b, tx, ty, sp, dt, stop = 6) {
+  if (!state.ventured) { const R = zoneR(), d = Math.hypot(tx, ty); if (d > R) { tx *= R / d; ty *= R / d; } } // no goal beyond the safe zone while it stands
   const d0 = Math.hypot(tx - b.x, ty - b.y);
   b.moving = false;
   if (d0 <= stop) return true;
@@ -846,6 +849,18 @@ function pushOutOfZones(e, pad) {
 const PEACE_R = 80 / 3;                                                        // cells from the start: 80 m, at 3 m a cell (160 m across)
 const PEACE_EAGLE = 46, PEACE_HUNTER = 49;
 const zoneR = () => THREAT.SAFE * CELL;                                        // world px; follows the ?safe= knob
+// THE FAMILY IS WALLED IN TOO (the owner's rule: beavers were chopping trees across the edge the player can't cross).
+// While the zone stands, inZone() says whether a spot is inside it (always true once ventured) and holdKit() pulls a
+// point back onto the edge. Workers only take trees whose trunk is inside, demolition beavers only blocks inside,
+// every kit's walk goal (kitWalk), fan spot (workFan) and body (after the kit loop) is held inside, and so are the
+// females you lead. Anything new that sends a beaver somewhere must go through kitWalk or check inZone.
+const inZone = (x, y) => state.ventured || Math.hypot(x, y) <= zoneR();
+function holdKit(p) {
+  if (state.ventured) return p;
+  const R = zoneR(), d = Math.hypot(p.x, p.y);
+  if (d > R) { p.x *= R / d; p.y *= R / d; }
+  return p;
+}
 
 // ---------- the threat curve ----------
 // One number says how dangerous a place is: 0 inside the quiet woods, then
@@ -2570,13 +2585,13 @@ function demoPick(b) {
   for (let cx = pcx - R; cx <= pcx + R; cx++) for (let cy = pcy - R; cy <= pcy + R; cy++) {
     if (!isCliff(cx, cy)) continue;
     const key = cx + ',' + cy, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, dp = Math.hypot(x - player.x, y - player.y);
-    if (dp > DEMO_SEEK || (b.skip && b.skip.has(key))) continue;
+    if (dp > DEMO_SEEK || (b.skip && b.skip.has(key)) || !inZone(x, y)) continue;         // (nor a block beyond the safe zone's edge)
     if (player.moving && (x - player.x) * ca + (y - player.y) * sa < 0) continue;            // walking: only what's ahead
     if ((cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= CLIFF_HP) continue;          // as good as gone
     // somewhere to stand: the open cell beside it that's nearest this beaver (none = it's buried inside the cliff)
     let sx = 0, sy = 0, sd = 1e9;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (isCliff(cx + dx, cy + dy)) continue;
+      if (isCliff(cx + dx, cy + dy) || !inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL)) continue;
       const ox = (cx + dx + 0.5) * CELL, oy = (cy + dy + 0.5) * CELL, d = Math.hypot(ox - b.x, oy - b.y);
       if (d < sd) { sd = d; sx = ox; sy = oy; }
     }
@@ -3331,12 +3346,12 @@ function updateMate(dt) {
       if (pd > 700) { m.x = player.x - Math.cos(player.a) * (50 + k * 36); m.y = player.y - Math.sin(player.a) * (50 + k * 36); }
       const la = lead === player ? player.a : Math.atan2(lead.y - m.y, lead.x - m.x);
       const gap = lead === player ? 42 : 34;
-      const tx = lead.x - Math.cos(la) * gap, ty = lead.y - Math.sin(la) * gap;
+      const { x: tx, y: ty } = holdKit({ x: lead.x - Math.cos(la) * gap, y: lead.y - Math.sin(la) * gap }); // (inside the safe zone while it stands)
       const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy);
       if (d > 10) {
         const sp = Math.min(d / dt, MATE_SPEED * (d > 120 ? 1.3 : 1) * swim(m.x, m.y));
         m.a = Math.atan2(dy, dx); moveCollide(m, m.x + dx / d * sp * dt, m.y + dy / d * sp * dt, 12);
-        m.moving = true; m.walk += dt * sp * 0.08;
+        m.moving = true; m.walk += dt * sp * 0.08; holdKit(m);
       }
       lead = m; k++;
       const home = damAt(m.x, m.y);
@@ -3668,7 +3683,7 @@ function update(dt) {
       // the nearest tree to its spot that nobody has yet; failing that, lend a tooth on a neighbour's
       let best = null, bs = 1e9;
       for (const t of nearbyTrees(slot.x, slot.y, fan.idle ? FAN_REACH_IDLE : FAN_REACH)) {
-        if (b.skip && b.skip.has(t.key)) continue;
+        if ((b.skip && b.skip.has(t.key)) || !inZone(t.x, t.y)) continue; // (while the safe zone stands, only trees inside it)
         const fwd = (t.x - player.x) * Math.cos(fan.a) + (t.y - player.y) * Math.sin(fan.a);
         if (player.moving ? fwd < 0 : fwd < -0.33 * fan.r - FAN_BACK) continue; // walking: only what's ahead. Standing: beside and a little behind you too
         const n = fan.claim.get(t.key) || 0;
@@ -3709,6 +3724,7 @@ function update(dt) {
       else b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); // in place: turn to face outward
     }
   }
+  if (!state.ventured) for (const b of buddies) holdKit(b); // nobody ends a frame beyond the safe zone (catch-up jumps, paths round cliffs)
 
   updateCycle(dt);
   updateWolves(dt);
@@ -4911,7 +4927,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { get wakeLock() { return wakeLock; }, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { get wakeLock() { return wakeLock; }, inZone, holdKit, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();

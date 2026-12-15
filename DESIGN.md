@@ -186,7 +186,7 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 
 `threat(d) = ((d − SAFE) / SPAN) ^ CURVE`, and 0 inside `SAFE`. `d` is the distance from the start in cells. That is the land's own curve, and trees grow by it. **Enemies go by the same number, but never less than 1 once the safe zone is gone** (the owner's rule: when the zone is left, that area becomes threat 1).
 
-**The safe zone** (the owner's rework): a circle 160 m across (80 m from the start to its edge). While it stands nothing hostile spawns anywhere, wild females keep to the inside of it, and the player can't walk out: at the edge a popup offers "Stay safe" or "Venture forth". Venturing forth is what ends the zone, for good.
+**The safe zone** (the owner's rework): a circle 160 m across (80 m from the start to its edge). While it stands nothing hostile spawns anywhere, wild females keep to the inside of it, and neither the player nor the family can walk out (beavers only chop and blast what is inside it): at the edge a popup offers "Stay safe" or "Venture forth". Venturing forth is what ends the zone, for good.
 
 | Knob | Does | Starting value |
 |---|---|---|
