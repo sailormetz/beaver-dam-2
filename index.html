@@ -204,6 +204,9 @@
   #buildMenu .up.on:hover { background: #3a8fcb; }
   #buildBtn { background: #8a5a2e; color: #ffd98a; border: 3px solid #3b2412; border-radius: 12px; padding: 8px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #2a180b; }
   #upBtn { display: none; margin-bottom: 8px; background: #3f8f35; color: #fff3dc; border: 3px solid #1f4a1b; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #173814, 0 0 12px #9bffb066; }
+  #sleepBtn { display: none; margin-bottom: 8px; background: #3a4a8a; color: #e6ecff; border: 3px solid #1c2550; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #141a3a, 0 0 12px #9bb0ff66; }
+  body.canSleep #sleepBtn { display: block; }
+  #sleepBtn .key { font-size: 10px; opacity: .7; }
   #upBtn .key, #famBtn .key { font-size: 10px; opacity: .7; }
   #famBtn { display: none; margin-bottom: 8px; background: #b8862b; color: #fff3dc; border: 3px solid #5a3f10; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #3d2a0a; }
   #famFree:not(:empty) { background: #3f8f35; border-radius: 9px; padding: 1px 7px; font-size: 12px; letter-spacing: 0; margin-left: 2px; }
@@ -256,6 +259,7 @@
     <button class="up" id="bNursery"><span class="ic">🛖</span><span><div class="nm">Nursery</div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[N]</div></span></button>
     <button class="up" id="bFishery"><span class="ic">🐟</span><span><div class="nm">Fishery</div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[H]</div></span></button>
   </div>
+  <button id="sleepBtn">😴 Sleep till dawn <span class="key">[Z]</span></button>
   <button id="famBtn">🦫 Family <span id="famFree"></span><span class="key">[G]</span></button>
   <button id="upBtn">🛠️ Upgrades <span class="key">[U]</span></button>
   <button id="buildBtn">🔨 Build<span id="digTag"></span> <span class="key">[B]</span></button>
@@ -296,6 +300,6 @@
   </ul>
   <button id="restart">🔄 Restart game</button>
 </div>
-<script src="game.js?v=1797297304"></script>
+<script src="game.js?v=1797297435"></script>
 </body>
 </html>

@@ -699,7 +699,10 @@ const field = { load: 0, cap: 0 }; // everything being carried right now, and ho
 const MAX_HP = 100, WASP_DMG = 5, WASP_LIFE = 10, NEST_CHANCE = 0.025;
 
 // ---------- day / night + wolves ----------
-const DAY_LEN = 120, NIGHT_LEN = 60, CYCLE = DAY_LEN + NIGHT_LEN; // two minutes of day, one of night (the owner asked for the shorter night)
+// Three minutes of day and three of night (the owner's numbers; it was 2 and 1). The night is long on purpose: it is
+// meant to become the time for special rewards. It is also optional: inside a dam's ring the Sleep button (sleepNight)
+// skips to SLEEP_LEFT seconds before dawn.
+const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 5;
 // One fixed pace for the whole family: there is no speed upgrade. SPEED is how fast you walk (px/s); kits,
 // fighters, females and wasps keep their ratios to it, so tuning this one number retunes them all.
 // 214 is what the old Zoomies upgrade gave at level 3 (170 × 1.08³).
@@ -980,6 +983,8 @@ function load() {
     const ST = ['wild', 'follow', 'nest'];
     if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: ST[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
     state.stance = ['natural', 'defensive', 'retreat'][s.sm | 0] || 'natural';
+    // a save from before v6 kept time on a 120s day + 60s night: keep its place in the day or the night
+    if ((s.v | 0) < 6 && typeof s.cycle === 'number') { const c = s.cycle % 180; s.cycle = c < 120 ? c * 1.5 : DAY_LEN + (c - 120) * 3; }
     state.cycle = typeof s.cycle === 'number' ? s.cycle % CYCLE : 0;
     state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = s.wood || 0;
     // The workers' Rock track was removed (only demolition beavers break cliffs now): a save that bought levels of
@@ -995,7 +1000,7 @@ const roleN = j => state.fam[j]; // kits in a role
 function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 5, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
+    v: 6, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.fish), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
@@ -1093,6 +1098,7 @@ window.addEventListener('keydown', e => {
   if (hk === 'dam') buy(UPS[0]); else if (hk) buyTrack(hk);
   if (e.key === 'Escape' && !document.getElementById('panel').classList.contains('hidden')) { setPanel(true); return; }
   if (e.key.toLowerCase() === 'u' || e.key.toLowerCase() === 'g') { const fam = e.key.toLowerCase() === 'g', el = document.getElementById('panel'); if (el.classList.contains('hidden') || el.classList.contains('famMode') !== fam) openUpgrades(fam); else setPanel(true); }
+  if (e.key.toLowerCase() === 'z') sleepNight();
   if (e.key.toLowerCase() === 'b') toggleBuild();
   if (e.key.toLowerCase() === 'c') setDigging(!digging);
   if (e.key.toLowerCase() === 'v') placeOutpost();
@@ -1356,6 +1362,7 @@ function openUpgrades(fam) {
   setPanel(false); refreshUI();
 }
 document.getElementById('famBtn').onclick = () => openUpgrades(true);
+document.getElementById('sleepBtn').onclick = sleepNight;
 // The Upgrades button sits on screen above Build and shows only inside a dam's ring (body.safe, set each frame).
 // It used to be a button drawn in the world under every dam; the owner asked for it on screen.
 document.getElementById('upBtn').onclick = () => openUpgrades(false);
@@ -1831,6 +1838,16 @@ function faint() {
   floatText(player.x, player.y - 50, home.main ? 'woke up at the dam' : 'woke up at your outpost', '#fff3a0', 16);
 }
 
+// Sleep: only inside a dam's ring, only at night. It jumps the clock to SLEEP_LEFT seconds before dawn; whatever
+// the night would still have sent (the pack, the hordes) is skipped, and wolves and zombies already out leave at dawn
+// as usual.
+const canSleep = () => isNight() && state.cycle < CYCLE - SLEEP_LEFT && inSafeZone(player.x, player.y);
+function sleepNight() {
+  if (!canSleep()) return;
+  state.cycle = CYCLE - SLEEP_LEFT; nightSpawned = true; hordeTwo = true;
+  floatText(player.x, player.y - 70, '😴 You sleep through the night...', '#c9d6ff', 18);
+  save();
+}
 function updateCycle(dt) {
   const wasNight = isNight();
   state.cycle = (state.cycle + dt) % CYCLE;
@@ -4624,6 +4641,7 @@ function frame(t) {
   if (mapOpen) { drawMap(); requestAnimationFrame(frame); return; } // the world waits while you read the map
   update(dt);
   document.body.classList.toggle('safe', inSafeZone(player.x, player.y));
+  document.body.classList.toggle('canSleep', canSleep());
   refreshWhere();
   draw();
   drawJoystick();
@@ -4637,7 +4655,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
