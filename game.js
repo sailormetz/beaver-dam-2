@@ -668,7 +668,9 @@ const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + st
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, jab, blast) and load, so four-into-one gives up a quarter of the raw output and
 // frees three places in the population. b.age: 0 kit, 1 teen, 2 adult.
-const GROW_N = 4, AGE_X = [1, 3, 9];
+// Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage and load. Both
+// were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
+const GROW_N = 4, AGE_X = [1, 1.5, 2.25], AGE_HP = [1, 2.5, 6.25];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
 // shot). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner added it to make growing up
 // more worth it; with it, 4 kits → 1 teen keeps 3 × 1.25 / 4 = 94% of their output, and 16 kits → 1 adult 84%.
@@ -680,8 +682,8 @@ const AGE_SC = [0.9, 1.125, 1.4];
 const AGE_FUR = { worker: ['#d6aa72', '#8b5a2b', '#5d524a'], warrior: ['#cb9c64', '#7f5027', '#544a43'], archer: ['#cb9c64', '#7f5027', '#544a43'] };
 const FUR_DOWN = '#a39a92'; // wounded: ashen, paler than any healthy coat
 const AGES = [['kit', 'kits', 'Kits'], ['teen', 'teens', 'Teens'], ['adult', 'adults', 'Adults']];
-const ageX = b => AGE_X[b.age || 0];
-const capOf = b => kitCap() * ageX(b);                                         // what one worker carries
+const ageX = b => AGE_X[b.age || 0], ageHp = b => AGE_HP[b.age || 0];
+const capOf = b => Math.round(kitCap() * ageX(b));                                        // what one worker carries
 const ageN = (job, age) => { let n = 0; for (const b of buddies) if (b.job === job && (b.age || 0) === age) n++; return n; };
 const wolves = [];
 // Zombies: slow, tanky undead beavers that come in hordes. Lots of HP, weak bites, shamble at well
@@ -970,7 +972,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 if (isCliff(Math.floor(state.px / CELL), Math.floor(state.py / CELL))) { state.px = (START_CX + 0.5) * CELL; state.py = 0.5 * CELL; }
 const player = { x: state.px, y: state.py, a: 0, moving: false, chomp: 0, chompT: 0, walk: 0, hp: state.hp };
-const maxHpOf = b => (b.job === 'warrior' ? armorHp() : b.job === 'archer' ? garbHp() : BUDDY_HP) * ageX(b);
+const maxHpOf = b => Math.round((b.job === 'warrior' ? armorHp() : b.job === 'archer' ? garbHp() : BUDDY_HP) * ageHp(b));
 function newKit(job, x, y, age = 0) {
   const b = { job, age, hp: 0, down: false, carry: 0, logs: 0, x, y, a: Math.random() * 7, target: null, chompT: Math.random(), chomp: 0, jab: 0, jabCd: 0, walk: 0, moving: false };
   b.hp = maxHpOf(b);
@@ -1111,25 +1113,25 @@ function refreshStats() {
   const c = chopHand(), R = blastReach();
   const units = [
     ['worker', '🪓 Workers', `${TR.chop.tiers[tierOf('chop')][1]} ${stepOf('chop')}/${TIER_L} · ${TR.haul.tiers[tierOf('haul')][1]} ${stepOf('haul')}/${TIER_L}`, [
-      ['Health', A3(b => BUDDY_HP * ageX(b))],
+      ['Health', A3(b => Math.round(BUDDY_HP * ageHp(b)))],
       ['Chop a swing' + (c.n > 1 ? ` (${c.n} trees)` : ''), A3(b => n1(c.dmg * ageX(b)))],
       ['A swing every', A3(b => sec(c.cd / ageSpd(b)))],
       ['Chop a second', A3(b => n1(c.dmg * ageX(b) * ageSpd(b) / c.cd))],
       ['Load', A3(b => fmt(capOf(b)))],
       ['Haul speed vs you', A3((b, a) => Math.round(KIT_SPEED * HAUL_X[a] / SPEED * 100) + '%')]]],
     ['warrior', '🗡️ Warriors', `${TR.arms.tiers[tierOf('arms')][1]} ${stepOf('arms')}/${TIER_L} · ${TR.armor.tiers[tierOf('armor')][1]} ${stepOf('armor')}/${TIER_L}`, [
-      ['Health', A3(b => fmt(armorHp() * ageX(b)))],
+      ['Health', A3(b => fmt(Math.round(armorHp() * ageHp(b))))],
       ['Damage a jab', A3(b => n1(jabDmg() * ageX(b)))],
       ['A jab every', A3(b => sec(JAB_CD / ageSpd(b)))],
       ['Damage a second', A3(b => n1(jabDmg() * ageX(b) * ageSpd(b) / JAB_CD))]]],
     ['archer', '🏹 Archers', `${TR.bow.tiers[tierOf('bow')][1]} ${stepOf('bow')}/${TIER_L} · ${TR.garb.tiers[tierOf('garb')][1]} ${stepOf('garb')}/${TIER_L}`, [
-      ['Health', A3(b => fmt(garbHp() * ageX(b)))],
+      ['Health', A3(b => fmt(Math.round(garbHp() * ageHp(b))))],
       ['Damage a shot', A3(b => n1(bowDmg() * ageX(b)))],
       ['A shot every', A3(b => sec(BOW_CD / ageSpd(b)))],
       ['Damage a second', A3(b => n1(bowDmg() * ageX(b) * ageSpd(b) / BOW_CD))],
       ['Range', A3(() => Math.round(BOW_RANGE / CELL * M_PER_CELL) + ' m')]]],
     ['demo', '🧨 Demolition', `${TR.blast.tiers[tierOf('blast')][1]} ${stepOf('blast')}/${TIER_L}`, [
-      ['Health', A3(b => BUDDY_HP * ageX(b))],
+      ['Health', A3(b => Math.round(BUDDY_HP * ageHp(b)))],
       ['Cliff damage a throw', A3(b => n1(demoDmg() * ageX(b)))],
       ['A throw every', A3(b => sec(DEMO_CD / ageSpd(b)))],
       ['Throws to open a block', A3(b => Math.ceil(CLIFF_HP / (demoDmg() * ageX(b))))],
@@ -1242,10 +1244,10 @@ function refreshKits(fs, capN) {
     gb.classList.toggle('arm', armed && have >= GROW_N && !short);
     gb.disabled = have < GROW_N || short;
     const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${fc} 🐟 → 1 ${N[0]}`;
-    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${AGE_X[selAge + 1] / AGE_X[selAge]} the health, damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
+    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${AGE_HP[selAge + 1] / AGE_HP[selAge]} the health and ×${AGE_X[selAge + 1] / AGE_X[selAge]} the damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
       : short ? `${head}<small>You have ${Math.floor(state.fish)} of ${fc} fish. ${fisheries.length ? 'Your dams and fisheries are catching more.' : 'A dam catches 1 every 2 minutes. Build a fishery for more (🔨 Build).'}</small>`
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${fc} 🐟 become 1 ${N[0]}<small>This can't be undone.</small>`
-      : `${head}<small>×${AGE_X[selAge + 1] / AGE_X[selAge]} health, damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} places · can't be undone</small>`;
+      : `${head}<small>×${AGE_HP[selAge + 1] / AGE_HP[selAge]} health · ×${AGE_X[selAge + 1] / AGE_X[selAge]} damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} places · can't be undone</small>`;
   }
   $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer') || roleN('demo'));
 }
@@ -4558,7 +4560,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { TIER_L, tierUpCost, DAM_FISH_T, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { TIER_L, tierUpCost, DAM_FISH_T, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
