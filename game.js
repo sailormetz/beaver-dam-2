@@ -108,7 +108,9 @@ const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
 // Dam prices (the owner's): a new dam costs DAM_BASE (3,000), doubling with each one built (it was 2,000 and +80%).
 // Growing a built dam costs half of what that dam cost to build, doubling each level; the home dam's first Grow is
 // HOME_GROW (200), doubling (it tripled). See damGrowCost.
-const DAM_BASE = 3000, HOME_GROW = 200;
+// Grows rise GROW_G (1.5) a level at every dam, and the home dam's first is 100 (they doubled, from 200, until the
+// owner found the first dam slow to get going).
+const DAM_BASE = 3000, HOME_GROW = 100, GROW_G = 1.5;
 const damBuildCost = i => DAM_BASE * Math.pow(2, i);        // the i-th dam you build (0-based)
 const outpostCost = () => damBuildCost(outposts.length);
 const totalLv = () => state.lv.dam + outposts.reduce((n, o) => n + o.lv, 0);
@@ -678,7 +680,7 @@ const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
 const CLIFF_HP = 100;                                        // a cliff block's HP (workers chip it with picks)
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (not saved: a half-eaten block heals on reload)
 // what the next Grow costs at dam d (an allDams() entry)
-const damGrowCost = d => d.main ? HOME_GROW * Math.pow(2, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(2, d.lv - 1);
+const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(GROW_G, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(GROW_G, d.lv - 1));
 const cost = (u, l) => damGrowCost(curDam()); // the only non-track upgrade is the dam you're standing in
 
 const state = {

@@ -228,7 +228,7 @@ From the owner's list, against the current build:
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
 - Night is meant to be optional and rewarding: 3 minutes long, skippable with Sleep inside a dam's ring, and the first reward is built (trees felled at night give 1.5× wood). More night incentives are to come.
-- ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 3,000 doubling and a built dam's Grows at half its price doubling (the owner's numbers); to be judged in play.
+- ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 3,000 doubling, the home dam's Grows from 100 and a built dam's from half its price, all rising 1.5× (the owner's numbers); to be judged in play.
 - **Buildings need a rework** (see Building).
 - **More resources**, eventually.
 - **Save to a database.**
