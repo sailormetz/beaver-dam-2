@@ -132,7 +132,24 @@ const pondLv = lv => Math.max(1, lv);                 // the home dam at level 0
 const lilyRate = lv => 30 + 10 * (pondLv(lv) - 1);    // grow rate, lilies an hour: 30, 40, 50...
 const lilyGrowT = lv => 3600 / lilyRate(lv);          // seconds to grow one: 120, 90, 72...
 const pondSize = lv => 2 + pondLv(lv);                // lilies the pond holds: 3, 4, 5...
-const lilyR = lv => Math.min(90, 58 + 4 * lv);        // the lily pond's radius, px
+const lilyR = lv => Math.min(125, 78 + 5 * lv);       // the lily cove's radius, px
+// The lily pond is a cove: a smaller circle bulging out of the dam's ring on the bank away from the river (east at
+// home), about a third of it inside the ring. It is water and part of the dam's safe zone. Memoised per dam and level.
+const coveMemo = new Map();
+function coveOf(d) { // d: anything with cx, cy, lv (a dam from allDams(), an outpost, or the home dam's cell)
+  const k = d.cx + ',' + d.cy + ',' + d.lv; let c = coveMemo.get(k);
+  if (!c) {
+    const side = d.cx >= Math.round(riverXf(d.cy)) ? 1 : -1, a = side > 0 ? 0.3 : Math.PI - 0.3, r = lilyR(d.lv), k2 = damZone(d.lv) + r * 0.35;
+    c = { x: (d.cx + 0.5) * CELL + Math.cos(a) * k2, y: (d.cy + 0.5) * CELL + Math.sin(a) * k2, r, a };
+    coveMemo.set(k, c);
+  }
+  return c;
+}
+const HOME_CELL = { cx: 0, cy: 0, get lv() { return state.lv.dam; } };
+const inCoveCell = (cx, cy, d) => { const c = coveOf(d); return Math.hypot((cx + 0.5) * CELL - c.x, (cy + 0.5) * CELL - c.y) < c.r; };
+// no trees on the cove's bank either (a little past the water's edge)
+const coveClear = (cx, cy) => { const near = d => { const c = coveOf(d); return Math.hypot((cx + 0.5) * CELL - c.x, (cy + 0.5) * CELL - c.y) < c.r + 30; }; if (near(HOME_CELL)) return true; for (const o of outposts) if (near(o)) return true; return false; };
+const inCove = (d, x, y) => { const c = coveOf(d); return Math.hypot(x - c.x, y - c.y) < c.r; };
 const damKey = d => d.cx + ',' + d.cy;
 const ponds = new Map();           // dam 'cx,cy' -> { t: secs toward the next lily, lilies: [{a, f, hp, born}], bud: {a, f} | null }
 let pondLoad = null, fisheryRefund = 0; // from the save: foragers per pond, and wood owed for the removed fisheries
@@ -149,8 +166,8 @@ function isWater(cx, cy) {
   if (canals.has(cx + ',' + cy)) return true;
   if (Math.abs(cx - Math.round(riverXf(cy))) <= 1) return true;
   if (state.storm && floodAt(cx, cy)) return true; // the marsh flood swells the river
-  if (inPond(cx, cy, 0, 0, state.lv.dam)) return true;
-  for (const o of outposts) if (inPond(cx, cy, o.cx, o.cy, o.lv)) return true;
+  if (inPond(cx, cy, 0, 0, state.lv.dam) || inCoveCell(cx, cy, HOME_CELL)) return true;
+  for (const o of outposts) if (inPond(cx, cy, o.cx, o.cy, o.lv) || inCoveCell(cx, cy, o)) return true;
   return false;
 }
 // where a built dam's pond goes: along the canal, on the side away from the river (else north, like home)
@@ -553,7 +570,7 @@ function treeLook(t) {
 function treeAt(cx, cy) {
   if (blasted.size && blasted.has(cx + ',' + cy)) return null; // rubble, not forest
   if (Math.abs(cx - START_CX) <= 1 && Math.abs(cy) <= 1) return null;
-  if (isWater(cx, cy)) return null;
+  if (isWater(cx, cy) || coveClear(cx, cy)) return null;
   if (isCliff(cx, cy)) return null;
   if (hash(cx, cy, 1) > TREE_DENSITY) return null;
   if (campClearing(cx, cy)) return null;
@@ -788,7 +805,7 @@ function allDams() {
   outposts.forEach((o, i) => out.push({ x: o.x, y: o.y, cx: o.cx, cy: o.cy, r: damZone(o.lv), lv: o.lv, pd: o.pd, main: false, ref: o, n: i + 2 }));
   return out;
 }
-function damAt(x, y) { for (const d of allDams()) if (Math.hypot(x - d.x, y - d.y) < d.r) return d; return null; }
+function damAt(x, y) { for (const d of allDams()) if (Math.hypot(x - d.x, y - d.y) < d.r || inCove(d, x, y)) return d; return null; } // the lily cove is part of the safe zone
 const inSafeZone = (x, y) => !!damAt(x, y);
 function nearestDam(x, y) {
   let best = null, bd = Infinity;
@@ -802,6 +819,8 @@ function pushOutOfZones(e, pad) {
   for (const d of allDams()) {
     const zd = Math.hypot(e.x - d.x, e.y - d.y), keep = d.r + pad;
     if (zd < keep) { e.x = d.x + (e.x - d.x) / (zd || 1) * keep; e.y = d.y + (e.y - d.y) / (zd || 1) * keep; }
+    const c = coveOf(d), cd = Math.hypot(e.x - c.x, e.y - c.y), ck = c.r + pad; // and out of its lily cove
+    if (cd < ck && Math.hypot(e.x - d.x, e.y - d.y) >= keep - 1) { e.x = c.x + (e.x - c.x) / (cd || 1) * ck; e.y = c.y + (e.y - c.y) / (cd || 1) * ck; }
   }
 }
 // ---------- the quiet woods ----------
@@ -1674,19 +1693,18 @@ function updateNurseries(dt) {
 const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 // ---------- lily ponds ----------
 // where a dam's lily pond is: a small circle behind the logs, overlapping them a little, inside the safe ring
-function lilyC(d) { const R = lilyR(d.lv), k = R * 0.85 + 8; return { x: d.x - d.pd[0] * k, y: d.y - d.pd[1] * k }; } // a declaration: syncBuddies runs before this section
-function lilyXY(d, l) { const c = lilyC(d), R = lilyR(d.lv) - 14; return { x: c.x + Math.cos(l.a) * l.f * R, y: c.y + Math.sin(l.a) * l.f * R }; }
+function lilyC(d) { return coveOf(d); } // a declaration: syncBuddies runs before this section
+function lilyXY(d, l) { const c = lilyC(d), R = lilyR(d.lv) - 20; return { x: c.x + Math.cos(l.a) * l.f * R, y: c.y + Math.sin(l.a) * l.f * R }; }
 function pondOf(d) { const k = damKey(d); let p = ponds.get(k); if (!p) ponds.set(k, p = { t: 0, lilies: [], bud: null }); return p; }
 // a free place on the pond for the next lily (angle and fraction of the radius, so it moves with the pond as it grows)
 function lilySpot(d, p) {
-  const R = lilyR(d.lv) - 14; let best = null, bd = -1;
+  const R = lilyR(d.lv) - 20; let best = null, bd = -1;
   for (let i = 0; i < 24; i++) {
     const s = { a: Math.random() * 6.283, f: Math.sqrt(Math.random()) * 0.95 };
-    const q = lilyXY(d, s); if ((q.x - d.x) * d.pd[0] + (q.y - d.y) * d.pd[1] > -26) continue; // not under the dam's logs
     let near = 1e9;
     for (const o of p.lilies) near = Math.min(near, Math.hypot(Math.cos(s.a) * s.f - Math.cos(o.a) * o.f, Math.sin(s.a) * s.f - Math.sin(o.a) * o.f) * R);
     if (near > bd) { bd = near; best = s; }
-    if (near > 30) break;
+    if (near > 40) break;
   }
   return best;
 }
@@ -1719,7 +1737,7 @@ function forageAI(b, dt) {
     return;
   }
   const L = b.lily, q = lilyXY(d, L), mates = buddies.filter(o => o.lily === L), k = mates.indexOf(b);
-  const a = L.a + 2.2 + k * 6.283 / Math.max(3, mates.length), sx = q.x + Math.cos(a) * 27, sy = q.y + Math.sin(a) * 27;
+  const a = L.a + 2.2 + k * 6.283 / Math.max(3, mates.length), sx = q.x + Math.cos(a) * 30, sy = q.y + Math.sin(a) * 30;
   if (Math.hypot(b.x - sx, b.y - sy) > 7) { kitWalk(b, sx, sy, KIT_SPEED, dt, 4); return; }
   b.moving = false; b.a = Math.atan2(q.y - b.y, q.x - b.x);
   if (b.jabCd > 0) return;
@@ -1730,39 +1748,79 @@ function forageAI(b, dt) {
   if (onScreen(q.x, q.y)) floatText(q.x, q.y - 22, '+1 🪷', '#ffc4e6', 15);
   for (let i = 0; i < 6; i++) chip(q.x + (Math.random() - .5) * 18, q.y - 4, i % 2 ? '#ff9ecf' : '#7fd08a');
 }
-function drawLilyPad(x, y, s, flower, tilt) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.scale(s, s * 0.8);
-  ctx.fillStyle = '#2f8f4e'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 12, 0.35, 5.93); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#59b873'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 10.5, 0.5, 5.8); ctx.stroke();
-  if (flower) {
-    for (let i = 0; i < 6; i++) { const a = i * 1.047; ctx.fillStyle = i % 2 ? '#ff9ecf' : '#ffc4e6'; ctx.beginPath(); ctx.ellipse(Math.cos(a) * 4.5, Math.sin(a) * 4.5, 4.6, 2.6, a, 0, 7); ctx.fill(); }
-    ctx.fillStyle = '#ffe14d'; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, 7); ctx.fill();
+// A lily, drawn like a tree: its own object in the world, y-sorted with the beavers. stage 0..1 is the growing bud
+// (a bare pad, then a closed bud from halfway); a full lily has an open flower that loses petals as it is picked.
+function drawLily(x, y, s, tilt, bloom, petals) {
+  ctx.fillStyle = 'rgba(20,70,80,0.35)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 5, 19 * s, 12 * s, 0, 0, 7); ctx.fill(); // shadow on the water
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s * 0.72); ctx.rotate(tilt);
+  ctx.fillStyle = '#2f8f4e'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 18, 0.3, 5.98); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#48a862'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 14, 0.42, 5.86); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(30,110,60,0.6)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { const a = 1 + i * 1.07; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 13, Math.sin(a) * 13); ctx.stroke(); }
+  ctx.restore();
+  if (!bloom) return;
+  ctx.save(); ctx.translate(x, y - 3 * s); ctx.scale(s, s);
+  if (bloom < 1) { // a closed bud
+    ctx.fillStyle = '#ff9ecf'; ctx.beginPath(); ctx.ellipse(0, -2, 4, 6.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffc4e6'; ctx.beginPath(); ctx.ellipse(-1, -3, 2, 4.5, 0, 0, 7); ctx.fill();
+  } else {
+    for (let i = 0; i < 6; i++) if (i < petals) { const a = i * 1.047 + 0.2; ctx.fillStyle = i % 2 ? '#ff9ecf' : '#ffc4e6'; ctx.beginPath(); ctx.ellipse(Math.cos(a) * 6.5, Math.sin(a) * 4.6, 7, 3.6, a, 0, 7); ctx.fill(); }
+    for (let i = 0; i < 6; i++) if (i < petals) { const a = i * 1.047 + 0.72; ctx.fillStyle = '#fff0f8'; ctx.beginPath(); ctx.ellipse(Math.cos(a) * 3.4, Math.sin(a) * 2.4 - 1, 4.4, 2.4, a, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#ffd84d'; ctx.beginPath(); ctx.arc(0, -1, 3, 0, 7); ctx.fill();
   }
   ctx.restore();
 }
-function drawLilyPond(d) {
-  const c = lilyC(d), R = lilyR(d.lv), p = pondOf(d), size = pondSize(d.lv);
-  // the pond: greener, stiller water with a reedy rim
-  ctx.fillStyle = '#2d8f8a'; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(190,240,220,0.13)'; ctx.beginPath(); ctx.arc(c.x - R * 0.2, c.y - R * 0.25, R * 0.6, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#9fdcb6'; ctx.lineWidth = 3; ctx.setLineDash([3, 9]); ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-  // ripples round each forager in the water, bigger for a moment after each bite
+// the cove's shore and water go down with the dams' ponds (rims first, then water), so the two read as one body
+function drawCoveRim(d) { const c = coveOf(d); ctx.fillStyle = '#c9b27a'; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 7, 0, 7); ctx.fill(); }
+function drawCoveWater(d) {
+  const c = coveOf(d);
+  ctx.fillStyle = '#3f9aa3'; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();          // shallows
+  ctx.fillStyle = '#4aa8ac'; ctx.beginPath(); ctx.ellipse(c.x - Math.cos(c.a) * c.r * 0.12, c.y - Math.sin(c.a) * c.r * 0.12, c.r * 0.68, c.r * 0.6, 0, 0, 7); ctx.fill();
+}
+// what sits on the water and the bank: ripples round the foragers, stones, reeds and cattails on the land side
+function drawCove(d) {
+  const c = coveOf(d), R = c.r, p = pondOf(d);
   for (const b of buddies) if (b.job === 'forager' && Math.hypot(b.x - c.x, b.y - c.y) < R + 12) {
     const ph = (now * 0.7 + b.x * 0.01) % 1, sc = AGE_SC[b.age || 0];
-    ctx.strokeStyle = `rgba(220,245,255,${0.5 * (1 - ph)})`; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, (16 + ph * 12) * sc, (8 + ph * 6) * sc, 0, 0, 7); ctx.stroke();
-    if (b.chomp > 0) { ctx.strokeStyle = `rgba(255,255,255,${0.6 * b.chomp})`; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, (30 - b.chomp * 12) * sc, (15 - b.chomp * 6) * sc, 0, 0, 7); ctx.stroke(); }
+    ctx.strokeStyle = `rgba(223,244,255,${0.55 * (1 - ph)})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, (18 + ph * 14) * sc, (10 + ph * 7) * sc, 0, 0, 7); ctx.stroke();
+    if (b.chomp > 0) { ctx.strokeStyle = `rgba(255,255,255,${0.7 * b.chomp})`; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, (34 - b.chomp * 14) * sc, (18 - b.chomp * 7) * sc, 0, 0, 7); ctx.stroke(); }
   }
-  // the lily that is growing: a small pad that swells as its timer runs
-  if (p.bud) { const q = lilyXY(d, p.bud), k = Math.min(1, p.t / lilyGrowT(d.lv)); ctx.globalAlpha = 0.55 + 0.45 * k; drawLilyPad(q.x, q.y, 0.2 + 0.7 * k, false, p.bud.a); ctx.globalAlpha = 1; }
+  for (const l of p.lilies) if (now - (l.hit || -9) < 0.6) { // a ring off a lily that was just bitten
+    const q = lilyXY(d, l), k = (now - l.hit) / 0.6; ctx.strokeStyle = `rgba(223,244,255,${0.5 * (1 - k)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(q.x, q.y + 3, 18 + k * 14, 11 + k * 8, 0, 0, 7); ctx.stroke();
+  }
+  // the bank on the land side: about a reed every 0.27 rad over the outer 2/3 of the rim, with a few stones
+  const n = 15, seed = d.cx * 7 + d.cy * 13;
+  for (let i = 0; i < n; i++) {
+    const h = hash(i, seed, 61), a = c.a + (i / (n - 1) - 0.5) * 4.1 + (h - 0.5) * 0.14, rr = R + 1 + hash(i, seed, 62) * 6;
+    const x = c.x + Math.cos(a) * rr, y = c.y + Math.sin(a) * rr;
+    if (Math.hypot(x - d.x, y - d.y) < d.r + 10) continue; // not where the cove opens into the dam's pond
+    if (h < 0.2) { ctx.fillStyle = '#9a9488'; ctx.beginPath(); ctx.ellipse(x, y, 8, 5.5, a, 0, 7); ctx.fill(); ctx.fillStyle = '#b6b0a2'; ctx.beginPath(); ctx.ellipse(x - 1.5, y - 1.5, 4.5, 2.6, a, 0, 7); ctx.fill(); continue; }
+    const tall = 26 + hash(i, seed, 63) * 16, sway = Math.sin(now * 1.4 + i * 1.7) * 2.2, lean = Math.cos(a) * 6;
+    ctx.strokeStyle = '#3f7d3a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.4, y - tall * 0.5, x + lean + sway, y - tall); ctx.stroke();
+    ctx.strokeStyle = '#59a04c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + 2, y); ctx.quadraticCurveTo(x + 8 + lean * 0.3, y - tall * 0.4, x + 11 + sway * 0.6, y - tall * 0.62); ctx.stroke();
+    if (h > 0.45) { ctx.fillStyle = '#6b4423'; ctx.beginPath(); ctx.ellipse(x + lean + sway, y - tall - 5, 3.6, 8, lean * 0.03, 0, 7); ctx.fill(); }
+  }
+  if (p.lilies.length >= pondSize(d.lv)) { // a full pond has stopped growing: the one thing worth a label
+    ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText('🪷 full', c.x + 1, c.y + R + 19); ctx.fillStyle = '#eafff2'; ctx.fillText('🪷 full', c.x, c.y + R + 18);
+  }
+}
+// the lilies (and the one growing) as y-sorted sprites
+function lilySprites(d, sprites) {
+  const p = pondOf(d);
+  if (p.bud) { const q = lilyXY(d, p.bud), k = Math.min(1, p.t / lilyGrowT(d.lv)); sprites.push({ y: q.y, f: () => drawLily(q.x, q.y, 0.3 + 0.62 * k, p.bud.a, k > 0.5 ? 0.5 : 0, 0) }); }
   for (const l of p.lilies) {
-    const q = lilyXY(d, l), age = now - l.born, pop = age < 0.4 ? 1 + Math.sin(age / 0.4 * Math.PI) * 0.35 : 1, hit = Math.max(0, 1 - (now - (l.hit || -9)) * 4);
-    drawLilyPad(q.x + Math.sin(now * 40) * hit * 1.5, q.y + Math.sin(now * 1.3 + l.a * 5) * 1.2, pop * (1 - hit * 0.08), true, l.a + Math.sin(now * 0.8 + l.a) * 0.12);
-    if (l.hp < LILY_HP) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(q.x - 13, q.y + 12, 26, 4); ctx.fillStyle = '#ff9ecf'; ctx.fillRect(q.x - 13, q.y + 12, 26 * Math.max(0, l.hp / LILY_HP), 4); }
+    const q = lilyXY(d, l);
+    sprites.push({ y: q.y, f: () => {
+      const age = now - l.born, pop = age < 0.45 ? 1 + Math.sin(age / 0.45 * Math.PI) * 0.3 : 1, hit = Math.max(0, 1 - (now - (l.hit || -9)) * 4);
+      const y = q.y + Math.sin(now * 1.3 + l.a * 5) * 1.3;
+      drawLily(q.x + Math.sin(now * 40) * hit * 1.5, y, pop, l.a + Math.sin(now * 0.8 + l.a) * 0.1, 1, Math.max(1, Math.ceil(6 * l.hp / LILY_HP)));
+      if (l.hp < LILY_HP) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(q.x - 15, y + 15, 30, 4); ctx.fillStyle = '#ff9ecf'; ctx.fillRect(q.x - 15, y + 15, 30 * Math.max(0, l.hp / LILY_HP), 4); }
+    } });
   }
-  ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  const lb = `🪷 ${p.lilies.length}/${size}` + (p.lilies.length >= size ? ' full' : '');
-  ctx.fillText(lb, c.x + 1, c.y + R + 15); ctx.fillStyle = '#eafff2'; ctx.fillText(lb, c.x, c.y + R + 14);
 }
 function drawNursery(n, ghost) {
   const { x, y } = n;
@@ -3472,8 +3530,7 @@ function update(dt) {
       const idx = buddies.indexOf(b), ang = idx * 2.4 + 0.6, rr = 20 + (idx % 4) * 13;
       const hd = b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
       b.foe = null;
-      // they rest on the far side of the logs from the lily pond, so the pond stays clear
-      const hx = hd.x + hd.pd[0] * 52 + Math.cos(ang) * rr * 1.4, hy = hd.y + hd.pd[1] * 52 + Math.sin(ang) * rr * 0.6;
+      const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
       b.target = null;
       kitWalk(b, hx, hy, b.down ? 140 : 190, dt);
       continue;
@@ -4291,10 +4348,12 @@ function draw() {
   const nearDams = allDams().filter(d => Math.abs(d.x - player.x) < VW() + 900 && Math.abs(d.y - player.y) < VH() + 900);
   for (const d of nearDams) {
     ctx.fillStyle = '#c9b27a'; ctx.beginPath(); ctx.arc(d.x, d.y, d.r + 7, 0, 7); ctx.fill();
+    drawCoveRim(d);
   }
   for (const d of nearDams) {
     ctx.fillStyle = '#3683b8'; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill();
   }
+  for (const d of nearDams) drawCoveWater(d);
   // shimmer
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
   for (let cy = c0y; cy <= c1y; cy++) {
@@ -4302,7 +4361,7 @@ function draw() {
     const x = (riverXf(cy) + 0.5 + (hash(1, cy, 6) - 0.5) * 2) * CELL, y = (cy + ph / 3) * CELL;
     ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.stroke();
   }
-  for (const d of nearDams) drawLilyPond(d);
+  for (const d of nearDams) drawCove(d);
   for (const d of nearDams) drawDam(d);
   drawStormGround(c0x, c1x, c0y, c1y);
   for (const n of nurseries) if (Math.abs(n.x - player.x) < VW() && Math.abs(n.y - player.y) < VH()) drawNursery(n);
@@ -4362,9 +4421,13 @@ function draw() {
     ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🪦', g.x, g.y);
     ctx.globalAlpha = 1;
   } });
+  for (const d of allDams()) if (Math.abs(d.x - player.x) < VW() + 600 && Math.abs(d.y - player.y) < VH() + 600) lilySprites(d, sprites);
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
     const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
     drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
+    if (b.job === 'forager' && !b.moving) { // half under: a wash of pond water over the lower half of the body
+      ctx.fillStyle = 'rgba(63,154,163,0.5)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 5, 21 * sc / 0.8, 9 * sc / 0.8, 0, 0, Math.PI); ctx.fill();
+    }
     if (b.down || (b.job !== 'idle' && b.job !== 'forager' && napDam && !b.moving)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
@@ -4745,7 +4808,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
