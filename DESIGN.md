@@ -228,7 +228,7 @@ From the owner's list, against the current build:
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
 - Night is meant to be optional and rewarding: 3 minutes long, skippable with Sleep inside a dam's ring, and the first reward is built (trees felled at night give 1.5× wood). More night incentives are to come.
-- ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 3,000 doubling, the home dam's Grows from 100 and a built dam's from half its price, all rising 1.5× (the owner's numbers); to be judged in play.
+- ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 3,000 doubling, the home dam's Grows from 50 tripling, and a built dam's from half its price rising 1.5× (the owner's numbers); to be judged in play.
 - **Buildings need a rework** (see Building).
 - **More resources**, eventually.
 - **Save to a database.**
@@ -250,13 +250,13 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Four units | Worker, demolition beaver, warrior, archer | Names only. |
 | Ladders of one shape, three categories a unit | Built: seven ladders of 7 tiers × 5 levels, the first five tiers bought with wood and tiers 6–7 shown locked. Chop doubles each tier (1, 2, 4, 8, 16: the owner's rule, after 1 / 3 / 7 / 25 tore through trees). Each tier is its tool plus 5 bought levels. Levels in tier 1 rise 10% each; in later tiers the first costs 20% of the tier's step and each one after 1.25× the last (the owner's model). The owner set the step into tier 2 (1,800 Chop and Haul, 4,000 armor, 5,000 weapons and Blast) after the first prices (3,600 to 18,000) took far too long to reach; each later step is 6× the last (8× until the owner cut it). Both fighters' ladders are named Weapon and Armor. Buying all seven ladders through tier 4 costs about 3.0 million wood. Loggers have 2 ladders, fighters 2 each, demolitionists 1. | Stats and prices are placeholders until the pass with trees and enemies. Nothing yet makes a tier do what headcount can't (a tree or enemy that needs a minimum tier). No third category for anyone. Haul-and-return speed comes from maturity, not an upgrade. Blast radius grows with the Blast tier, not its own category. No obstacle types beyond cliffs. |
 | Kit / teen / adult at 4:1 | Built: 4:1, ×2.5 health and ×1.5 damage and load a step, action speed ×1.25 / ×1.5. Health is meant to be the main gain (the owner's call: ×3 on everything was far too strong, since lost kits are replaced at once). | No **courage** stat. No special tiers. |
-| Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player, up to 2 following, 45 s. | None. |
+| Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player; any number can follow, but only as many nest as there is population room for, plus 2 that wait for room (the rest go back to the wild). A nest gives its kit after 45 s; the first 4 nested at the home dam give theirs at once, so a new family starts quickly. | None. |
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
 | Stranded beavers | Not built. | All of it. |
-| Population from dams, 1 a beaver | Built: 4 + 4 × the sum of dam levels; the first dam level costs 200 wood and each one after costs 3× the last. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
+| Population from dams, 1 a beaver | Built: 4, plus 4 for each dam built and 2 for each Grow at any dam. The home dam's Grows cost 50 and triple; a new dam costs 3,000 and doubles, and its Grows start at half its price and rise 1.5×. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
 | Wood, then more resources | Wood, and lilies picked by foragers at each dam's pond (only for growing beavers up). | Iron and ether, later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
-| Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. One width (2 cells), no upgrades. | Upgrades. Haulers don't seek canals out: they path around cliffs only. |
+| Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. One width (2 cells), no upgrades. | Upgrades. (Haulers already take canals and other water home when it's quicker than walking.) |
 | Watch towers | Not built. | All of it. |
 | Building upgrades | Dams only. | Canals, nurseries, towers. |
 | Species with type, weakness, variants | Wolves, eagles, hunters (muskets), zombies, wasps, and four storm beasts (wolverines, bears, gators, raccoons). One variant each, no types or weaknesses. No squirrels. | The whole system. Zombies, wasps, wolverines and gators aren't on the vision's list (it is incomplete). |
@@ -264,7 +264,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Fog of war | None. The map shows everything. | All of it. |
 | Dying costs the player | Fainting sends the player to the nearest dam at full health and costs nothing. | The cost. |
 | Areas of interest to walk toward | None. The old treasure chests and gear were removed. | Deliberately later. |
-| Biomes, day/night, weather | Built: four biomes (looks only), 2 min day + 1 min night, a regional storm every 7th day. | Biomes don't change stats or species, apart from storm beasts. |
+| Biomes, day/night, weather | Built: four biomes (looks only), 3 min day + 3 min night (the night skippable with Sleep at a dam), and a regional storm every 7th day, switched off for now. | Biomes don't change stats or species, apart from storm beasts. |
 | Save to a database | Cookies and localStorage in the browser. | Later. |
 | Vehicles, loot | Both existed in the first version and were removed. | Future ideas; they come back in a new form, not as the old code. |
 
