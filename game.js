@@ -651,7 +651,10 @@ const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
 // Haul, per hand tier: what one worker carries. +16% a level inside a tier.
 const HAUL = [8, 28, 90, 280, 800, 2200, 6000];
-const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * lvX(l)); };
+// Tier 1 breaks the 10%-a-level rule on purpose (the owner's call: the first haul levels should be better): each
+// adds HAUL_LV1 (2) wood, so the cheek pouch goes 8, 10, 12, 14, 16, 18. Later tiers are 10% of the tier a level.
+const HAUL_LV1 = 2;
+const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(l < TIER_N ? HAUL[0] + HAUL_LV1 * l : HAUL[Math.floor(l / TIER_N)] * lvX(l)); };
 // The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_X × a
 // kit's pace: kits 1.25×, teens 1.75×, adults 2.25×, the same both ways. There is no slowdown for the load any
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
