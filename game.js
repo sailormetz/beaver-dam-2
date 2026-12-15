@@ -201,6 +201,65 @@ function cliffPush(e, rad) {
 }
 
 let playerIdle = 0; // seconds you've been standing still
+// ---------- water routes ----------
+// Hauling workers swim home when that's quicker (the owner asked for them to follow canals). waterDist() is a map
+// of every water cell joined to a dam (ponds, canals, the river) -> how many cells of swimming it is from the
+// nearest dam, flooded out from all dams at once, so following it downhill leads to the dam that is nearest by
+// water. It is rebuilt only when a canal is dug or a dam is built or grown. WATER_MAX stops the river flooding for ever.
+// A worker with a full load looks at every such cell within CANAL_SEEK cells of itself (wide on purpose, so it finds
+// a canal a good way off) and compares walking to it and swimming the rest (water is SWIM times faster) with walking
+// straight to the nearest dam; it takes the water only when that is quicker.
+const CANAL_SEEK = 14, WATER_MAX = 160;
+let waterMap = new Map(), waterKey = '';
+function waterDist() {
+  const dams = allDams(), key = canals.size + '|' + dams.map(d => d.cx + ',' + d.cy + ',' + d.lv).join(';');
+  if (key === waterKey) return waterMap;
+  waterKey = key; waterMap = new Map();
+  let q = [];
+  for (const d of dams) { waterMap.set(d.cx + ',' + d.cy, 0); q.push([d.cx, d.cy, d.cx, d.cy]); }
+  for (let n = 1; q.length; n++) {
+    const nq = [];
+    for (const [cx, cy, ox, oy] of q) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = cx + dx, y = cy + dy, k = x + ',' + y;
+      if (waterMap.has(k) || Math.abs(x - ox) > WATER_MAX || Math.abs(y - oy) > WATER_MAX || !isWater(x, y) || isCliff(x, y)) continue;
+      waterMap.set(k, n); nq.push([x, y, ox, oy]);
+    }
+    q = nq;
+  }
+  return waterMap;
+}
+// the water cell this worker should make for, or null when walking straight to the nearest dam is as quick
+function haulRoute(b) {
+  const m = waterDist(), hd = nearestDam(b.x, b.y), cx = Math.floor(b.x / CELL), cy = Math.floor(b.y / CELL);
+  let best = Math.hypot(hd.x - b.x, hd.y - b.y) - 30, cell = null; // 30px in hand, so it doesn't flip between the two
+  for (let dy = -CANAL_SEEK; dy <= CANAL_SEEK; dy++) for (let dx = -CANAL_SEEK; dx <= CANAL_SEEK; dx++) {
+    const wd = m.get((cx + dx) + ',' + (cy + dy));
+    if (wd === undefined) continue;
+    const c = Math.hypot((cx + dx + 0.5) * CELL - b.x, (cy + dy + 0.5) * CELL - b.y) + wd * CELL / SWIM;
+    if (c < best) { best = c; cell = [cx + dx, cy + dy]; }
+  }
+  return cell;
+}
+// one frame of carrying a load home: by water when haulRoute says so, else straight to the nearest dam
+function haulHome(b, sp, dt) {
+  b.routeT = (b.routeT || 0) - dt;
+  if (b.routeT <= 0) { b.route = haulRoute(b); b.routeT = 1.2; }
+  const hd = nearestDam(b.x, b.y);
+  if (!b.route) return kitWalk(b, hd.x, hd.y, sp, dt, 0);
+  const m = waterDist(), cx = Math.floor(b.x / CELL), cy = Math.floor(b.y / CELL), here = m.get(cx + ',' + cy);
+  if (here === undefined) return kitWalk(b, (b.route[0] + 0.5) * CELL, (b.route[1] + 0.5) * CELL, sp, dt, 0); // on land: make for the water
+  if (here === 0) return kitWalk(b, hd.x, hd.y, sp, dt, 0);
+  // in the water: swim to the neighbouring cell that is nearest a dam (diagonals only where both sides are water)
+  let bn = here, nx = cx, ny = cy;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const v = m.get((cx + dx) + ',' + (cy + dy));
+    if (v === undefined || v >= bn) continue;
+    if (dx && dy && (!m.has((cx + dx) + ',' + cy) || !m.has(cx + ',' + (cy + dy)))) continue;
+    bn = v; nx = cx + dx; ny = cy + dy;
+  }
+  return kitWalk(b, (nx + 0.5) * CELL, (ny + 0.5) * CELL, sp, dt, 0);
+}
+
 // ---------- the work fan ----------
 // Workers on foot hold a fan of spots in front of you: arcs FAN_RING apart, spots FAN_GAP apart along them, ring
 // after ring as the crew grows. Each worker chops the trees around its own spot, so the crew sweeps a swath
@@ -3335,11 +3394,10 @@ function update(dt) {
     // full: waddle to the nearest dam and stash it there
     if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
       if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
-      const hd = nearestDam(b.x, b.y);
-      kitWalk(b, hd.x, hd.y, KIT_SPEED * HAUL_X[b.age || 0], dt, 0);
+      haulHome(b, KIT_SPEED * HAUL_X[b.age || 0], dt);
       continue;
     }
-    b.hauling = false;
+    b.hauling = false; b.routeT = 0;
     // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace
     const wsp = b.back ? KIT_SPEED * HAUL_X[b.age || 0] : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
     // far behind (you fainted, or ran off): catch up fast instead of teleporting, so hauls take real time
@@ -4581,7 +4639,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
