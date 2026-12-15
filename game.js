@@ -590,7 +590,7 @@ const TRACKS = [
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
 // Rock track; Blast took its place (the key that breaks cliffs), so 9 is unused
 const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb'];
-const TIER_R = 8;
+const TIER_R = 6; // each tier step costs this many times the one before (8 until the owner cut it)
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
 const trackMax = id => Math.min(TR[id].tiers.length, WOOD_TIERS) * TIER_N - 1;  // the last level you can buy: tier 4, 5/5
 const tierOf = (id, l = state.lv[id]) => Math.floor(l / TIER_N);
@@ -600,13 +600,16 @@ const isTierUp = (id, l = state.lv[id]) => l % TIER_N === TIER_L && l < trackMax
 // something a bigger crew can't stand in for): inside a tier each level-up costs `costs[tier]`, 10% more each time;
 // the step into a new tier costs TIER_X (6) of the NEW tier's level-ups. UP_X scales every upgrade price in the
 // game (tracks and dams). The numbers are placeholders until the stats pass with trees and enemies.
-const TRACK_G = 1.1, TIER_X = 6, UP_X = 1.25;
+// Levels in tiers 2 and up (the owner's model): the first costs LV_START (20%) of the step that bought the tier and
+// each one after LV_G (1.25) times the last, so the fifth is about half the tier's price and the five together 1.64
+// times it. (They were the step / 6, rising 10%.) Tier 1 has no step to take 20% of: UP_X x `base`, rising TRACK_G.
+const TRACK_G = 1.1, UP_X = 1.25, LV_START = 0.2, LV_G = 1.25;
 // The owner set the step into tier 2 by hand (`up`: 1,800 for Chop and Haul, 4,000 for armor, 5,000 for weapons and
 // Blast; the first cut, 6 x a level of the new tier at 8 x a tier, was "way too expensive"). Each later tier step is
 // TIER_R (8) times the one before. Levels: tier 1 starts at UP_X x `base`; in a later tier the first level is the
 // step that bought the tier / TIER_X (6). Each level costs TRACK_G (10%) more than the last.
 const tierUpCost = (id, T) => TR[id].up * Math.pow(TIER_R, T);                // from tier T (0-based) into the next
-const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l); return Math.ceil(isTierUp(id, l) ? tierUpCost(id, T) : (T ? tierUpCost(id, T - 1) / TIER_X : UP_X * TR[id].base) * Math.pow(TRACK_G, stepOf(id, l))); };
+const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l); return Math.ceil(isTierUp(id, l) ? tierUpCost(id, T) : T ? tierUpCost(id, T - 1) * LV_START * Math.pow(LV_G, stepOf(id, l)) : UP_X * TR[id].base * Math.pow(TRACK_G, stepOf(id, l))); };
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
 // What a level is worth, on every ladder: LV_X (10%) of the tier's starting value, added each level (not compounded),
 // so a tier at 5/5 is 1.5x its start: Chop goes 1, 1.1 ... 1.5, then 3, 3.3 ... 4.5. The owner's rule; it was 15% compounding
