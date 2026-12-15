@@ -761,7 +761,7 @@ const WOLF_DMG = 15, WOLF_BITE_CD = 1.3, WOLF_SPEED = 150, WOLF_LUNGE = 235, PAC
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
-const QUICK_KITS = 2;
+const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
 const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo + state.fam.forager;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
@@ -1030,7 +1030,7 @@ function load() {
     // save v7: fish became lilies, and growing up went from 10 / 40 fish to 3 / 12 lilies, so an old count is scaled
     state.lily = Math.max(0, (s.v | 0) >= 7 ? s.fi | 0 : Math.floor((s.fi | 0) * 0.3));
     // a save from before the quick first kits has used them up if it ever had a family
-    state.quick = s.qk !== undefined ? s.qk | 0 : (s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 ? QUICK_KITS : 0;
+    state.quick = s.qk !== undefined ? ((s.v | 0) < 8 && (s.qk | 0) >= 2 ? QUICK_KITS : s.qk | 0) : (s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 ? QUICK_KITS : 0;
     if (WEATHER_ON && Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
@@ -1054,7 +1054,7 @@ const roleN = j => state.fam[j]; // kits in a role
 function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 7, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
+    v: 8, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo, forager: state.fam.forager }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.lily), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
@@ -3305,7 +3305,7 @@ function updateMate(dt) {
         const taken = byState('nest').filter(o => Math.hypot(o.nx - home.x, o.ny - home.y) < home.r + 60).length;
         const ang = -0.5 + taken * 0.55;
         m.st = 'nest'; m.t = 0; m.nx = home.x + Math.cos(ang) * 92; m.ny = home.y + 30 + Math.sin(ang) * 40;
-        const quick = state.quick < QUICK_KITS && famRoom() > 0;
+        const quick = home.main && state.quick < QUICK_KITS && nestHasRoom(m);
         if (quick) { state.quick++; m.t = GESTATION; }
         floatText(home.x, home.y - 60 - taken * 22, quick ? `🪺 She's nesting! A kit right away` : !nestHasRoom(m) ? `🪺 She'll wait: her kit starts when there's room` : taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
         refreshUI(); save();
