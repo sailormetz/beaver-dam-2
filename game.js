@@ -691,10 +691,14 @@ const popCap = () => POP_BASE + state.lv.dam * POP_PER + outposts.reduce((n, o) 
 //   warriors are the wall:   WAR_DMG 0.7× the damage, WAR_HP 1.5× the health (jab 7 → 34.3, 120 → 741 HP)
 //   archers are the damage:  BOW_DMG 2× the damage,   BOW_HP 0.5× the health (shot 20 → 98, 40 → 247 HP)
 // So an archer hits about 3× as hard as a warrior and has a third of the health, level for level.
-const WAR_DMG = 0.7, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5;
+const WAR_DMG = 1, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5; // WAR_DMG was 0.7 until the owner's base stats
 // The baseline by tier (the start of each), a level adding LV_X of it like every other ladder. They were straight
 // lines (10 + 2 a level + 5 a tier; 80 + 12 + 30); the tiers are spaced so 5/5 of one stays under the next.
-const F_DMG = [10, 20, 35, 60, 100, 160, 250], F_HP = [80, 160, 280, 480, 800, 1300, 2000];
+// THE BASE STATS ARE THE OWNER'S, whole numbers to build from: a kit worker (any unit that isn't a fighter) has 100
+// health; a kit warrior 150 health and 10 damage; a kit archer 50 health and 20 damage; a brown wolf 150 health and
+// 20 damage (a wolf is meant to be deadlier than a kit warrior). Tiers and maturity scale these. (Before: workers
+// 45; warriors 120 and 7; archers 40 and 20; wolves 120 and 15.) The tier values keep their old ratios.
+const F_DMG = [10, 20, 35, 60, 100, 160, 250], F_HP = [100, 200, 350, 600, 1000, 1600, 2500];
 const baseDmg = l => F_DMG[Math.floor(l / TIER_N)] * lvX(l), baseHp = l => F_HP[Math.floor(l / TIER_N)] * lvX(l);
 const n1 = v => +v.toFixed(1);
 const spearDmg = (l = state.lv.arms) => n1(WAR_DMG * baseDmg(handLv('arms', l)));
@@ -769,12 +773,12 @@ const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 
 const SPEED = 214;
 const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED * 0.94, WASP_PACE = SPEED / 196;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
-const WOLF_DMG = 15, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 45;
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 3, BUDDY_HP = 100;
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
-const WOLF_HP = 120, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
+const WOLF_HP = 150, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo + state.fam.forager;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, jab, blast) and load, so four-into-one gives up a quarter of the raw output and

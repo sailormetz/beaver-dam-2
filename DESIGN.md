@@ -211,7 +211,7 @@ In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 170 / 305 / 470 /
 **Threat never changes what one enemy can do.** A brown wolf has the same health and bite wherever it is met, so a player is never killed by something that looks like what they just beat. Threat does two things only:
 
 - **More**: pack and horde sizes follow the curve smoothly.
-- **Tougher kinds that look different**: past a milestone a new variant starts to appear and gradually takes over (brown wolves 120 HP / 15 a bite, gray 210 / 21, white 360 / 30, each bigger than the last). Variants have fixed stats of their own. Milestones come farther apart the farther out you are, because the curve flattens.
+- **Tougher kinds that look different**: past a milestone a new variant starts to appear and gradually takes over (brown wolves 150 HP / 20 a bite, gray 263 / 28, white 450 / 40, each bigger than the last). Variants have fixed stats of their own. Milestones come farther apart the farther out you are, because the curve flattens.
 - **Biome picks the species, threat picks the strength.**
 - Start shallow: too easy is better than too hard, and the knobs are there to be turned.
 - To try other values without touching the code, put them in the address: `?span=50&curve=0.7&wolf=1&zombie=2&gray=2&white=5&ramp=3`. They last until the page is opened without them. The top right of the screen always shows the distance from the start in metres (a cell is 3 m) and the threat there.
