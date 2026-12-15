@@ -629,10 +629,11 @@ const isTierUp = (id, l = state.lv[id]) => l % TIER_N === TIER_L && l < trackMax
 // something a bigger crew can't stand in for): inside a tier each level-up costs `costs[tier]`, 10% more each time;
 // the step into a new tier costs TIER_X (6) of the NEW tier's level-ups. UP_X scales every upgrade price in the
 // game (tracks and dams). The numbers are placeholders until the stats pass with trees and enemies.
-// Levels in tiers 2 and up (the owner's rule): every level costs LV_START (30%) of the step that bought the tier,
-// flat (LV_G 1), so the five together are 1.5 times it. (Before: 20% for the first, then 1.25x each; before that the
+// Levels in tiers 2 and up (the owner's rule): the first costs LV_START (30%) of the step that bought the tier and
+// each one after LV_G (1.25) times the last, so the fifth is 73% of the tier's price and the five together 2.46
+// times it. (For a moment every level was a flat 30%: the owner called that a bug. Before: 20%, then 1.25x each; before that the
 // step / 6, rising 10%.) Tier 1 has no step to take 30% of: UP_X x `base`, rising TRACK_G.
-const TRACK_G = 1.1, UP_X = 1.25, LV_START = 0.3, LV_G = 1;
+const TRACK_G = 1.1, UP_X = 1.25, LV_START = 0.3, LV_G = 1.25;
 // The owner set the step into tier 2 by hand (`up`: 1,800 for Chop and Haul, 4,000 for armor, 5,000 for weapons and
 // Blast; the first cut, 6 x a level of the new tier at 8 x a tier, was "way too expensive"). Each later tier step is
 // TIER_R (8) times the one before. Levels: tier 1 starts at UP_X x `base`; in a later tier the first level is the
