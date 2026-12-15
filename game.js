@@ -2279,7 +2279,8 @@ function hitEagle(e, amt, from) {
   e.hp -= amt; e.hurt = 0.18;
   floatText(e.x, e.y - 30, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 4; i++) chip(e.x, e.y - 10, i % 2 ? '#5a3b1f' : '#f2eee0');
-  if (e.st !== 'climb') { e.st = 'climb'; e.t = 0.4; }
+  // A hit does NOT stop a swoop (the owner's rule: no complicated mechanics, things just attack). It used to send the
+  // eagle back up, so any fighter in reach cancelled every dive.
   if (e.hp > 0) return;
   eagles.splice(eagles.indexOf(e), 1); tally();
   deadEagles.set(e.key, now);
