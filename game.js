@@ -96,7 +96,7 @@ const DAM_X = 0.5 * CELL, DAM_Y = 0.5 * CELL;
 const damWidth = (lv = state.lv.dam) => (3 + Math.min(lv, 12) * 0.35) * CELL;
 // A dam's circle: its pond and its safe zone are the same ring, 10% of the starting size bigger per level.
 const DAM_R0 = 150;
-const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.1 * lv);
+const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.15 * lv); // +15% of the starting ring a level (it was 10%; the owner's number)
 // Player-built water: canal cells dug off the river, and new dams placed on those canals.
 const canals = new Set();          // 'cx,cy'
 const outposts = [];               // built dams: { cx, cy, x, y, lv, pd: [dx, dy] pond direction }
@@ -637,7 +637,7 @@ const UPS = [
   { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
-const damMult = l => 1 + l * 0.2;
+const damMult = l => 1 + l * 0.1; // +10% wood on deposits a level (it was 20%; the owner's number)
 // Family: a bigger dam means a bigger pond and room for more beavers (like AoE houses).
 // Room in the family: POP_BASE to begin with, and every dam level, at any dam, adds room for POP_PER more. It was
 // 2 + 6 a level; the owner cut it because a family grew far faster than the tools could matter (15 workers in 5 minutes).
