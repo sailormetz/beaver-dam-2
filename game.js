@@ -868,6 +868,29 @@ const threatAt = (x, y) => threatCell(x / CELL, y / CELL);                      
 const threatHere = () => threatAt(player.x, player.y);
 const M_PER_CELL = 3;
 let whereTxt = '';
+// The threat levels drawn on the ground (the owner asked, to tune the safe zone by eye): one faint dotted circle
+// where the safe zone ends (threat 0, THREAT.SAFE cells from the start) and one at every whole threat level after,
+// all one colour, each named where it passes nearest the player. A test aid: THREAT_RINGS false hides them all.
+const THREAT_RINGS = true, RING_COL = '255,255,255';
+const threatR = n => (THREAT.SAFE + THREAT.SPAN * Math.pow(n, 1 / THREAT.CURVE)) * CELL; // world px from the start
+function ringsNear(d, reach, f) { // f(n, r) for every ring whose radius is within `reach` px of distance d
+  for (let n = 0; n < 400; n++) { const r = threatR(n); if (r > d + reach) break; if (r > d - reach) f(n, r); }
+}
+const ringName = n => n ? 'threat ' + n : 'safe zone';
+function drawThreatRings() {
+  if (!THREAT_RINGS) return;
+  const d = Math.hypot(player.x, player.y), reach = Math.hypot(VW(), VH()) / 2 + 40, a0 = Math.atan2(player.y, player.x);
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 3.5; ctx.setLineDash([7, 13]);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 15px Trebuchet MS, sans-serif';
+  ringsNear(d, reach, (n, r) => {
+    const da = r > reach ? Math.asin(reach / r) + Math.abs(d - r) / r : Math.PI;   // only the stretch on screen
+    ctx.strokeStyle = `rgba(${RING_COL},0.55)`;
+    ctx.beginPath(); ctx.arc(0, 0, r, a0 - da, a0 + da); ctx.stroke();
+    const al = a0 + 110 / r, lx = Math.cos(al) * r, ly = Math.sin(al) * r - 16;   // a little along the ring, clear of the player
+    ctx.fillStyle = `rgba(${RING_COL},0.7)`; ctx.fillText(ringName(n), lx, ly);
+  });
+  ctx.restore();
+}
 function refreshWhere() {
   const t = `${Math.round(Math.hypot(player.x, player.y) / CELL * M_PER_CELL).toLocaleString()} m\nthreat ${threatHere().toFixed(2)}`;
   if (t === whereTxt) return;
@@ -4409,6 +4432,7 @@ function draw() {
     }
   }
 
+  drawThreatRings();
   // y-sorted sprites
   const sprites = [];
   for (const c of camps) sprites.push({ y: c.y - 34, f: () => drawTent(c) });
@@ -4743,6 +4767,18 @@ function drawMap() {
       const I = stormCell(Math.floor(mapCx + (sx + st / 2 - w / 2) / mapScale), Math.floor(mapCy + (sy + st / 2 - h / 2) / mapScale));
       if (I > 0.02) { mctx.fillStyle = `rgba(${col},${0.45 * I})`; mctx.fillRect(sx, sy, st, st); }
     }
+  }
+  // the threat rings, as on the ground
+  if (THREAT_RINGS) {
+    const [ox, oy] = mapToScreen(0, 0, w, h), far = Math.hypot(ox - w / 2, oy - h / 2), k = mapScale / CELL;
+    mctx.save(); mctx.lineCap = 'round'; mctx.lineWidth = 1.5; mctx.setLineDash([3, 5]);
+    mctx.font = '900 11px Trebuchet MS, sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+    const ang = far > 1 ? Math.atan2(h / 2 - oy, w / 2 - ox) : -Math.PI / 2;
+    ringsNear(far / k, Math.hypot(w, h) / 2 / k, (n, r) => {
+      mctx.strokeStyle = `rgba(${RING_COL},0.8)`; mctx.beginPath(); mctx.arc(ox, oy, r * k, 0, 7); mctx.stroke();
+      mctx.fillStyle = `rgba(${RING_COL},0.95)`; mctx.fillText(ringName(n), ox + Math.cos(ang) * r * k, oy + Math.sin(ang) * r * k - 9);
+    });
+    mctx.restore();
   }
   // dams: safe ring, a log icon and a label
   for (const dm of allDams()) {
