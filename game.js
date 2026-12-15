@@ -591,7 +591,7 @@ function treeAt(cx, cy) {
 // tier, TIER_R (8) times the tier before. Upgrades are meant to be expensive: a crew of 20 on big trees earns a lot.
 // A tier is its tool plus TIER_L (5) levels bought on top of it: a new tier starts at 0/5 (the owner's call: the
 // tier-up must not hand out a level), so a tier is TIER_N (6) values of l.
-const TIER_L = 5, TIER_N = TIER_L + 1, WOOD_TIERS = 4;
+const TIER_L = 5, TIER_N = TIER_L + 1, WOOD_TIERS = 5; // 5 since the owner asked for a fifth tier on every ladder (it was 4)
 const TRACKS = [
   { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 60, up: 1800,
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
@@ -640,7 +640,10 @@ const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
 // (2x a tier), which made cheap levels far too strong.
 const LV_X = 0.1, lvX = l => 1 + LV_X * (l % TIER_N);
 // Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. +15% damage a level inside a tier.
-const CHOP = [[1, 0.45, 1], [3, 0.45, 1], [7, 0.45, 1], [25, 0.45, 1], [60, 0.45, 2], [140, 0.45, 2], [320, 0.3, 3]];
+// Chop doubles each tier (the owner's rule: 1, 2, 4, 8, 16; with levels worth 10% each a tier ends at 1.5x its
+// start, so the next tool is 1.33x the last one fully levelled). It was 1 / 3 / 7 / 25 / 60 and "smoking trees" by the
+// end of tier 2. No tier hits more than one tree a swing any more. Tiers 6 and 7 are locked placeholders.
+const CHOP = [[1, 0.45, 1], [2, 0.45, 1], [4, 0.45, 1], [8, 0.45, 1], [16, 0.45, 1], [32, 0.45, 1], [64, 0.45, 1]];
 const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * lvX(l), cd: c[1], n: c[2] }; };
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier

@@ -34,9 +34,9 @@ This page describes the game as it plays today. Where it's headed (more units, b
 
 Every job has its own ladders, and every ladder is the same shape: **7 tiers of 5 levels**. A tier is a new tool; a level is a small improvement to the tool you have. A new tool starts at 0/5, and you buy all five of its levels before the next tool. **Tiers are steep**: the step to the second tool costs 1,800 for Chop and Haul, 4,000 for armor and 5,000 for weapons and Blast, and each later step costs 6 times the one before. On the first tool each level costs 10% more than the last. On every later tool the first level costs 20% of what the tool cost and each level after costs 1.25 times the last (after the 1,800 hatchet: 360, 450, 563, 704, 879). Upgrades are bought in the panel at a dam and apply to every beaver in that job at once.
 
-**Only the first four tiers can be bought, with wood.** Tiers 5 to 7 are shown locked 🔒: they are waiting for resources that aren't in the game yet. So a ladder has 23 upgrades to buy for now (20 levels and 3 new tools).
+**The first five tiers can be bought, with wood.** Tiers 6 and 7 are shown locked 🔒: they are waiting for resources that aren't in the game yet. So a ladder has 29 upgrades to buy for now (25 levels and 4 new tools).
 
-| Ladder | Tier 1 | Tier 2 | Tier 3 | Tier 4 | 🔒 Tier 5 | 🔒 Tier 6 | 🔒 Tier 7 |
+| Ladder | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Tier 5 | 🔒 Tier 6 | 🔒 Tier 7 |
 |---|---|---|---|---|---|---|---|
 | 🪓 **Chop** (workers) | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw |
 | 🧺 **Haul** (workers) | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart |
@@ -48,11 +48,11 @@ Every job has its own ladders, and every ladder is the same shape: **7 tiers of 
 
 **Every level adds 10% of what its tool starts with**, so a tool at 5/5 is one and a half times as good as when it was new (teeth chop 1, then 1.1, 1.2 … 1.5; the flint hatchet 3, 3.3 … 4.5).
 
-What the four wood tiers do, and what they cost. **These numbers are placeholders**: they will be redone together with the trees' and enemies' numbers.
+What the wood tiers do, and what they cost. The table shows tiers 1 to 4; **tier 5** starts at Chop 16, Haul 800, a warrior's jab 70 and health 1,200, an archer's shot 200 and health 400, Blast 200, and its step costs 6 times the step before it (388,800 for Chop and Haul, 864,000 for armor, 1,080,000 for weapons and Blast), with levels from 20% of that. Whole ladders through tier 5: Chop and Haul about 1.23 million, armor 2.74 million, weapons and Blast 3.42 million. **Chop doubles each tier** (1, 2, 4, 8, 16), so a tool at 5/5 is three quarters of the next tool new. **These numbers are placeholders**: they will be redone together with the trees' and enemies' numbers.
 
 | Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds, in tiers 1 / 2 / 3 / 4 | First level of each tier costs 🪵 | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
 |---|---|---|---|---|---|
-| 🪓 Chop | 1 / 3 / 7 / 25 damage a swing | +0.1 / 0.3 / 0.7 / 2.5 | 75 · 360 · 2,160 · 12,960 | 1,800 · 10,800 · 64,800 | 204,907 |
+| 🪓 Chop | 1 / 2 / 4 / 8 damage a swing | +0.1 / 0.2 / 0.4 / 0.8 | 75 · 360 · 2,160 · 12,960 | 1,800 · 10,800 · 64,800 | 204,907 |
 | 🧺 Haul | 8 / 28 / 90 / 280 wood a worker | +0.8 / 2.8 / 9 / 28 | 94 · 360 · 2,160 · 12,960 | 1,800 · 10,800 · 64,800 | 205,023 |
 | 🗡️ Weapon (warriors) | 7 / 14 / 24.5 / 42 a jab (63 at the top) | +0.7 / 1.4 / 2.45 / 4.2 | 375 · 1,000 · 6,000 · 36,000 | 5,000 · 30,000 · 180,000 | 570,198 |
 | 🛡️ Armor (warriors) | 120 / 240 / 420 / 720 HP (1,080 at the top) | +12 / 24 / 42 / 72 | 313 · 800 · 4,800 · 28,800 | 4,000 · 24,000 · 144,000 | 456,234 |
