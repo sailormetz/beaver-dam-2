@@ -1862,7 +1862,7 @@ function updateCycle(dt) {
   state.cycle = (state.cycle + dt) % CYCLE;
   if (!warned && state.cycle >= DAY_LEN - 6 && state.cycle < DAY_LEN) {
     warned = true;
-    floatText(player.x, player.y - 80, '🌙 Night is falling... get to the dam!', '#c9d6ff', 18);
+    floatText(player.x, player.y - 80, '🌙 Night is falling... trees give ×1.5 wood till dawn', '#c9d6ff', 18);
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
   const quiet = inPeace(player.x, player.y); // the quiet woods: no pack, no horde. Step out at night and they come then
@@ -3261,6 +3261,7 @@ function updateWolves(dt) {
 }
 
 // `by` is whoever felled it and so gets the wood: a worker kit (its own load). With no `by` the wood is lost.
+const NIGHT_WOOD = 1.5;
 function fell(t, dir, chained, by) {
   if (state.felled.has(t.key)) return;
   state.felled.add(t.key);
@@ -3269,8 +3270,11 @@ function fell(t, dir, chained, by) {
   const T = TYPES[t.t];
   if (by && !buddies.includes(by)) by = undefined; // died meanwhile
   const room = by ? Math.max(0, capOf(by) - by.carry) : 0;
-  const gain = Math.min(room, T.wood);
-  let spilled = T.wood - gain, shared = 0;
+  // The night's first reward (the owner's): a tree that comes down while it is night gives NIGHT_WOOD times its wood.
+  // It is judged at this instant only, whenever the chopping was done: one felled a second after dawn gets nothing.
+  const night = isNight(), wood = T.wood * (night ? NIGHT_WOOD : 1);
+  const gain = Math.min(room, wood);
+  let spilled = wood - gain, shared = 0;
   if (by) by.carry += gain;
   // what the feller can't hold goes into the other workers' loads, wherever they are (nearest the tree first);
   // it is only dropped when every worker is full. A storm topple (no `by`) still loses all of it.
@@ -3284,9 +3288,9 @@ function fell(t, dir, chained, by) {
     }
   }
   state.felledCount++;
-  woodWindow.push([now, T.wood]);
+  woodWindow.push([now, wood]);
   falling.push({ ...t, dir, t0: now, chained, by });
-  if (gain + shared > 0) floatText(t.x, t.y - T.r * 2, '+' + fmt(Math.max(1, gain + shared)) + ' 🧺', chained ? '#ffb347' : '#ffe0b0', 13 + t.t * 3);
+  if (gain + shared > 0) floatText(t.x, t.y - T.r * 2, '+' + fmt(Math.max(1, gain + shared)) + (night ? ' 🧺🌙' : ' 🧺'), chained ? '#ffb347' : '#ffe0b0', 13 + t.t * 3);
   if (spilled > 0.5) floatText(t.x, t.y - T.r * 2 + 22, fmt(spilled) + ' dropped', '#ff8a6b', 13);
   shake = Math.max(shake, 2 + t.t * 1.5);
 }
@@ -4679,7 +4683,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();
