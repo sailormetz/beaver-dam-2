@@ -624,7 +624,7 @@ const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round
 // kit's pace: kits 1.25×, teens 1.75×, adults 2.25×, the same both ways. There is no slowdown for the load any
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
 // wanted drop-offs and returns fast and equal, for more action).
-const HAUL_X = [1.25, 1.75, 2.25];
+const HAUL_X = [1.5, 2, 2.5]; // the owner's numbers (they were 1.25 / 1.75 / 2.25)
 // Blast, per tier: cliff damage one stick of dynamite does (a block has CLIFF_HP 100), × the thrower's age. +7% a
 // level inside a tier. A kit at level 0 does 20, so a block takes 5 throws; a worker kit with a stone pick does 0.5
 // a second. What a blast has left over after its block spills into the cliff blocks around it, nearest first, as
