@@ -1498,7 +1498,7 @@ function refreshUI() {
       parts.push(`🪺 ${nests.length} nesting · kits in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` + (growing.length < nests.length ? ' · 🦫 no room for the rest' : ''));
     }
   }
-  if (fol) parts.push(nestRoom() >= 1 ? `💕 Leading ${fol}: bring them to a dam` : `💕 Leading ${fol}: no room for more kits, grow a dam`);
+  if (fol) parts.push(nestRoom() >= 1 ? `💕 Leading ${fol}: bring them to a dam` : `💕 Leading ${fol}: no room for their kits yet`);
   parts.push('♀ Find females: follow the faint pink arrows');
   let note = parts.join(' · ');
   if (state.fam.idle) note = `🍼 ${state.fam.idle} need${state.fam.idle > 1 ? '' : 's'} a job! · ` + note;
@@ -3214,7 +3214,7 @@ function drawStormSky() {
 // screen. (History: they first spawned 14 to 22–60 cells around a random dam and never moved; then around a centre
 // that only followed you after 40 cells, at random angles. The owner found them far away and all on one side.)
 // Touch one and she follows you; any number can follow at once. Inside a dam ring each takes her own nest spot
-// while there is spare population for her kit (nestRoom); one with no room keeps following. After GESTATION each has LITTER kits (one) and wanders off.
+// while there is spare population for her kit (nestRoom); one with no room goes back to the wild. After GESTATION each has LITTER kits (one) and wanders off.
 // The ring is 45 to 65 m from you (a cell is 3 m), the same all game. The owner has pushed it out twice (it was 8-16
 // cells, then 9.2 to 18.4-27.6 growing with each litter) and cut the numbers: 3 wild at a time (was 4), 2 led at
 // once (was 3), to slow how fast a family grows.
@@ -3242,7 +3242,7 @@ function spawnMate() {
 const famRoom = () => popCap() - famSize();
 const LITTER = 1; // kits a female has
 // Spare population not already spoken for by a nest. A female can only nest while this covers her kit (the owner's
-// rule: lead as many as you like, deposit only as many as you have room for); the rest keep following.
+// rule: lead as many as you like, deposit only as many as you have room for); the rest go back to the wild.
 const nestRoom = () => famRoom() - LITTER * byState('nest').length;
 // nests are served in order: each one needs room for her own kit on top of the ones ahead of her
 function nestHasRoom(m) {
@@ -3285,8 +3285,13 @@ function updateMate(dt) {
       lead = m; k++;
       const home = damAt(m.x, m.y);
       if (home && Math.hypot(m.x - home.x, m.y - home.y) < home.r - 10 && nestRoom() < LITTER) {
-        // no spare population for her kit: she can't nest, and keeps following until there is
-        if (now - (m.nag || -9) > 4) { m.nag = now; floatText(m.x, m.y - 40, '🦫 No room for her kit: grow a dam', '#ffd678', 14); }
+        // no spare population for her kit: she can't nest, so she goes back to the wild (the owner's rule; for a
+        // moment they kept following instead). She walks off like a mother after a birth; a new wild one appears.
+        floatText(m.x, m.y - 40, '🦫 No room for her kit: she heads back to the wild', '#ffd678', 14);
+        leavers.push({ x: m.x, y: m.y, a: Math.atan2(m.y - home.y, m.x - home.x), walk: 0, moving: true, chomp: 0, bow: true, t: 0 });
+        state.females.splice(state.females.indexOf(m), 1);
+        refreshUI(); save();
+        break; // the list changed: carry on next frame
       } else if (home && Math.hypot(m.x - home.x, m.y - home.y) < home.r - 10) {
         // her own nest spot: fan the nests out in an arc beside the dam
         const taken = byState('nest').filter(o => Math.hypot(o.nx - home.x, o.ny - home.y) < home.r + 60).length;
