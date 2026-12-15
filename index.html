@@ -239,7 +239,7 @@
 <div id="hud">
   <div id="top">
     <svg id="ring" viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="19"/><circle class="arc" id="ringArc" cx="23" cy="23" r="19"/><text id="ringIc" x="23" y="24">☀️</text></svg>
-    <div><div id="wood">🪵 0</div><div id="trees"><span id="treeN">🌲 0</span> · <span id="famHud">🦫 0/4</span> · <span id="fishHud">🐟 0/0</span></div><div id="tally">☠️ 0 killed · 🪦 0 lost</div></div>
+    <div><div id="wood">🪵 0</div><div id="trees"><span id="treeN">🌲 0</span> · <span id="famHud">🦫 0/4</span> · <span id="fishHud">🪷 0</span></div><div id="tally">☠️ 0 killed · 🪦 0 lost</div></div>
   </div>
   <div class="bar" id="hp" title="Health"><span>❤️</span><div class="track"><div class="fill" id="hpFill"></div></div></div>
   <div class="bar" id="carry" title="What your workers are carrying"><span>🧺</span><div class="track"><div class="fill" id="carryFill"></div></div></div>
@@ -257,7 +257,6 @@
     <button class="up" id="bCanal"><span class="ic">🌊</span><span><div class="nm">Dig canal: OFF</div><div class="ds"></div></span><span><div class="cost">🪵20/cell</div><div class="key">[C]</div></span></button>
     <button class="up" id="bDam"><span class="ic">🦫</span><span><div class="nm">New dam</div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[V]</div></span></button>
     <button class="up" id="bNursery"><span class="ic">🛖</span><span><div class="nm">Nursery</div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[N]</div></span></button>
-    <button class="up" id="bFishery"><span class="ic">🐟</span><span><div class="nm">Fishery</div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[H]</div></span></button>
   </div>
   <button id="sleepBtn">😴 Sleep till dawn <span class="key">[Z]</span></button>
   <button id="famBtn">🦫 Family <span id="famFree"></span><span class="key">[G]</span></button>
@@ -283,23 +282,23 @@
     <li>🪓 Workers fan out in front of you and chop what's there, then haul the wood to the nearest dam. Fighters guard you: 🗡️ warriors are tough, 🏹 archers hit hard from range but are frail</li>
     <li>The button at the bottom centre sets their strategy, one tap at a time: 🌿 Natural (work and fight) → 🛡️ Defensive (workers stop and pack in behind you; fighters fight) → 🏃 Retreat (everyone to you, no fighting)</li>
     <li>🦫 🛠️ Inside a dam's ring two buttons appear above Build: <b>Family</b><span class="desk"> (G)</span> to give free kits a job and grow them up, and <b>Upgrades</b><span class="desk"> (U)</span> for their tools. Each tool has 5 levels, then comes a new tool (teeth → flint hatchet → bronze axe → iron axe) and costs far more than the small ones between. The 🔒 tools need resources that aren't in the game yet</li>
-    <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×2.5 health and ×1.5 damage and load each time, and they act faster: teens 1.25×, adults 1.5×). It costs fish (10 for a teen, 40 for an adult), frees room for more kits, and can't be undone</li>
-    <li>🐟 Fish come only from fisheries you build in a dam's pond: each catches 1 fish every 2 minutes and holds 10. Fish are only for growing beavers up</li>
+    <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×2.5 health and ×1.5 damage and load each time, and they act faster: teens 1.25×, adults 1.5×). It costs lilies (3 for a teen, 12 for an adult), frees room for more kits, and can't be undone</li>
+    <li>🪷 Lilies grow in the small pond beside every dam (one every 2 minutes, up to 3 waiting; growing the dam speeds that up and makes room for more). Make beavers 🪷 foragers on the Family page to pick them: they stay at that dam. Teens pick 3× as fast as kits, adults 5×. Lilies are only for growing beavers up</li>
     <li>🧨 Only demolition beavers get through cliffs: they blast any cliff near you with dynamite. Workers can't</li>
     <li>💕 More kits: find females (faint pink arrows) and lead up to 2 home at once. Grow the dam for more room</li>
     <li>🌳 The woods around home are safe: no enemy ever appears within about 40 cells of the home dam. The danger starts farther out</li>
     <li>🐝 avoid wasp nests · 🦅 steer clear of eagles · 🎯 stay out of hunters' vision cones</li>
     <li>💤 Step into a dam and the family follows you in to sleep; step out and they go back to work</li>
     <li>🐺 wolves come at night: hide inside a dam ring</li>
-    <li>🔨 Build: dig canals, new dams (shorter hauls), nurseries, fisheries</li>
+    <li>🔨 Build: dig canals, new dams (shorter hauls), nurseries</li>
     <!-- weather is switched off for now (WEATHER_ON in game.js); put this line back with it:
     <li>🌩️ every 7th day a storm hits the biome you're in for 60 seconds: ❄️ blizzard (wolverines), ⛈️ thunder (bears), 🌫️ flood &amp; fog (gators), 🌬️ wind (raccoons). Walk out of the biome to escape it</li> -->
     <li>🧟 zombie hordes rise at night: slow but tough</li>
     <li>🗺️ the dam button above ? opens the map<span class="desk"> (or M)</span>: drag to pan, pinch<span class="desk"> or scroll</span> to zoom</li>
-    <li class="desk">Keys: Q/E/R/T worker/warrior/archer/demolition · 1/2 upgrade Chop/Haul · 3 Blast · 4/5 warriors' Weapon/Armor · 6 dam · 7/8 archers' Weapon/Armor · F strategy · M map · B build · C canal · V dam · N nursery · H fishery</li>
+    <li class="desk">Keys: Q/E/R/T/Y worker/warrior/archer/demolition/forager · 1/2 upgrade Chop/Haul · 3 Blast · 4/5 warriors' Weapon/Armor · 6 dam · 7/8 archers' Weapon/Armor · F strategy · M map · B build · C canal · V dam · N nursery</li>
   </ul>
   <button id="restart">🔄 Restart game</button>
 </div>
-<script src="game.js?v=1797301053"></script>
+<script src="game.js?v=1797310974"></script>
 </body>
 </html>

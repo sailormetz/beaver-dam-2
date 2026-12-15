@@ -120,17 +120,22 @@ let buildDirty = false;
 const nurseries = [];              // { x, y, t } t = seconds toward the next kit
 const NURSERY_BASE = 5000, NURSERY_G = 1.35, NURSERY_PER_LV = 2, NURSERY_GAP = 64;
 const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurseries.length));
-// Fisheries: fish traps built in a dam's pond. Fish are the second resource, and the only thing they buy is growing
-// beavers up (GROW_FISH, on top of the 4-into-1). Each fishery lands a fish every FISH_T seconds into one shared
-// count (state.fish; nobody carries fish) and adds FISH_STORE of storage; with storage full, fishing stops.
-// A dam holds FISHERY_PER_LV a level, counted apart from its nurseries. All first-cut numbers.
-const fisheries = [];              // { x, y, t } t = seconds toward the next fish
-const FISHERY_BASE = 800, FISHERY_G = 1.6, FISHERY_PER_LV = 1, FISH_T = 120, FISH_STORE = 10; // a fish every 2 minutes (it was 30s; the owner slowed it), dams catch none
-const GROW_FISH = [10, 40];        // fish to raise a teen (from 4 kits), an adult (from 4 teens)
-const fisheryCost = () => Math.round(FISHERY_BASE * Math.pow(FISHERY_G, fisheries.length));
-// Fisheries are the only source of fish and the only storage. Dams caught 1 every 2 minutes and held 10 for a while;
-// the owner took that out. (An old save's `ft`, the dams' timer, is ignored.)
-const fishCap = () => fisheries.length * FISH_STORE;
+// Lily ponds (the owner's design; they replaced fish and fisheries). Lilies are the second resource and buy one thing:
+// growing beavers up (GROW_LILY, on top of the 4-into-1). Every dam has a small lily pond beside its logs. The DAM
+// sets the supply: a lily grows every lilyGrowT(lv) seconds (the grow rate) until the pond holds pondSize(lv) of
+// them, then growth stops. FORAGERS (job `forager`) set how fast they are picked: a lily has LILY_HP life and a
+// forager takes FORAGE_DMG[age] off it every FORAGE_CD seconds; at 0 it goes into state.lily (one shared count,
+// no cap; nobody carries it). So one teen keeps up with one level 1 pond.
+const LILY_HP = 400, FORAGE_DMG = [1, 3, 5], FORAGE_CD = 1; // the owner's numbers
+const GROW_LILY = [3, 12];         // lilies to raise a teen (from 4 kits), an adult (from 4 teens); a full Lv1 pond is one teen
+const pondLv = lv => Math.max(1, lv);                 // the home dam at level 0 grows lilies like a level 1 dam
+const lilyRate = lv => 30 + 10 * (pondLv(lv) - 1);    // grow rate, lilies an hour: 30, 40, 50...
+const lilyGrowT = lv => 3600 / lilyRate(lv);          // seconds to grow one: 120, 90, 72...
+const pondSize = lv => 2 + pondLv(lv);                // lilies the pond holds: 3, 4, 5...
+const lilyR = lv => Math.min(90, 58 + 4 * lv);        // the lily pond's radius, px
+const damKey = d => d.cx + ',' + d.cy;
+const ponds = new Map();           // dam 'cx,cy' -> { t: secs toward the next lily, lilies: [{a, f, hp, born}], bud: {a, f} | null }
+let pondLoad = null, fisheryRefund = 0; // from the save: foragers per pond, and wood owed for the removed fisheries
 // Water is a beaver highway: beavers swim much faster than they waddle. Wolves hate it.
 const SWIM = 1.6, WOLF_WADE = 0.7;
 // frozen water (blizzard) counts as land; snow drifts slow you on land
@@ -638,8 +643,9 @@ const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600]; // +15% a level inside a tie
 const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * lvX(l); };
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
+const mmss = s => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
 const UPS = [
-  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
+  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}` + (pondLv(l + 1) > pondLv(l) ? ` · 🪷 a lily every ${mmss(lilyGrowT(l))} → ${mmss(lilyGrowT(l + 1))} · pond holds ${pondSize(l)} → ${pondSize(l + 1)}` : ''), max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
 const damMult = l => 1 + l * 0.1; // +10% wood on deposits a level (it was 20%; the owner's number)
@@ -669,8 +675,8 @@ const garbHp = (l = state.lv.garb) => Math.round(BOW_HP * baseHp(handLv('garb', 
 // BOW_CD seconds, flying at ARROW_SPEED. Arrows reach an eagle at any height, and one shot drops a wasp (the owner asked for archers to shoot them; they used to ignore wasps).
 const BOW_RANGE = 230, BOW_CD = 1.5, ARROW_SPEED = 640;
 const isFighter = b => b.job === 'warrior' || b.job === 'archer';
-const JOBS = ['idle', 'worker', 'warrior', 'archer', 'demo']; // the order jobs are saved in (new ones go on the end)
-const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer', demo: 'blaster' };
+const JOBS = ['idle', 'worker', 'warrior', 'archer', 'demo', 'forager']; // the order jobs are saved in (new ones go on the end)
+const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer', demo: 'blaster', forager: 'forager' };
 // Combat is kept plain on purpose (the owner's call: simplify, then build up only what works smoothly). Warriors
 // and melee foes walk straight at each other, stop when in reach and trade blows. MELEE is the one reach for all
 // of them (a warrior's jab, a wolf's or zombie's bite, a hunter's club), and everyone stops MELEE_STOP short of its
@@ -684,7 +690,7 @@ const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(GROW_G, d.lv) :
 const cost = (u, l) => damGrowCost(curDam()); // the only non-track upgrade is the dam you're standing in
 
 const state = {
-  wood: 0, fish: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
+  wood: 0, lily: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
   lv: { chop: 0, haul: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
@@ -692,7 +698,7 @@ const state = {
   // back; nothing else was removed. `__beaver.startStorm()` still starts one by hand for testing.
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
-  fam: { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 }, // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
+  fam: { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0, forager: 0 }, // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
   mates: 0,      // females found so far (each one is farther out)
   quick: 0,      // how many of the game's first QUICK_KITS females have nested (they give their kit at once)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, up to FOLLOW_MAX following
@@ -729,7 +735,7 @@ const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it di
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
 const QUICK_KITS = 2;
 const WOLF_HP = 120, JAB_CD = 1.0, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
-const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo;
+const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo + state.fam.forager;
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, jab, blast) and load, so four-into-one gives up a quarter of the raw output and
 // frees three places in the population. b.age: 0 kit, 1 teen, 2 adult.
@@ -901,7 +907,7 @@ function decodeFelled(str) {
 
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
-const famAge = { idle: [0, 0, 0], worker: [0, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0], demo: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
+const famAge = { idle: [0, 0, 0], worker: [0, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0], demo: [0, 0, 0], forager: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
@@ -922,7 +928,10 @@ function load() {
         for (const k of bd.x || []) blasted.add(k);
         for (const [cx, cy, lv, px, py] of bd.d || []) outposts.push({ cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, lv: lv || 1, pd: px === undefined ? pondDir(cx, cy) : [px, py] });
         for (const [x, y, t] of bd.n || []) nurseries.push({ x, y, t: t || 0 });
-        for (const [x, y, t] of bd.f || []) fisheries.push({ x, y, t: t || 0 });
+        // fisheries are gone (lily ponds replaced them): their wood comes back, once (`f` is never written again)
+        (bd.f || []).forEach((_, i) => { fisheryRefund += Math.round(800 * Math.pow(1.6, i)); });
+        pondLoad = bd.l || null;
+        for (const [key, n, t] of bd.l || []) ponds.set(key, { t: t || 0, bud: null, lilies: Array.from({ length: Math.min(40, n | 0) }, (_, i) => ({ a: i * 2.4 + 0.5, f: 0.5, hp: LILY_HP, born: -9, re: true })) });
       }
     } catch (e) {}
     try {
@@ -988,7 +997,8 @@ function load() {
     });
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
-    state.fish = Math.max(0, s.fi | 0);
+    // save v7: fish became lilies, and growing up went from 10 / 40 fish to 3 / 12 lilies, so an old count is scaled
+    state.lily = Math.max(0, (s.v | 0) >= 7 ? s.fi | 0 : Math.floor((s.fi | 0) * 0.3));
     // a save from before the quick first kits has used them up if it ever had a family
     state.quick = s.qk !== undefined ? s.qk | 0 : (s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 ? QUICK_KITS : 0;
     if (WEATHER_ON && Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
@@ -1000,7 +1010,7 @@ function load() {
     // a save from before v6 kept time on a 120s day + 60s night: keep its place in the day or the night
     if ((s.v | 0) < 6 && typeof s.cycle === 'number') { const c = s.cycle % 180; s.cycle = c < 120 ? c * 1.5 : DAY_LEN + (c - 120) * 3; }
     state.cycle = typeof s.cycle === 'number' ? s.cycle % CYCLE : 0;
-    state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = s.wood || 0;
+    state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = (s.wood || 0) + fisheryRefund; fisheryRefund = 0;
     // The workers' Rock track was removed (only demolition beavers break cliffs now): a save that bought levels of
     // it gets that wood back at today's prices, once (lv.rock isn't saved again)
     for (let l = 0, n = Math.min(49, (s.lv && s.lv.rock) | 0), RC = [60, 300, 1500, 5000, 14000]; l < n; l++) state.wood += Math.ceil(1.25 * RC[Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1));
@@ -1014,14 +1024,14 @@ const roleN = j => state.fam[j]; // kits in a role
 function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 6, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
+    v: 7, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
-    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.fish), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
+    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo, forager: state.fam.forager }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
+    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.lily), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
-  if (buildDirty || nurseries.length || fisheries.length) { // nurseries tick, so their progress is written every save
-    try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]) , f: fisheries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]) })); buildDirty = false; } catch (e) {}
+  { // lily ponds always tick, so this is written every save
+    try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), l: allDams().map(d => { const p = pondOf(d), k = damKey(d); return [k, p.lilies.length, Math.round(p.t), [0, 1, 2].map(a => buddies.filter(b => b.job === 'forager' && b.pond === k && (b.age || 0) === a).length)]; }) })); buildDirty = false; } catch (e) {}
   }
   if (campsDirty) {
     try { localStorage.setItem('db2_camps', JSON.stringify({ o: [...campOver].map(([k, c]) => c ? [k, c.cx, c.cy] : [k]), d: campDebt.map(Math.round) })); campsDirty = false; } catch (e) {}
@@ -1049,8 +1059,16 @@ function newKit(job, x, y, age = 0) {
 // Build the family from the saved job counts.
 function syncBuddies() {
   buddies.length = 0;
-  for (const job of ['worker', 'warrior', 'archer', 'demo', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
+  for (const job of ['worker', 'warrior', 'archer', 'demo', 'forager', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
     newKit(job, DAM_X + (Math.random() - .5) * 80, DAM_Y + (Math.random() - .5) * 40, age);
+  }
+  // foragers go back to the ponds they were at (the save keeps a count per pond); any left over take the home pond
+  for (const [key, , , fa] of pondLoad || []) {
+    const d = allDams().find(q => damKey(q) === key);
+    if (d && fa) for (let a = 0; a < 3; a++) for (let i = 0; i < (fa[a] | 0); i++) {
+      const b = buddies.find(o => o.job === 'forager' && !o.pond && (o.age || 0) === a);
+      if (b) { b.pond = key; const c = lilyC(d); b.x = c.x + (Math.random() - .5) * 40; b.y = c.y + (Math.random() - .5) * 40; }
+    }
   }
 }
 syncBuddies();
@@ -1070,23 +1088,24 @@ function assign(job, dir, age = selAge) {
   }
   const to = dir > 0 ? job : 'idle', f = b.hp / maxHpOf(b);
   state.fam[b.job]--; state.fam[to]++;
-  b.job = to; b.target = null; b.hauling = false; b.rockT = null; b.hp = f * maxHpOf(b);
-  floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ warrior!' : to === 'archer' ? '🏹 archer!' : to === 'demo' ? '🧨 demolition!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : to === 'archer' ? '#a8d8ff' : '#fff3a0', 13);
+  b.job = to; b.target = null; b.hauling = false; b.rockT = null; b.lily = null; b.hp = f * maxHpOf(b);
+  b.pond = to === 'forager' ? damKey(curDam()) : null; // a forager works the pond of the dam you're at when you assign it
+  floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ warrior!' : to === 'archer' ? '🏹 archer!' : to === 'demo' ? '🧨 demolition!' : to === 'forager' ? '🪷 forager!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : to === 'archer' ? '#a8d8ff' : '#fff3a0', 13);
   refreshUI(); save();
 }
 // Growing up: GROW_N of one kind become one of the next, for good. Free ones go first, then workers, then
 // warriors, then archers; the grown one takes the job most of them had (a tie: worker, then warrior, then archer), keeps their wood, and steps out beside you at full health.
 function growUp(age = selAge) {
   if (age >= 2) return;
-  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age), ...onFoot('demo', age)];
+  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age), ...onFoot('demo', age), ...onFoot('forager', age)];
   if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
-  if (state.fish < GROW_FISH[age]) return nag(fisheries.length ? `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish (you have ${Math.floor(state.fish)})` : `🐟 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_FISH[age]} fish (you have ${Math.floor(state.fish)}): a fishery catches them faster`);
-  state.fish -= GROW_FISH[age];
-  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 };
+  if (state.lily < GROW_LILY[age]) return nag(`🪷 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_LILY[age]} lilies (you have ${Math.floor(state.lily)}): foragers pick them at a dam's pond`);
+  state.lily -= GROW_LILY[age];
+  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0, forager: 0 };
   let carry = 0;
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
-  const job = ['warrior', 'archer', 'demo', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then warrior, then archer, then demolition
+  const job = ['warrior', 'archer', 'demo', 'forager', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then warrior, then archer, then demolition
   const b = newKit(job, player.x + (Math.random() - .5) * 40, player.y + 26, age + 1);
   state.fam[job]++; b.carry = Math.min(carry, capOf(b));
   floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} grew into ${age ? 'an' : 'a'} ${AGES[age + 1][0]}!`, '#9bffb0', 19);
@@ -1096,7 +1115,7 @@ function growUp(age = selAge) {
 }
 // everyone rests: every kit is free
 function restAll() {
-  for (const b of buddies) if (b.job !== 'idle') { state.fam[b.job]--; state.fam.idle++; b.job = 'idle'; b.target = null; b.hauling = false; b.rockT = null; b.hp = Math.min(b.hp, maxHpOf(b)); }
+  for (const b of buddies) if (b.job !== 'idle') { state.fam[b.job]--; state.fam.idle++; b.job = 'idle'; b.target = null; b.hauling = false; b.rockT = null; b.lily = null; b.pond = null; b.hp = Math.min(b.hp, maxHpOf(b)); }
   refreshUI(); save();
 }
 
@@ -1117,11 +1136,11 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'c') setDigging(!digging);
   if (e.key.toLowerCase() === 'v') placeOutpost();
   if (e.key.toLowerCase() === 'n') placeNursery();
-  if (e.key.toLowerCase() === 'h') placeFishery();
   if (e.key.toLowerCase() === 'q') assign('worker', 1);
   if (e.key.toLowerCase() === 'e') assign('warrior', 1);
   if (e.key.toLowerCase() === 'r') assign('archer', 1);
   if (e.key.toLowerCase() === 't') assign('demo', 1);
+  if (e.key.toLowerCase() === 'y') assign('forager', 1);
   if (e.key.toLowerCase() === 'f') cycleStance();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
 });
@@ -1204,6 +1223,11 @@ function refreshStats() {
       ['A throw every', A3(b => sec(DEMO_CD / ageSpd(b)))],
       ['Throws to open a block', A3(b => Math.ceil(CLIFF_HP / (demoDmg() * ageX(b))))],
       ['Spills out', A3(() => R + (R > 1 ? ' blocks' : ' block'))]]],
+    ['forager', '🪷 Foragers', 'pick lilies at a dam\'s pond', [
+      ['Health', A3(b => Math.round(BUDDY_HP * ageHp(b)))],
+      ['Picking a second', A3((b, a) => FORAGE_DMG[a])],
+      ['One lily takes', A3((b, a) => { const s = Math.round(LILY_HP / FORAGE_DMG[a] * FORAGE_CD); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); })],
+      ['Lilies an hour', A3((b, a) => n1(3600 * FORAGE_DMG[a] / FORAGE_CD / LILY_HP))]]],
   ];
   statsEl.innerHTML = units.map(([job, title, tools, rows]) => `<div class="stCard"><div class="stHd"><b>${title}</b><small>${tools}</small></div><table class="stTb">
     <tr><th></th>${AGES.map(g => `<th>${g[2]}</th>`).join('')}</tr>
@@ -1224,6 +1248,7 @@ const KJOBS = [
   { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a' },
   { j: 'archer', ic: '🏹', nm: 'Archers', key: 'R', col: '#4f9fd8' },
   { j: 'demo', ic: '🧨', nm: 'Demolition', key: 'T', col: '#a070e0' },
+  { j: 'forager', ic: '🪷', nm: 'Foragers', key: 'Y', col: '#58b86a' },
 ];
 // The three tabs pick which kind of beaver (kits, teens, adults) the + and − buttons and Grow up act on.
 famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge" data-a="${a}"><span class="kAgeIc" style="font-size:${[15, 21, 28][a]}px">🦫</span><span class="kAgeTx"><b>${g[2]}</b><small></small></span></button>`).join('')}</div>
@@ -1300,7 +1325,7 @@ function refreshKits(fs, capN) {
     row.querySelector('.kN').textContent = n;
     row.classList.toggle('zero', !n);
     const mix = AGES.map((g, a) => [ageN(k.j, a), g]).filter(x => x[0]).map(([c, g]) => `${c} ${c === 1 ? g[0] : g[1]}`).join(' · ');
-    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop and haul near you' : k.j === 'warrior' ? 'tough: fight up close' : k.j === 'demo' ? 'blast the cliffs near you' : 'frail: shoot hard from range');
+    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop and haul near you' : k.j === 'warrior' ? 'tough: fight up close' : k.j === 'demo' ? 'blast the cliffs near you' : k.j === 'forager' ? 'stay at this dam and pick its lilies' : 'frail: shoot hard from range');
     row.querySelector('[data-d="-1"]').disabled = !n;
     row.querySelector('[data-d="1"]').disabled = !free;
   }
@@ -1309,16 +1334,16 @@ function refreshKits(fs, capN) {
   gb.style.display = selAge >= 2 ? 'none' : '';
   if (selAge < 2) {
     const N = AGES[selAge + 1];
-    const fc = GROW_FISH[selAge], short = state.fish < fc, an = selAge ? 'An' : 'A';
+    const fc = GROW_LILY[selAge], short = state.lily < fc, an = selAge ? 'An' : 'A';
     gb.classList.toggle('arm', armed && have >= GROW_N && !short);
     gb.disabled = have < GROW_N || short;
-    const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${fc} 🐟 → 1 ${N[0]}`;
+    const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${fc} 🪷 → 1 ${N[0]}`;
     gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${AGE_HP[selAge + 1] / AGE_HP[selAge]} the health and ×${AGE_X[selAge + 1] / AGE_X[selAge]} the damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
-      : short ? `${head}<small>You have ${Math.floor(state.fish)} of ${fc} fish. ${fisheries.length ? 'Your fisheries are catching more.' : 'Build a fishery to catch fish (🔨 Build).'}</small>`
-      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${fc} 🐟 become 1 ${N[0]}<small>This can't be undone.</small>`
+      : short ? `${head}<small>You have ${Math.floor(state.lily)} of ${fc} lilies. ${state.fam.forager ? 'Your foragers are picking more.' : 'Make a beaver a 🪷 forager to pick them at a dam\'s pond.'}</small>`
+      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${fc} 🪷 become 1 ${N[0]}<small>This can't be undone.</small>`
       : `${head}<small>×${AGE_HP[selAge + 1] / AGE_HP[selAge]} health · ×${AGE_X[selAge + 1] / AGE_X[selAge]} damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} places · can't be undone</small>`;
   }
-  $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer') || roleN('demo'));
+  $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer') || roleN('demo') || roleN('forager'));
 }
 function refreshTracks(safeNow) {
   TRACKS.forEach((tr, i) => {
@@ -1436,8 +1461,8 @@ function refreshUI() {
   badge('arch', canBuy(tb('archer')));
   badge('demo', canBuy(tb('demo')));
   badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
-  $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood)) + ' · 🐟 ' + Math.floor(state.fish);
-  $fish.textContent = `🐟 ${Math.floor(state.fish)}/${fishCap()}`;
+  $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood)) + ' · 🪷 ' + Math.floor(state.lily);
+  $fish.textContent = `🪷 ${Math.floor(state.lily)}`;
   const fol = byState('follow').length, nests = byState('nest');
   const parts = [];
   if (nests.length) {
@@ -1600,26 +1625,25 @@ function placeOutpost() {
 // ---------- nursery ----------
 const nurseriesAt = d => nurseries.filter(n => Math.hypot(n.x - d.x, n.y - d.y) < d.r);
 // a lodge goes where you're standing, inside a dam's circle, off the dam itself and its buttons
-const fisheriesAt = d => fisheries.filter(n => Math.hypot(n.x - d.x, n.y - d.y) < d.r);
-function pondSpot(kind) {
-  const F = kind === 'fishery';
+function pondSpot() {
   const x = player.x, y = player.y, d = damAt(x, y), spot = { x, y, ok: false, d };
   if (!d) { spot.why = "Stand inside a dam's circle"; return spot; }
-  const cap = (F ? FISHERY_PER_LV : NURSERY_PER_LV) * d.lv, have = (F ? fisheriesAt(d) : nurseriesAt(d)).length, price = F ? fisheryCost() : nurseryCost();
+  const cap = NURSERY_PER_LV * d.lv, have = nurseriesAt(d).length, price = nurseryCost();
   // the dam's logs, in the dam's own frame (u along the logs, v toward the pond side)
   const rx = x - d.x, ry = y - d.y, v = rx * d.pd[0] + ry * d.pd[1], u = rx * d.pd[1] - ry * d.pd[0];
   const rows = Math.min(14, 1 + Math.floor(Math.sqrt(d.lv) * 2));
   const onDam = Math.abs(u) < damWidth(d.lv) / 2 + 26 && v > -40 && v < rows * 7 + 34;
+  const lc = lilyC(d);
   if (have >= cap) spot.why = cap ? `This Lv${d.lv} dam holds ${cap}: grow it for more` : 'Grow this dam to Lv1 first';
   else if (Math.hypot(rx, ry) > d.r - 40) spot.why = 'Move further into the pond';
   else if (onDam) spot.why = 'Move off the dam itself';
+  else if (Math.hypot(x - lc.x, y - lc.y) < lilyR(d.lv) + 30) spot.why = 'Move off the lily pond';
   else if (nurseries.some(n => Math.hypot(n.x - x, n.y - y) < NURSERY_GAP)) spot.why = 'Too close to a nursery';
-  else if (fisheries.some(n => Math.hypot(n.x - x, n.y - y) < NURSERY_GAP)) spot.why = 'Too close to a fishery';
   else if (state.wood < price) spot.why = `Need ${fmt(price)} 🪵 in stash (${have}/${cap} here)`;
-  else { spot.ok = true; spot.why = F ? `A fish every ${FISH_T}s, holds ${FISH_STORE} (${have}/${cap} at this dam)` : `A kit every 5 minutes, here (${have}/${cap} at this dam)`; }
+  else { spot.ok = true; spot.why = `A kit every 5 minutes, here (${have}/${cap} at this dam)`; }
   return spot;
 }
-const nurserySpot = () => pondSpot('nursery'), fisherySpot = () => pondSpot('fishery');
+const nurserySpot = () => pondSpot();
 function placeNursery() {
   const sp = nurserySpot();
   if (!sp.ok) { floatText(player.x, player.y - 44, sp.why, '#ff8a6b', 14); return; }
@@ -1645,66 +1669,97 @@ function updateNurseries(dt) {
   }
 }
 const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-// ---------- fishery ----------
-function placeFishery() {
-  const sp = fisherySpot();
-  if (!sp.ok) { floatText(player.x, player.y - 44, sp.why, '#ff8a6b', 14); return; }
-  state.wood -= fisheryCost();
-  fisheries.push({ x: sp.x, y: sp.y, t: 0 }); buildDirty = true;
-  for (let i = 0; i < 24; i++) chip(sp.x + (Math.random() - .5) * 50, sp.y - Math.random() * 20, i % 2 ? '#7fd3ff' : '#a07850');
-  floatText(sp.x, sp.y - 54, `🐟 FISHERY BUILT! A fish every ${FISH_T}s`, '#bfefff', 20);
-  shake = Math.max(shake, 5);
-  refreshUI(); save();
+// ---------- lily ponds ----------
+// where a dam's lily pond is: a small circle behind the logs, overlapping them a little, inside the safe ring
+function lilyC(d) { const R = lilyR(d.lv), k = R * 0.85 + 8; return { x: d.x - d.pd[0] * k, y: d.y - d.pd[1] * k }; } // a declaration: syncBuddies runs before this section
+function lilyXY(d, l) { const c = lilyC(d), R = lilyR(d.lv) - 14; return { x: c.x + Math.cos(l.a) * l.f * R, y: c.y + Math.sin(l.a) * l.f * R }; }
+function pondOf(d) { const k = damKey(d); let p = ponds.get(k); if (!p) ponds.set(k, p = { t: 0, lilies: [], bud: null }); return p; }
+// a free place on the pond for the next lily (angle and fraction of the radius, so it moves with the pond as it grows)
+function lilySpot(d, p) {
+  const R = lilyR(d.lv) - 14; let best = null, bd = -1;
+  for (let i = 0; i < 24; i++) {
+    const s = { a: Math.random() * 6.283, f: Math.sqrt(Math.random()) * 0.95 };
+    const q = lilyXY(d, s); if ((q.x - d.x) * d.pd[0] + (q.y - d.y) * d.pd[1] > -26) continue; // not under the dam's logs
+    let near = 1e9;
+    for (const o of p.lilies) near = Math.min(near, Math.hypot(Math.cos(s.a) * s.f - Math.cos(o.a) * o.f, Math.sin(s.a) * s.f - Math.sin(o.a) * o.f) * R);
+    if (near > bd) { bd = near; best = s; }
+    if (near > 30) break;
+  }
+  return best;
 }
-function updateFisheries(dt) {
-  const cap = fishCap();
-  for (const f of fisheries) {
-    f.full = state.fish >= cap;
-    if (f.full) { f.t = Math.min(f.t, FISH_T); continue; }
-    f.t += dt;
-    if (f.t < FISH_T) continue;
-    f.t -= FISH_T; state.fish++; f.jump = 1;
-    if (onScreen(f.x, f.y)) floatText(f.x, f.y - 50, '+1 🐟', '#bfefff', 14);
-    refreshUI();
+function updatePonds(dt) {
+  for (const d of allDams()) {
+    const p = pondOf(d);
+    for (const l of p.lilies) if (l.re) { const s = lilySpot(d, { lilies: p.lilies.filter(o => !o.re) }); if (s) { l.a = s.a; l.f = s.f; } l.re = false; } // loaded lilies get their places here
+    if (p.lilies.length >= pondSize(d.lv)) { p.bud = null; p.t = 0; continue; } // a full pond grows nothing
+    if (!p.bud) p.bud = lilySpot(d, p) || { a: Math.atan2(-d.pd[1], -d.pd[0]), f: 0.5 };
+    p.t += dt;
+    if (p.t < lilyGrowT(d.lv)) continue;
+    p.t = 0; p.lilies.push({ a: p.bud.a, f: p.bud.f, hp: LILY_HP, born: now }); p.bud = null;
   }
 }
-function drawFishery(f, ghost) {
-  const { x, y } = f;
-  ctx.save();
-  if (ghost) ctx.globalAlpha = 0.5;
-  // a ring of stakes round a net, with the catch showing inside
-  ctx.fillStyle = 'rgba(20,60,90,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, 27, 17, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(240,230,200,0.55)'; ctx.lineWidth = 1;
-  for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(x + i * 7, y - 15); ctx.lineTo(x + i * 7 + 5, y + 15); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + i * 7, y - 15); ctx.lineTo(x + i * 7 - 5, y + 15); ctx.stroke(); }
-  for (let i = 0; i < 10; i++) {
-    const a = i / 10 * Math.PI * 2 + 0.3, sx = x + Math.cos(a) * 28, sy = y + Math.sin(a) * 18;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(sx - 2, sy - 1, 6, 3);
-    ctx.fillStyle = i % 2 ? '#8b5a2b' : '#6b4423'; ctx.fillRect(sx - 2.5, sy - 15, 5, 15);
-    ctx.fillStyle = '#c9a36b'; ctx.fillRect(sx - 2.5, sy - 15, 5, 2);
+// A forager stays at its pond (b.pond, the dam it was assigned at), whatever the stance and whether or not you are
+// home: it swims to a lily, takes its place round it and picks at it once a second. With none left it treads water.
+function forageAI(b, dt) {
+  const dams = allDams(), d = dams.find(q => damKey(q) === b.pond) || nearestDam(b.x, b.y);
+  b.pond = damKey(d); b.foe = null; b.target = null;
+  const c = lilyC(d), p = pondOf(d), R = lilyR(d.lv);
+  if (Math.hypot(b.x - c.x, b.y - c.y) > R + 70) { b.lily = null; kitWalk(b, c.x, c.y, KIT_SPEED * 1.5, dt, R * 0.5); return; }
+  if (b.lily && !p.lilies.includes(b.lily)) b.lily = null;
+  if (!b.lily && p.lilies.length) { // the lily nearest done, up to 4 foragers a lily (so they finish one before starting the next)
+    let best = 1e9;
+    for (const l of p.lilies) { const s = (buddies.filter(o => o.lily === l).length >= 4 ? 1e4 : 0) + l.hp; if (s < best) { best = s; b.lily = l; } }
   }
-  if (!ghost) {
-    const n = Math.min(4, Math.ceil(4 * state.fish / Math.max(1, fishCap()))), tm = performance.now() / 1000;
-    for (let i = 0; i < n; i++) {
-      const a = tm * 0.9 + i * 1.7 + (x % 7), fx = x + Math.cos(a) * 13, fy = y + Math.sin(a) * 7, d = Math.cos(a) > 0 ? -1 : 1; // swimming round the pen
-      ctx.fillStyle = '#ff9a4a'; ctx.beginPath(); ctx.ellipse(fx, fy, 5, 2.4, 0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(fx + d * 4, fy); ctx.lineTo(fx + d * 8, fy - 3); ctx.lineTo(fx + d * 8, fy + 3); ctx.fill();
-    }
-    if (f.jump > 0) { // the new catch leaps
-      const k = 1 - f.jump; ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🐟', x, y - 6 - Math.sin(k * Math.PI) * 22);
-    }
+  if (!b.lily) { // nothing to pick: tread water at its own place in the pond
+    const a = buddies.indexOf(b) * 2.4 + 1;
+    kitWalk(b, c.x + Math.cos(a) * R * 0.5, c.y + Math.sin(a) * R * 0.5, 70, dt, 8);
+    return;
+  }
+  const L = b.lily, q = lilyXY(d, L), mates = buddies.filter(o => o.lily === L), k = mates.indexOf(b);
+  const a = L.a + 2.2 + k * 6.283 / Math.max(3, mates.length), sx = q.x + Math.cos(a) * 27, sy = q.y + Math.sin(a) * 27;
+  if (Math.hypot(b.x - sx, b.y - sy) > 7) { kitWalk(b, sx, sy, KIT_SPEED, dt, 4); return; }
+  b.moving = false; b.a = Math.atan2(q.y - b.y, q.x - b.x);
+  if (b.jabCd > 0) return;
+  b.jabCd = FORAGE_CD; b.chomp = 1; L.hp -= FORAGE_DMG[b.age || 0]; L.hit = now;
+  chip(q.x + (Math.random() - .5) * 10, q.y - 4, Math.random() < 0.5 ? '#bfe9ff' : '#7fd08a');
+  if (L.hp > 0) return;
+  p.lilies.splice(p.lilies.indexOf(L), 1); state.lily++;
+  if (onScreen(q.x, q.y)) floatText(q.x, q.y - 22, '+1 🪷', '#ffc4e6', 15);
+  for (let i = 0; i < 6; i++) chip(q.x + (Math.random() - .5) * 18, q.y - 4, i % 2 ? '#ff9ecf' : '#7fd08a');
+}
+function drawLilyPad(x, y, s, flower, tilt) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.scale(s, s * 0.8);
+  ctx.fillStyle = '#2f8f4e'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 12, 0.35, 5.93); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#59b873'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 10.5, 0.5, 5.8); ctx.stroke();
+  if (flower) {
+    for (let i = 0; i < 6; i++) { const a = i * 1.047; ctx.fillStyle = i % 2 ? '#ff9ecf' : '#ffc4e6'; ctx.beginPath(); ctx.ellipse(Math.cos(a) * 4.5, Math.sin(a) * 4.5, 4.6, 2.6, a, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#ffe14d'; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, 7); ctx.fill();
   }
   ctx.restore();
-  if (ghost) return;
-  if (f.jump > 0) f.jump -= 1 / 40;
-  if (Math.hypot(player.x - x, player.y - y) > 520) return;
-  const p = Math.min(1, f.t / FISH_T);
-  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(x, y - 40, 11, 0, 7); ctx.stroke();
-  ctx.strokeStyle = f.full ? '#ff8a6b' : '#7fd3ff'; ctx.beginPath(); ctx.arc(x, y - 40, 11, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
-  ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🐟', x, y - 39); ctx.textBaseline = 'alphabetic';
-  if (f.full) {
-    ctx.font = '900 11px Trebuchet MS, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b2412';
-    ctx.strokeText('full', x, y - 58); ctx.fillStyle = '#ff8a6b'; ctx.fillText('full', x, y - 58);
+}
+function drawLilyPond(d) {
+  const c = lilyC(d), R = lilyR(d.lv), p = pondOf(d), size = pondSize(d.lv);
+  // the pond: greener, stiller water with a reedy rim
+  ctx.fillStyle = '#2d8f8a'; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(190,240,220,0.13)'; ctx.beginPath(); ctx.arc(c.x - R * 0.2, c.y - R * 0.25, R * 0.6, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#9fdcb6'; ctx.lineWidth = 3; ctx.setLineDash([3, 9]); ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  // ripples round each forager in the water, bigger for a moment after each bite
+  for (const b of buddies) if (b.job === 'forager' && Math.hypot(b.x - c.x, b.y - c.y) < R + 12) {
+    const ph = (now * 0.7 + b.x * 0.01) % 1, sc = AGE_SC[b.age || 0];
+    ctx.strokeStyle = `rgba(220,245,255,${0.5 * (1 - ph)})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, (16 + ph * 12) * sc, (8 + ph * 6) * sc, 0, 0, 7); ctx.stroke();
+    if (b.chomp > 0) { ctx.strokeStyle = `rgba(255,255,255,${0.6 * b.chomp})`; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, (30 - b.chomp * 12) * sc, (15 - b.chomp * 6) * sc, 0, 0, 7); ctx.stroke(); }
   }
+  // the lily that is growing: a small pad that swells as its timer runs
+  if (p.bud) { const q = lilyXY(d, p.bud), k = Math.min(1, p.t / lilyGrowT(d.lv)); ctx.globalAlpha = 0.55 + 0.45 * k; drawLilyPad(q.x, q.y, 0.2 + 0.7 * k, false, p.bud.a); ctx.globalAlpha = 1; }
+  for (const l of p.lilies) {
+    const q = lilyXY(d, l), age = now - l.born, pop = age < 0.4 ? 1 + Math.sin(age / 0.4 * Math.PI) * 0.35 : 1, hit = Math.max(0, 1 - (now - (l.hit || -9)) * 4);
+    drawLilyPad(q.x + Math.sin(now * 40) * hit * 1.5, q.y + Math.sin(now * 1.3 + l.a * 5) * 1.2, pop * (1 - hit * 0.08), true, l.a + Math.sin(now * 0.8 + l.a) * 0.12);
+    if (l.hp < LILY_HP) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(q.x - 13, q.y + 12, 26, 4); ctx.fillStyle = '#ff9ecf'; ctx.fillRect(q.x - 13, q.y + 12, 26 * Math.max(0, l.hp / LILY_HP), 4); }
+  }
+  ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  const lb = `🪷 ${p.lilies.length}/${size}` + (p.lilies.length >= size ? ' full' : '');
+  ctx.fillText(lb, c.x + 1, c.y + R + 15); ctx.fillStyle = '#eafff2'; ctx.fillText(lb, c.x, c.y + R + 14);
 }
 function drawNursery(n, ghost) {
   const { x, y } = n;
@@ -1734,7 +1789,7 @@ function drawNursery(n, ghost) {
 }
 const BLAST_R = 100; // default explosion flash radius
 const booms = []; // explosion flashes
-const $digTag = document.getElementById('digTag'), $bCanal = document.getElementById('bCanal'), $bDam = document.getElementById('bDam'), $bNursery = document.getElementById('bNursery'), $bFishery = document.getElementById('bFishery');
+const $digTag = document.getElementById('digTag'), $bCanal = document.getElementById('bCanal'), $bDam = document.getElementById('bDam'), $bNursery = document.getElementById('bNursery'), $bFishery = null;
 function setBuild(open) {
   buildEl.classList.toggle('open', open);
   // digging keeps running with the menu collapsed so you can see where you walk; the Build button shows it's on
@@ -1748,7 +1803,6 @@ document.getElementById('buildBtn').onclick = toggleBuild;
 $bCanal.onclick = () => setDigging(!digging);
 $bDam.onclick = placeOutpost;
 $bNursery.onclick = placeNursery;
-$bFishery.onclick = placeFishery;
 setBuild(getCookie('db2_build_open') === '1');
 function refreshBuild() {
   buildEl.classList.toggle('digging', digging);
@@ -1764,9 +1818,6 @@ function refreshBuild() {
   const n = nurserySpot();
   $bNursery.classList.toggle('no', !n.ok); $bNursery.querySelector('.ds').textContent = n.why;
   $bNursery.querySelector('.cost').textContent = '🪵' + fmt(nurseryCost());
-  const fs = fisherySpot();
-  $bFishery.classList.toggle('no', !fs.ok); $bFishery.querySelector('.ds').textContent = fs.why;
-  $bFishery.querySelector('.cost').textContent = '🪵' + fmt(fisheryCost());
 }
 // placement preview while the build menu is open
 function drawBuildGhost() {
@@ -1784,7 +1835,6 @@ function drawBuildGhost() {
     ctx.strokeStyle = ns.ok ? 'rgba(127,255,160,0.8)' : 'rgba(255,138,107,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
     ctx.beginPath(); ctx.arc(ns.x, ns.y, NURSERY_GAP / 2, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     if (ns.ok) drawNursery(ns, true);
-    else if (fisherySpot().ok) drawFishery(ns, true); // can't afford a nursery: show the fishery that would go here
   }
   const d = outpostSpot();
   if (canals.has(d.cx + ',' + d.cy)) {
@@ -3411,6 +3461,7 @@ function update(dt) {
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * (stormIs('S') ? 1 - 0.5 * stormAt(b.x, b.y) : 1) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
+    if (b.job === 'forager') { forageAI(b, dt); continue; } // foragers stay at their pond: no nap, no stance
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
     if (b.down || napDam || b.job === 'idle') {
       // go home to a dam: wounded kits until fully healed, unassigned ones until given work (both to the nearest dam),
@@ -3418,7 +3469,8 @@ function update(dt) {
       const idx = buddies.indexOf(b), ang = idx * 2.4 + 0.6, rr = 20 + (idx % 4) * 13;
       const hd = b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
       b.foe = null;
-      const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
+      // they rest on the far side of the logs from the lily pond, so the pond stays clear
+      const hx = hd.x + hd.pd[0] * 52 + Math.cos(ang) * rr * 1.4, hy = hd.y + hd.pd[1] * 52 + Math.sin(ang) * rr * 0.6;
       b.target = null;
       kitWalk(b, hx, hy, b.down ? 140 : 190, dt);
       continue;
@@ -3517,7 +3569,7 @@ function update(dt) {
   updateHunters(dt);
   updateMate(dt);
   updateNurseries(dt);
-  updateFisheries(dt);
+  updatePonds(dt);
   updateStorm(dt);
   updateDigging();
   updateLeavers(dt);
@@ -3905,10 +3957,11 @@ function drawBeaver(b, scale, tint) {
   // shadow
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(0, 6, 20 * scale, 9 * scale, 0, 0, 7); ctx.fill();
-  const bob = b.moving ? Math.sin(b.walk) * 1.5 : 0;
+  const bob = b.moving ? Math.sin(b.walk) * 1.5 : b.job === 'forager' ? Math.sin(now * 3 + b.x * 0.05) * 1.6 : 0; // a forager bobs in the water
   ctx.translate(0, bob - 4);
   ctx.rotate(b.a);
   ctx.scale(scale, scale);
+  if (b.job === 'forager' && b.chomp > 0) ctx.translate(Math.sin(b.chomp * Math.PI) * 6, 0); // it ducks forward at the lily on each bite
   const body = tint || '#8b5a2b', dark = '#5e3a1a';
   // tail
   const tailWag = b.moving ? Math.sin(b.walk * 0.7) * 0.25 : 0;
@@ -3956,6 +4009,7 @@ function drawBeaver(b, scale, tint) {
   // Head bands tell the jobs apart at a glance: workers blue, warriors red, demolition yellow (archers have their
   // hood). BAND_W is 1.5x the 3.5 the warriors' band began at; the owner asked for thicker, and for these colours.
   const band = col => { ctx.fillStyle = col; ctx.fillRect(hx - 5.5, -10, BAND_W, 20); };
+  if (b.job === 'forager') band('#4fc46a'); // foragers: a green band
   if (b.job === 'worker') {
     band('#3f8fe0');
     // what the workers have been given: something to carry wood in (Haul tier) and a tool (Chop tier), swung forward
@@ -4245,10 +4299,10 @@ function draw() {
     const x = (riverXf(cy) + 0.5 + (hash(1, cy, 6) - 0.5) * 2) * CELL, y = (cy + ph / 3) * CELL;
     ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.stroke();
   }
+  for (const d of nearDams) drawLilyPond(d);
   for (const d of nearDams) drawDam(d);
   drawStormGround(c0x, c1x, c0y, c1y);
   for (const n of nurseries) if (Math.abs(n.x - player.x) < VW() && Math.abs(n.y - player.y) < VH()) drawNursery(n);
-  for (const n of fisheries) if (Math.abs(n.x - player.x) < VW() && Math.abs(n.y - player.y) < VH()) drawFishery(n);
 
   // stumps
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
@@ -4308,7 +4362,7 @@ function draw() {
   for (const b of buddies) sprites.push({ y: b.y, f: () => {
     const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
     drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
-    if (b.down || (b.job !== 'idle' && napDam && !b.moving)) {
+    if (b.down || (b.job !== 'idle' && b.job !== 'forager' && napDam && !b.moving)) {
       ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
     } else if (b.hp < maxHpOf(b)) {
@@ -4688,7 +4742,7 @@ requestAnimationFrame(frame);
 // debug hook for testing
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, fisheries, placeFishery, fisherySpot, fishCap, fisheryCost, GROW_FISH, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+window.__beaver = { ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, inPeace, peaceCell, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
 })();

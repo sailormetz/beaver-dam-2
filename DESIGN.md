@@ -77,7 +77,7 @@ Three basic maturity tiers, each with its own base stats:
 | **Teen** (adolescent) | mid |
 | **Adult** (mature) | high |
 
-Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. **Growing up also costs fish** (10 for a teen, 40 for an adult, first-cut numbers): maturity was the cheapest lever in the game, since an adult chops like 13.5 kits, takes one place and cost nothing, and fish make it the slow one. Special tiers will come from augmentation (a Berserker Beaver, for example).
+Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. **Growing up also costs lilies** (3 for a teen, 12 for an adult; see below): maturity was the cheapest lever in the game, since an adult chops like 13.5 kits, takes one place and cost nothing, and lilies make it the slow one. Special tiers will come from augmentation (a Berserker Beaver, for example).
 
 Moving the whole family up the maturity tiers is the intended long game: as breeding gets faster, teens and adults get easier to make, and more tiers will be added above adult.
 
@@ -95,7 +95,7 @@ More ways will come, needing different resources and strategies. The basic ones:
 
 ## Resources
 
-**Fish are the second resource, and they buy one thing: growing beavers up.** Dams catch no fish (they did for a while, 1 every 2 minutes; the owner took it out). The only supply is **fisheries**, built in a dam's pond (one per dam level). Each catches 1 fish every 2 minutes (the owner slowed it from 30 seconds) into one shared count and adds storage for 10; with storage full, fishing stops. Nobody carries fish, they aren't lost on fainting, and no enemy or storm touches them yet. A fishery costs 800 wood, each one after 60% more. One adult from scratch is 16 kits and 80 fish: 160 minutes of one fishery, 40 of four. Fisheries can't be upgraded yet; more fish means more fisheries, which means bigger dams. ("Fish" used to be the word for population room; that is just population now.)
+**Lilies are the second resource, and they buy one thing: growing beavers up** (3 for a teen, 12 for an adult). They replaced fish and fisheries: beavers don't eat fish, and the owner wanted the resource gathered by beavers from day 1, not made by a building. Every dam has a small lily pond. The mechanic has two sides on purpose (the owner's design). **The dam sets the supply**: a grow rate (a lily every 2 minutes at level 1, +10 an hour per level) and a pond size (3 at level 1, +1 per level; a full pond stops growing). **Foragers set the collection**: a fifth job that stays at its dam; a lily has 400 life and a kit takes 1 a second, a teen 3, an adult 5. One teen keeps up with one level 1 pond. The owner weighed a simpler version (forager spots that yield on a timer) and kept this one, for the lilies that wait in the pond. No upgrades for foragers yet; more lilies means bigger dams, more dams, or older foragers. ("Fish" was once also the word for population room; that is just population.)
 
 Wood is the primary resource. Loggers harvest it from trees, which come in types and levels that give more wood and take longer to fell. More resources come later (iron and ether, for rarer and stronger upgrades).
 
@@ -254,7 +254,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
 | Stranded beavers | Not built. | All of it. |
 | Population from dams, 1 a beaver | Built: 4 + 4 × the sum of dam levels; the first dam level costs 200 wood and each one after costs 3× the last. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
-| Wood, then more resources | Wood, and fish from fisheries (only for growing beavers up). | Iron and ether, later. |
+| Wood, then more resources | Wood, and lilies picked by foragers at each dam's pond (only for growing beavers up). | Iron and ether, later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
 | Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. One width (2 cells), no upgrades. | Upgrades. Haulers don't seek canals out: they path around cliffs only. |
 | Watch towers | Not built. | All of it. |
