@@ -602,14 +602,17 @@ const TRACKS = [
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
   { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 75, up: 1800,
     tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
-  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Weapon', base: 300, up: 5000,
+  // The fighters' four ladders follow Chop's formula exactly (the owner's rule): stats double each tier, a level adds
+  // 10%, tier 1 levels rise 1.5x in price, later tiers start at 30% of the step and rise 1.5x. The owner's prices:
+  // the first level 500 (base 400 x UP_X) and the step to tier 2 5,000, the same for weapons and armor.
+  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Weapon', base: 400, g1: 1.5, up: 5000,
     tiers: [['🥢', 'Sharpened stick'], ['🗡️', 'Wooden spear'], ['🗡️', 'Flint spear'], ['🔱', 'Bronze spear'], ['🔱', 'Iron pike'], ['⚔️', 'Steel pike'], ['🪓', 'Halberd']] },
-  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', base: 250, up: 4000,
+  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', base: 400, g1: 1.5, up: 5000,
     tiers: [['🧥', 'Fur'], ['🦺', 'Hide vest'], ['🪵', 'Bark plate'], ['🥋', 'Boiled leather'], ['🔶', 'Bronze scale'], ['⛓️', 'Iron scale'], ['🛡️', 'Steel plate']] },
   // archers: the same prices as the warriors' two tracks
-  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Weapon', base: 300, up: 5000,
+  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Weapon', base: 400, g1: 1.5, up: 5000,
     tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🏹', 'Hunting bow'], ['🏹', 'Recurve bow'], ['🎯', 'Longbow'], ['🎯', 'Crossbow'], ['🎯', 'Arbalest']] },
-  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Armor', base: 250, up: 4000,
+  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Armor', base: 400, g1: 1.5, up: 5000,
     tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Leather jerkin'], ['📌', 'Studded leather'], ['🦺', 'Brigandine'], ['🪶', 'Feather mantle']] },
   // demolition beavers: one track. Only they break cliffs: the workers' Rock track (picks, hammers, drills) and
   // their chipping were removed when the owner asked for cliffs to be the demolition beavers' job alone.
@@ -697,8 +700,9 @@ const WAR_DMG = 1, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5; // WAR_DMG was 0.7 u
 // THE BASE STATS ARE THE OWNER'S, whole numbers to build from: a kit worker (any unit that isn't a fighter) has 100
 // health; a kit warrior 150 health and 10 damage; a kit archer 50 health and 20 damage; a brown wolf 150 health and
 // 20 damage (a wolf is meant to be deadlier than a kit warrior). Tiers and maturity scale these. (Before: workers
-// 45; warriors 120 and 7; archers 40 and 20; wolves 120 and 15.) The tier values keep their old ratios.
-const F_DMG = [10, 20, 35, 60, 100, 160, 250], F_HP = [100, 200, 350, 600, 1000, 1600, 2500];
+// 45; warriors 120 and 7; archers 40 and 20; wolves 120 and 15.)
+// Each tier doubles the last, as Chop does (the owner's rule; they were 10/20/35/60/100 and 100/200/350/600/1000).
+const F_DMG = [10, 20, 40, 80, 160, 320, 640], F_HP = [100, 200, 400, 800, 1600, 3200, 6400];
 const baseDmg = l => F_DMG[Math.floor(l / TIER_N)] * lvX(l), baseHp = l => F_HP[Math.floor(l / TIER_N)] * lvX(l);
 const n1 = v => +v.toFixed(1);
 const spearDmg = (l = state.lv.arms) => n1(WAR_DMG * baseDmg(handLv('arms', l)));
