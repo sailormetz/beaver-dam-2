@@ -35,6 +35,7 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
 });
 
 // ---------- world ----------
+const WEATHER_ON = false; // storms: off for now, see the note at state.day
 const CELL = 56;
 const START_CX = 5;
 
@@ -626,6 +627,8 @@ const state = {
   lv: { chop: 0, haul: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
+  // Weather is switched off for now (the owner asked: disabled, not deleted). Set WEATHER_ON to true to bring storms
+  // back; nothing else was removed. `__beaver.startStorm()` still starts one by hand for testing.
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
   fam: { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0 }, // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
@@ -924,7 +927,7 @@ function load() {
     state.fish = Math.max(0, s.fi | 0);
     // a save from before the quick first kits has used them up if it ever had a family
     state.quick = s.qk !== undefined ? s.qk | 0 : (s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 ? QUICK_KITS : 0;
-    if (Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
+    if (WEATHER_ON && Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
     const ST = ['wild', 'follow', 'nest'];
@@ -1787,7 +1790,7 @@ function updateCycle(dt) {
   if (!warned && state.cycle >= DAY_LEN - 6 && state.cycle < DAY_LEN) {
     warned = true;
     floatText(player.x, player.y - 80, '🌙 Night is falling... get to the dam!', '#c9d6ff', 18);
-    if (!state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
+    if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
   const quiet = inPeace(player.x, player.y); // the quiet woods: no pack, no horde. Step out at night and they come then
   if (isNight() && !nightSpawned && !quiet) { spawnPack(); spawnHorde(); }
@@ -1795,7 +1798,7 @@ function updateCycle(dt) {
   if (wasNight && !isNight()) {
     nightSpawned = false; warned = false; hordeTwo = false;
     state.day++;
-    if (!state.storm && state.day % STORM_EVERY === 0) startStorm();
+    if (WEATHER_ON && !state.storm && state.day % STORM_EVERY === 0) startStorm();
     if (zombies.some(z => z.night)) floatText(player.x, player.y - 110, '☀️ The zombies crumble in the sun', '#d4f5a8', 18);
     floatText(player.x, player.y - 80, '☀️ Morning! The wolves slink away.', '#fff3a0', 20);
     for (const w of wolves) w.leaving = true;
@@ -2718,7 +2721,7 @@ function updateStorm(dt) {
     txt = `${S.ic} ${S.nm} in ${S.where} · ${fmtT(state.storm.t)}${I > 0.05 ? ' · YOU\'RE IN IT' : ''}`;
   } else {
     const left = STORM_EVERY - (state.day % STORM_EVERY);
-    if (left <= 2) txt = `🌩️ Storm ${left === 1 ? 'tomorrow' : 'in 2 days'} (hits whichever biome you're in)`;
+    if (WEATHER_ON && left <= 2) txt = `🌩️ Storm ${left === 1 ? 'tomorrow' : 'in 2 days'} (hits whichever biome you're in)`;
   }
   if (txt !== stormHud) {
     stormHud = txt;
