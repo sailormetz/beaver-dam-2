@@ -858,11 +858,17 @@ function darkness() {
   if (c < CYCLE - 6) return 1;
   return (CYCLE - c) / 6;
 }
-// every dam (the main one plus outposts) is a safe zone and a wood drop-off
+// every dam (the main one plus outposts) is a safe zone and a wood drop-off. Every kit and foe asks for this list
+// several times a frame, so it is kept and only rebuilt (as new objects) when a dam was built, grown or changed:
+// the list and its entries are snapshots to read, never to write to.
+let damList = [];
 function allDams() {
-  const out = [{ x: DAM_X, y: DAM_Y, cx: 0, cy: 0, r: damZone(), lv: state.lv.dam, pd: [0, -1], main: true, n: 1 }];
-  outposts.forEach((o, i) => out.push({ x: o.x, y: o.y, cx: o.cx, cy: o.cy, r: damZone(o.lv), lv: o.lv, pd: o.pd, main: false, ref: o, n: i + 2 }));
-  return out;
+  let same = damList.length === outposts.length + 1 && damList[0].lv === state.lv.dam;
+  for (let i = 0; same && i < outposts.length; i++) { const d = damList[i + 1], o = outposts[i]; same = d.ref === o && d.lv === o.lv && d.x === o.x && d.y === o.y && d.cx === o.cx && d.cy === o.cy && d.pd === o.pd; }
+  if (same) return damList;
+  damList = [{ x: DAM_X, y: DAM_Y, cx: 0, cy: 0, r: damZone(), lv: state.lv.dam, pd: [0, -1], main: true, n: 1 }];
+  outposts.forEach((o, i) => damList.push({ x: o.x, y: o.y, cx: o.cx, cy: o.cy, r: damZone(o.lv), lv: o.lv, pd: o.pd, main: false, ref: o, n: i + 2 }));
+  return damList;
 }
 function damAt(x, y) { for (const d of allDams()) if (Math.hypot(x - d.x, y - d.y) < d.r || inCove(d, x, y)) return d; return null; } // the lily cove is part of the safe zone
 const inSafeZone = (x, y) => !!damAt(x, y);
