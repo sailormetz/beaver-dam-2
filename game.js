@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797454780;
+const BUILD = 1797455003;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -148,9 +148,9 @@ const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurserie
 // prices are flat: they never rise. Meanwhile the beavers are out of the family, in the lily pond of the dam where
 // it was bought, eating lilies with a countdown over them (the `growing` list). Every dam has a lily pond, a cove on
 // its bank; its lilies are scenery now (pondSize of them, always in flower).
-const GROW_WOOD = [2000, 8000];    // wood to raise a teen (from 4 kits), an adult (from 4 teens); the owner's (1,000 and 5,000 at first)
-const GROW_T = 360;                // seconds in the pond: one day and night (CYCLE)
-const GROW_TXT = Math.floor(GROW_T / 60) + ':' + String(GROW_T % 60).padStart(2, '0'); // "6:00"
+const GROW_WOOD = [1500, 6000];    // wood to raise a teen (from 4 kits), an adult (from 4 teens); the owner's (1,000 / 5,000 at first, then 2,000 / 8,000)
+const GROW_T = [180, 360];         // seconds in the pond, by the age going in: 3 minutes for a teen, 6 for an adult (the owner's; it was 6 for both)
+const GROW_TXT = GROW_T.map(t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); // "3:00", "6:00"
 const LILY_WOOD = 300;             // wood an old save gets back for each lily it held
 const pondLv = lv => Math.max(1, lv);                 // the home dam at level 0 grows lilies like a level 1 dam
 const pondSize = lv => 2 + pondLv(lv);                // lilies the pond holds: 3, 4, 5...
@@ -193,7 +193,7 @@ const ponds = new Map();           // dam 'cx,cy' -> { lilies: [{a, f, born}] }:
 const growing = [];                // beavers growing up: { key: dam 'cx,cy', age: the age going in, job: the grown one's job, carry, t: secs so far }
 let fisheryRefund = 0; // from the save: wood owed for removed things (fisheries; lilies in hand)
 // Water is a beaver highway: beavers swim much faster than they waddle. Wolves hate it.
-const SWIM = 1.6, WOLF_WADE = 0.7;
+const SWIM = 1.7, WOLF_WADE = 0.7;
 // frozen water (blizzard) counts as land; snow drifts slow you on land
 const inWaterAt = (x, y) => { const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); return isWater(cx, cy) && !frozenAt(cx, cy); };
 const swim = (x, y) => inWaterAt(x, y) ? SWIM : stormSlow(x, y);
@@ -1537,7 +1537,7 @@ function growUp(age = selAge) {
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
   const job = JOBS_FIRST.reduce((p, j) => n[j] > n[p] ? j : p); // the first in JOBS_FIRST with the most
   growing.push({ key: damKey(curDam()), age, job, carry, t: 0 });
-  floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} are off to the pond: 1 ${AGES[age + 1][0]} in ${GROW_TXT}`, '#9bffb0', 17);
+  floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} are off to the pond: 1 ${AGES[age + 1][0]} in ${GROW_TXT[age]}`, '#9bffb0', 17);
   refreshUI(); save();
 }
 // everyone rests: every kit is free
@@ -1774,8 +1774,8 @@ function refreshKits(fs, capN) {
     const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${wd} → 1 ${N[0]}`;
     gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${hpX} the health and ×${dmgX} the damage and load, and acts at ${spd}× speed.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
       : short ? `${head}<small>You have ${fmt(state.wood)} of ${fc.toLocaleString()} wood.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
-      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${wd} become 1 ${N[0]}<small>They spend ${GROW_TXT} in this dam's pond first. This can't be undone.</small>`
-      : `${head}<small>takes ${GROW_TXT} in this dam's pond · ×${hpX} health · ×${dmgX} damage and load · ${spd}× action speed · frees ${GROW_N - 1} places · can't be undone${busy}</small>`;
+      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${wd} become 1 ${N[0]}<small>They spend ${GROW_TXT[selAge]} in this dam's pond first. This can't be undone.</small>`
+      : `${head}<small>takes ${GROW_TXT[selAge]} in this dam's pond · ×${hpX} health · ×${dmgX} damage and load · ${spd}× action speed · frees ${GROW_N - 1} places · can't be undone${busy}</small>`;
   }
   $('kAll').disabled = !KJOBS.some(k => roleN(k.j));
 }
@@ -2170,7 +2170,7 @@ function updatePonds(dt) {
   for (let i = 0; i < growing.length; i++) {
     const g = growing[i], d = dams.find(q => damKey(q) === g.key) || dams[0], p = pondOf(d);
     g.key = damKey(d); g.t += dt;
-    if (g.t >= GROW_T) { growing.splice(i--, 1); grownUp(g, d); continue; }
+    if (g.t >= GROW_T[g.age]) { growing.splice(i--, 1); grownUp(g, d); continue; }
     // its four stand round one lily (a lily each while there are enough), biting at it now and then
     const k = seen.get(g.key) || 0; seen.set(g.key, k + 1);
     const L = p.lilies[k % p.lilies.length], q = lilyXY(d, L), R = 30 * AGE_SC[g.age] / AGE_SC[0];
@@ -2268,7 +2268,7 @@ function lilySprites(d, sprites) {
     } });
     // the countdown, over their heads (drawn after the four)
     sprites.push({ y: g.at.y + 60 * AGE_SC[g.age], f: () => {
-      const t = '🌱 ' + fmtT(Math.max(0, GROW_T - g.t)), y = g.at.y - 46 * AGE_SC[g.age] / AGE_SC[0];
+      const t = '🌱 ' + fmtT(Math.max(0, GROW_T[g.age] - g.t)), y = g.at.y - 46 * AGE_SC[g.age] / AGE_SC[0];
       ctx.font = '900 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(15,40,30,0.8)'; ctx.strokeText(t, g.at.x, y);
       ctx.fillStyle = '#eafff2'; ctx.fillText(t, g.at.x, y); ctx.textBaseline = 'alphabetic';
