@@ -194,7 +194,7 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 | `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. It was 30; the owner asked for threat 1 to reach 30 m further and the later levels to scale from there. | 40 cells |
 | `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.75 (0.6 at first, then 0.65 and 0.7; the owner found the levels too far apart far out) |
 | `WOLF`, `ZOMBIE` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
-| `UNDEAD`, `HUNTER` | The threat where zombie hordes and hunter camps start. Below it the only enemies are wolves (night only), eagles and wasps: the owner found zombies and hunters far too advanced for threat 1. | 2, 2 |
+| `UNDEAD`, `HUNTER` | The threat where zombie hordes and hunter camps start. Below it the only enemies are wolves (night only), eagles, snakes and wasps: the owner found zombies and hunters far too advanced for threat 1. | 2, 2 |
 | `GRAY`, `WHITE` | The threat where each tougher kind of wolf starts to appear. | 2, 5 |
 | `RAMP` | How many points of threat past its milestone until a kind makes up the whole pack. | 3 |
 
@@ -263,7 +263,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Watch towers | Not built. | All of it. |
 | Building upgrades | Dams only. | Canals, nurseries, towers. |
 | Species with type, weakness, variants | Wolves, eagles, hunters (muskets), zombies, wasps, and four storm beasts (wolverines, bears, gators, raccoons). One variant each, no types or weaknesses. No squirrels. | The whole system. Zombies, wasps, wolverines and gators aren't on the vision's list (it is incomplete). |
-| Enemies scale with distance | Built: the threat curve sizes wolf packs, zombie hordes and storm packs, and brings in gray and white wolves and eagles. Nothing reads family size. | Only wolves and eagles have variants. Zombies and hunters don't get tougher with distance yet. Trees follow the threat curve; cliffs still have their own distance rule. |
+| Enemies scale with distance | Built: the threat curve sizes wolf packs, snake groups, zombie hordes and storm packs, and brings in gray and white wolves and eagles and blue and red snakes. Nothing reads family size. | Only wolves, eagles and snakes have variants. Zombies and hunters don't get tougher with distance yet. Trees follow the threat curve; cliffs still have their own distance rule. |
 | Fog of war | None. The map shows everything. | All of it. |
 | Dying costs the player | Fainting sends the player to the nearest dam at full health and costs nothing. | The cost. |
 | Areas of interest to walk toward | None. The old treasure chests and gear were removed. | Deliberately later. |

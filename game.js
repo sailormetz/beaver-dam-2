@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797392734;
+const BUILD = 1797393235;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2428,6 +2428,103 @@ function hitEagle(e, amt) {
   shake = Math.max(shake, 6);
 }
 
+// ---------- snakes ----------
+// The owner's: between wasps and eagles in strength. A snake has SNAKE_HP 100 and bites for SNAKE_DMG 10 once a second
+// (ATK_CD), out day and night, once you have ventured forth. They live in dens, groups of 2 in threat 1 and one more
+// for every 2 points of threat after (snakeGroup: 2, 3, 3, 4, 4 … 7 at threat 10), on the same three levels as
+// every enemy: green, blue, red, each KIND_X (1.5×) the last in health and damage (green 100 / 10, blue 150 / 15,
+// red 225 / 22.5), mixed by the threat at the den the way wolf packs are (wolfMix: blue from threat 2, red from 5).
+// Dens sit on a grid like eagle territories: one possible den per SNAKE_CHUNK × SNAKE_CHUNK cells, SNAKE_DENSITY of
+// them used, the same everywhere (my numbers: about 55 dens a km², one every 135 m or so). A den's snakes come out
+// when you're near (the 3×3 chunks round you), off screen; they lie coiled round it until a beaver comes within
+// SNAKE_AGGRO, then lock onto it (rule 1 of targeting, see hitFoe) and slither after it at SNAKE_SPEED (slower than
+// any beaver, so you can outrun them), letting go past SNAKE_LEASH from their den. Kill a den's last snake and it
+// stays empty for SNAKE_RESPAWN seconds; a den you leave half-killed fills up again once you're far away.
+const SNAKE_HP = 100, SNAKE_DMG = 10, SNAKE_BITE_CD = ATK_CD, SNAKE_SPEED = 120;
+const SNAKE_CHUNK = 20, SNAKE_DENSITY = 0.2, SNAKE_AGGRO = 170, SNAKE_LEASH = 420, SNAKE_RESPAWN = 240, SNAKE_PER = 0.5;
+const snakeGroup = th => Math.round(1.5 + SNAKE_PER * th); // 2 in threat 1, +1 for every 2 points
+const SNAKE_KINDS = [
+  { nm: 'Green snake', sc: 1,   body: '#4f9a3a', belly: '#c9e39a', dark: '#2f6a22', hurt: '#f0e8c0' },
+  { nm: 'Blue snake',  sc: 1.1, body: '#3a6fb0', belly: '#b8d4f0', dark: '#203f70', hurt: '#f0e8d0' },
+  { nm: 'Red snake',   sc: 1.2, body: '#c0392b', belly: '#f4c06a', dark: '#6e1a12', hurt: '#ffe0b0' },
+].map((s, k) => ({ ...s, hp: kindX(k), dmg: kindX(k) }));
+const snakes = [];
+const deadDens = new Map(); // den key -> when its last snake died
+function snakeDen(kx, ky) {
+  if (hash(kx, ky, 90) > SNAKE_DENSITY) return null;
+  const cx = kx * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 91) * (SNAKE_CHUNK - 6));
+  const cy = ky * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 92) * (SNAKE_CHUNK - 6));
+  if (isCliff(cx, cy) || isWater(cx, cy)) return null;
+  return { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+}
+let snakeScanT = 0;
+function updateSnakes(dt) {
+  snakeScanT -= dt;
+  if (snakeScanT <= 0 && state.ventured) {
+    snakeScanT = 1;
+    const pkx = Math.floor(player.x / CELL / SNAKE_CHUNK), pky = Math.floor(player.y / CELL / SNAKE_CHUNK);
+    for (let ky = pky - 1; ky <= pky + 1; ky++) for (let kx = pkx - 1; kx <= pkx + 1; kx++) {
+      const den = snakeDen(kx, ky);
+      if (!den || snakes.some(s => s.den.key === den.key)) continue;
+      if (deadDens.has(den.key) && now - deadDens.get(den.key) < SNAKE_RESPAWN) continue;
+      if (damWithin(den.x, den.y, 260) || onScreen(den.x, den.y, 60)) continue; // never near a dam, never popping up in view
+      const th = threatCell(den.cx, den.cy), mix = wolfMix(snakeGroup(th), th);
+      let i = 0;
+      for (let k = 0; k < mix.length; k++) for (let j = 0; j < mix[k]; j++, i++) {
+        const a = i * 2.4 + hash(kx, ky, 93) * 7, hp = Math.round(SNAKE_HP * SNAKE_KINDS[k].hp);
+        snakes.push({ k, den, x: den.x + Math.cos(a) * 26, y: den.y + Math.sin(a) * 20, a, vx: 0, vy: 0, walk: Math.random() * 7, hp, mhp: hp, hurt: 0, biteCd: 0, bite: 0, target: null, ph: a });
+      }
+    }
+    for (let i = snakes.length - 1; i >= 0; i--) if (Math.hypot(snakes[i].den.x - player.x, snakes[i].den.y - player.y) > 2600) snakes.splice(i, 1);
+  }
+  if (!snakes.length) return;
+  const targets = beaverTargets();
+  for (const s of snakes) {
+    s.biteCd -= dt; s.bite = Math.max(0, s.bite - dt * 4); s.hurt = Math.max(0, s.hurt - dt);
+    const D = s.den;
+    if (s.target && (!targets.includes(s.target) || Math.hypot(s.target.x - D.x, s.target.y - D.y) > SNAKE_LEASH)) s.target = null;
+    if (!s.target) s.target = nearestTarget(targets, s.x, s.y, SNAKE_AGGRO, t => Math.hypot(t.x - D.x, t.y - D.y) < SNAKE_LEASH);
+    let tx, ty, sp = SNAKE_SPEED;
+    if (s.target) {
+      tx = s.target.x; ty = s.target.y;
+      const d = Math.hypot(tx - s.x, ty - s.y);
+      if (d < MELEE_STOP) sp = 0;
+      if (d < MELEE && s.biteCd <= 0) {
+        s.biteCd = SNAKE_BITE_CD; s.bite = 1; s.a = Math.atan2(ty - s.y, tx - s.x);
+        hurtBeaver(s.target, SNAKE_DMG * SNAKE_KINDS[s.k].dmg, s);
+      }
+    } else { // home: lie coiled round the den
+      tx = D.x + Math.cos(s.ph) * 26; ty = D.y + Math.sin(s.ph) * 20;
+      sp = Math.hypot(tx - s.x, ty - s.y) > 6 ? SNAKE_SPEED * 0.5 : 0;
+    }
+    let nx = 0, ny = 0; // keep a little apart (a capped nudge, as wolves do)
+    for (const o of snakes) {
+      if (o === s) continue;
+      const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy);
+      if (d > 0 && d < 26) { nx += dx / d * (1 - d / 26); ny += dy / d * (1 - d / 26); }
+    }
+    const nl = Math.hypot(nx, ny); if (nl > 1) { nx /= nl; ny /= nl; }
+    const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
+    s.vx += (dx / d * sp + nx * 30 - s.vx) * Math.min(1, dt * 6);
+    s.vy += (dy / d * sp + ny * 30 - s.vy) * Math.min(1, dt * 6);
+    moveCollide(s, s.x + s.vx * dt, s.y + s.vy * dt, 10);
+    pushOutOfZones(s, 12);
+    const v = Math.hypot(s.vx, s.vy);
+    if (v > 8) { s.a += angTo(s.a, Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 10); s.walk += dt * v * 0.06; }
+  }
+}
+function hitSnake(s, amt) {
+  s.hp -= amt; s.hurt = 0.18;
+  floatText(s.x, s.y - 24, '-' + fmt(amt), '#ffd0a0', 14);
+  for (let i = 0; i < 3; i++) chip(s.x, s.y - 4, SNAKE_KINDS[s.k].body);
+  if (s.hp > 0) return;
+  snakes.splice(snakes.indexOf(s), 1); tally();
+  if (!snakes.some(o => o.den === s.den)) deadDens.set(s.den.key, now);
+  for (let i = 0; i < 12; i++) chip(s.x + (Math.random() - .5) * 26, s.y - Math.random() * 10, i % 2 ? SNAKE_KINDS[s.k].body : SNAKE_KINDS[s.k].belly);
+  floatText(s.x, s.y - 40, '🐍 SNAKE DOWN!', '#ffe08a', 18);
+  shake = Math.max(shake, 3);
+}
+
 function hitWolf(w, amt) {
   w.hp -= amt; w.hurt = 0.18;
   floatText(w.x, w.y - 30, '-' + fmt(amt), '#ffd0a0', 14);
@@ -2643,13 +2740,14 @@ function pickFoe(b, swat) {
   // a warrior doesn't chase past CHASE_OFF px beyond the edge of the screen: it lets that foe go and comes back
   const cw = VW() / 2 + CHASE_OFF, ch = VH() / 2 + CHASE_OFF, far = f => war && (Math.abs(f.x - player.x) > cw || Math.abs(f.y - player.y) > ch);
   // Every foe b could go for, shown to see(foe, kind, rank, how far), in three ranks:
-  //  0. wolves, zombies and storm foes (a gator only once it surfaces) within 520px, if within 300px of b or 600px of you
+  //  0. wolves, snakes, zombies and storm foes (a gator only once it surfaces) within 520px, if within 300px of b or 600px of you
   //  1. hunters within 460px, once they're after someone or when they're within 260px
   //  2. eagles within 380px that have left their circle. A spear can't reach an eagle up high, so a warrior leaves it
   //     alone until it swoops; archers shoot it at any height.
   const scan = see => {
     const ground = (f, kind) => { if (far(f)) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, 0, d); };
     for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
+    for (const n of snakes) ground(n, 'snake');
     for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
     for (const e of beasts) if (!e.leaving && !lurking(e)) ground(e, 'beast');
     for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260)) see(h, 'hunter', 1, d); }
@@ -2744,7 +2842,7 @@ function warriorAI(b, dt) {
 // (never away from the family), then turns and shoots again.
 const ARCHER_BACK = 0.9;
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
-const foeAlive = f => zombies.includes(f) || wolves.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
+const foeAlive = f => zombies.includes(f) || wolves.includes(f) || snakes.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
 function archerAI(b, dt) {
   const [foe] = noFight() ? [null] : pickFoe(b, true);
   b.following = !foe; b.foe = null;
@@ -2888,6 +2986,7 @@ function foesNear(x, y, r) {
   const out = [];
   for (const z of zombies) if (z.rise >= 1 && Math.hypot(z.x - x, z.y - y) < r) out.push(z);
   for (const w of wolves) if (!w.leaving && Math.hypot(w.x - x, w.y - y) < r) out.push(w);
+  for (const n of snakes) if (Math.hypot(n.x - x, n.y - y) < r) out.push(n);
   for (const h of hunters) if (Math.hypot(h.x - x, h.y - y) < r) out.push(h);
   for (const e of eagles) if (e.alt < 0.5 && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
   for (const e of beasts) if (!e.leaving && !lurking(e) && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
@@ -2922,6 +3021,7 @@ function hitFoe(f, amt, from, air) {
   }
   if (zombies.includes(f)) hitZombie(f, amt);
   else if (wolves.includes(f)) hitWolf(f, amt);
+  else if (snakes.includes(f)) hitSnake(f, amt);
   else if (hunters.includes(f)) hitHunter(f, amt, from || player);
   else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt);
   else if (beasts.includes(f)) hitBeast(f, amt);
@@ -3944,6 +4044,7 @@ function update(dt) {
   updateArrows(dt);
   updateDynas(dt);
   updateEagles(dt);
+  updateSnakes(dt);
   updateHunters(dt);
   updateMate(dt);
   updateNurseries(dt);
@@ -4112,6 +4213,38 @@ function drawCliffDamage(cx, cy) {
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (hash(cx, cy, 80 + i) - 0.5) * 22, sy + 10); ctx.lineTo(sx + (hash(cx, cy, 85 + i) - 0.5) * 18, sy + 22); ctx.stroke();
   }
   hpBar(x + 8, y - 8, CELL - 16, 5, (CELL - 16) * (1 - f), '#ffb347', '#0009');
+}
+// a snake: a tapering body that ripples side to side as it slithers, lying in loose coils when still, head raised
+// and jaws open as it strikes; a forked tongue flicks now and then
+function drawSnake(s) {
+  const K = SNAKE_KINDS[s.k], N = 12, moving = Math.hypot(s.vx, s.vy) > 8;
+  ctx.save();
+  ctx.translate(s.x, s.y); ctx.scale(K.sc, K.sc);
+  shadow(0, 4, 20, 7, 0.2);
+  ctx.rotate(s.a);
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, back = u * 44;
+    const wig = moving ? Math.sin(s.walk * 2 - u * 6) * 7 * u : Math.sin(u * 7 + s.ph) * 6 * u; // slither, or a lazy curl
+    pts.push([-back + (moving ? 0 : u * u * 18), wig + (moving ? 0 : Math.cos(u * 5 + s.ph) * u * 10)]);
+  }
+  const col = s.hurt > 0 ? K.hurt : K.body;
+  for (let i = N; i >= 1; i--) { // tail first, so the head sits on top
+    const r = 2 + 5 * (1 - i / N);
+    ctx.fillStyle = i % 3 === 0 ? K.dark : col;
+    ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1], r, 0, 7); ctx.fill();
+  }
+  const lunge = s.bite * 8;
+  ctx.translate(lunge, 0);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(3, 0, 9, 6.5, 0, 0, 7); ctx.fill();           // head
+  ctx.fillStyle = K.belly; ctx.beginPath(); ctx.ellipse(1, 0, 5, 3, 0, 0, 7); ctx.fill();          // chin
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(6, -3.4, 1.5, 0, 7); ctx.arc(6, 3.4, 1.5, 0, 7); ctx.fill(); // eyes
+  if (s.bite > 0 || Math.sin(now * 3 + s.ph * 5) > 0.85) { // forked tongue
+    ctx.strokeStyle = '#e0304a'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(17, 0); ctx.lineTo(20, -2.5); ctx.moveTo(17, 0); ctx.lineTo(20, 2.5); ctx.stroke();
+  }
+  ctx.restore();
+  foeBar(s, s.y - 26, 28, 4, '#ffb347');
 }
 function drawWolf(w) {
   const K = WOLF_KINDS[w.k || 0];
@@ -4736,6 +4869,7 @@ function draw() {
   } });
   for (const l of leavers) sprites.push({ y: l.y, f: () => { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - l.t / 4); drawBeaver(l, 0.85, '#a4683c'); ctx.restore(); } });
   for (const w of wolves) sprites.push({ y: w.y, f: () => drawWolf(w) });
+  for (const n of snakes) if (Math.abs(n.x - player.x) < VW() / 2 + 80 && Math.abs(n.y - player.y) < VH() / 2 + 80) sprites.push({ y: n.y, f: () => drawSnake(n) });
   for (const z of zombies) if (Math.abs(z.x - player.x) < VW() / 2 + 60 && Math.abs(z.y - player.y) < VH() / 2 + 60) sprites.push({ y: z.y, f: () => drawZombie(z) });
   for (const w of wasps) sprites.push({ y: w.y + 30, f: () => drawWasp(w) });
   for (const e of beasts) if (Math.abs(e.x - player.x) < VW() / 2 + 80 && Math.abs(e.y - player.y) < VH() / 2 + 80) sprites.push({ y: lurking(e) ? e.y - 40 : e.y, f: () => drawBeast(e) });
@@ -5162,6 +5296,7 @@ window.__beaver = {
   // day and night
   DAY_LEN, NIGHT_LEN, CYCLE, sleepNight,
   // enemies
+  snakes, SNAKE_KINDS, SNAKE_HP, SNAKE_DMG, snakeDen, snakeGroup, updateSnakes, hitSnake, deadDens,
   wolves, WOLF_KINDS, wolfMix, kindShares, KIND_X, EAGLE_KINDS, EAGLE_HP, EAGLE_DMG, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
   hunters, camps, shots, huntCamp, hitHunter, fireMusket, campOver, campDebt: () => campDebt, foundCamp, razeCamp,
   // stranded beavers
