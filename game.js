@@ -2173,9 +2173,9 @@ function updateCycle(dt) {
 }
 
 // A wolf of kind k (WOLF_KINDS). orbit: where on its circle it starts (a guard's circle is round the stranded kits).
-function newWolf(k, x, y, lungeCd, orbit, guard) {
+function newWolf(k, x, y, orbit, guard) {
   const hp = Math.round(WOLF_HP * WOLF_KINDS[k].hp);
-  const w = { k, x, y, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, hurt: 0, target: null, biteCd: 0, lungeT: 0, lungeCd, orbit, leaving: false, bite: 0 };
+  const w = { k, x, y, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, hurt: 0, target: null, biteCd: 0, orbit, leaving: false, bite: 0 };
   if (guard) w.guard = guard;
   wolves.push(w);
 }
@@ -2188,7 +2188,7 @@ function spawnPack() {
   const mix = wolfMix(n, th); let top = 0;
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     top = k;
-    newWolf(k, cx + (Math.random() - .5) * 90, cy + (Math.random() - .5) * 90, Math.random() * 1.5, Math.random() * 7);
+    newWolf(k, cx + (Math.random() - .5) * 90, cy + (Math.random() - .5) * 90, (Math.random(), Math.random() * 7));
   }
   if (top > 0) floatText(player.x, player.y - 112, WOLF_KINDS[top].nm + 's!', '#ffd0a0', 18);
   floatText(player.x, player.y - 80, '🐺 AWOOOOO!', '#c9d6ff', 26);
@@ -2225,7 +2225,7 @@ function startRescue() {
   const th = threatAt(sp.x, sp.y), n = PACK + Math.round(THREAT.WOLF * th), mix = wolfMix(n, th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     const a = Math.random() * 7;
-    newWolf(k, sp.x + Math.cos(a) * 70, sp.y + Math.sin(a) * 70, 0, a, rescue);
+    newWolf(k, sp.x + Math.cos(a) * 70, sp.y + Math.sin(a) * 70, a, rescue);
   }
   floatText(player.x, player.y - 112, `🆘 Beavers are crying for help, ${RESCUE_M} m away!`, '#ffe14a', 20);
   floatText(player.x, player.y - 86, 'Beat the wolves holding them before morning', '#fff3dc', 15);
@@ -2269,7 +2269,7 @@ function nearestTarget(targets, x, y, max, ok) {
 function damWithin(x, y, pad) { return allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + pad); }
 
 function biteBeaver(w, t) {
-  w.biteCd = WOLF_BITE_CD; w.bite = 1; w.lungeT = 0;
+  w.biteCd = WOLF_BITE_CD; w.bite = 1;
   hurtBeaver(t, Math.round(WOLF_DMG * WOLF_KINDS[w.k || 0].dmg), w);
 }
 // src: whoever did it, when the caller says (a bite or a club: it makes a hit archer give ground, see archerAI).
