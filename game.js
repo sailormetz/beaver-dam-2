@@ -54,7 +54,7 @@ function hash(x, y, s) {
 // keep their stats, and the kinds between are re-read off the same curve the six made (in log scale, at sixths
 // instead of fifths). Before it: life 10 / 30 / 150 / 750 / 3,750 / 19,000, wood 2 / 6 / 22 / 80 / 300 / 1,080.
 const TYPES = [
-  { name: 'Sapling', hp: 10,    wood: 3,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
+  { name: 'Sapling', hp: 10,    wood: 2,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
   { name: 'Pine',    hp: 35,    wood: 13,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
   { name: 'Birch',   hp: 125,   wood: 45,    r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
   { name: 'Oak',     hp: 440,   wood: 170,  r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },

@@ -72,7 +72,7 @@ Seven land squares in ten hold a tree. There are seven kinds, and **any tool cut
 
 | Tree | Life | Wood | First appears | At its most common around |
 |---|---|---|---|---|
-| Sapling | 10 | 3 | home | home (8 trees in 10) |
+| Sapling | 10 | 2 | home | home (8 trees in 10) |
 | Pine | 35 | 13 | home (2 trees in 10) | threat 1.7 (260 m) |
 | Birch | 125 | 45 | threat 0.8 (150 m) | threat 3.3 (530 m) |
 | Oak | 440 | 170 | threat 2.5 (385 m) | threat 5 (850 m) |
