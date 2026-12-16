@@ -4146,12 +4146,11 @@ function drawWolf(w) {
 // glowing eyes, drawn over the night darkness
 function drawWolfEyes(w, alpha) {
   const sc = WOLF_KINDS[w.k || 0].sc, hx = (19 + w.bite * 5) * sc, c = Math.cos(w.a), s = Math.sin(w.a);
+  const eye = `rgba(255,230,80,${alpha})`, glow = `rgba(255,230,80,${alpha * 0.25})`;
   for (const side of [-3.5 * sc, 3.5 * sc]) {
     const ex = w.x + c * (hx + 3 * sc) - s * side, ey = w.y - 6 * sc + s * (hx + 3 * sc) + c * side;
-    ctx.fillStyle = `rgba(255,230,80,${alpha})`;
-    ctx.beginPath(); ctx.arc(ex, ey, 2, 0, 7); ctx.fill();
-    ctx.fillStyle = `rgba(255,230,80,${alpha * 0.25})`;
-    ctx.beginPath(); ctx.arc(ex, ey, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = eye; ctx.beginPath(); ctx.arc(ex, ey, 2, 0, 7); ctx.fill();
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(ex, ey, 5, 0, 7); ctx.fill();
   }
 }
 
@@ -4272,17 +4271,14 @@ function drawAimLane(h, range) {
   const mx = h.x + c * 50, my = h.y - 8 + sn * 50, L = range * 1.4;
   const near = h.locked ? LANE_W : LANE_W * 0.5, far = h.locked ? LANE_W : LANE_W + (1 - p) * 90;
   const flash = h.locked ? 0.5 + 0.5 * Math.sin(now * 40) : 0;
+  // the lane's two edges, each from beside the muzzle (a) to the far end (b)
+  const ax1 = mx - sn * near, ay1 = my + c * near, bx1 = mx + c * L - sn * far, by1 = my + sn * L + c * far;
+  const ax2 = mx + sn * near, ay2 = my - c * near, bx2 = mx + c * L + sn * far, by2 = my + sn * L - c * far;
   ctx.fillStyle = h.locked ? `rgba(255,40,30,${0.28 + 0.22 * flash})` : `rgba(255,60,40,${0.1 + 0.18 * p})`;
-  ctx.beginPath();
-  ctx.moveTo(mx - sn * near, my + c * near); ctx.lineTo(mx + c * L - sn * far, my + sn * L + c * far);
-  ctx.lineTo(mx + c * L + sn * far, my + sn * L - c * far); ctx.lineTo(mx + sn * near, my - c * near);
-  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(ax1, ay1); ctx.lineTo(bx1, by1); ctx.lineTo(bx2, by2); ctx.lineTo(ax2, ay2); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = h.locked ? 'rgba(255,30,20,0.95)' : `rgba(255,70,50,${0.4 + 0.4 * p})`;
   ctx.lineWidth = h.locked ? 3 : 2; if (!h.locked) ctx.setLineDash([8, 6]);
-  ctx.beginPath();
-  ctx.moveTo(mx - sn * near, my + c * near); ctx.lineTo(mx + c * L - sn * far, my + sn * L + c * far);
-  ctx.moveTo(mx + sn * near, my - c * near); ctx.lineTo(mx + c * L + sn * far, my + sn * L - c * far);
-  ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(ax1, ay1); ctx.lineTo(bx1, by1); ctx.moveTo(ax2, ay2); ctx.lineTo(bx2, by2); ctx.stroke(); ctx.setLineDash([]);
   // reticle on the target: closes as the lock nears; once locked it marks the frozen aim point
   const rr = h.locked ? LANE_W : LANE_W + (1 - p) * 55;
   ctx.strokeStyle = h.locked ? 'rgba(255,30,20,0.95)' : 'rgba(255,90,60,0.85)'; ctx.lineWidth = 3;
@@ -4534,6 +4530,22 @@ function drawZombie(z) {
   ctx.restore();
   if (!z.dust) foeBar(z, z.y - 34, 32, 4, '#9be36a');
 }
+// One of the family (the i-th of `buddies`) in its job's size and its age's coat, with what floats over it: the nap's
+// z z z, or a health bar once it is hurt.
+function drawKit(b, i) {
+  const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
+  drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
+  if (b.job === 'forager' && !b.moving) { // half under: a wash of pond water over the lower half of the body
+    ctx.fillStyle = 'rgba(63,154,163,0.5)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 5, 21 * sc / 0.8, 9 * sc / 0.8, 0, 0, Math.PI); ctx.fill();
+  }
+  if (b.down || (b.job !== 'idle' && b.job !== 'forager' && napDam && !b.moving)) {
+    ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
+    ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + i) * 3);
+  } else if (b.hp < maxHpOf(b)) {
+    const w = 24 * AGE_SC[age], y = b.y - 6 - 30 * sc;
+    hpBar(b.x - w / 2, y, w, 4, w * b.hp / maxHpOf(b), '#ff6b8a');
+  }
+}
 function drawMate(m) {
   drawBeaver(m, 0.85, '#a4683c');
   ctx.textAlign = 'center';
@@ -4722,21 +4734,8 @@ function draw() {
     ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🪦', g.x, g.y);
     ctx.globalAlpha = 1;
   } });
-  for (const d of allDams()) if (Math.abs(d.x - player.x) < VW() + 600 && Math.abs(d.y - player.y) < VH() + 600) lilySprites(d, sprites);
-  for (const b of buddies) sprites.push({ y: b.y, f: () => {
-    const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
-    drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
-    if (b.job === 'forager' && !b.moving) { // half under: a wash of pond water over the lower half of the body
-      ctx.fillStyle = 'rgba(63,154,163,0.5)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + 5, 21 * sc / 0.8, 9 * sc / 0.8, 0, 0, Math.PI); ctx.fill();
-    }
-    if (b.down || (b.job !== 'idle' && b.job !== 'forager' && napDam && !b.moving)) {
-      ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
-      ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
-    } else if (b.hp < maxHpOf(b)) {
-      const w = 24 * AGE_SC[age], y = b.y - 6 - 30 * sc;
-      hpBar(b.x - w / 2, y, w, 4, w * b.hp / maxHpOf(b), '#ff6b8a');
-    }
-  } });
+  for (const d of nearDams) if (Math.abs(d.x - player.x) < VW() + 600 && Math.abs(d.y - player.y) < VH() + 600) lilySprites(d, sprites);
+  buddies.forEach((b, i) => sprites.push({ y: b.y, f: () => drawKit(b, i) }));
   for (const m of state.females) sprites.push({ y: m.y, f: () => drawMate(m) });
   if (rescue) for (const k of rescue.kits) sprites.push({ y: k.y, f: () => { // the stranded kits: huddled, calling
     drawBeaver(k, 0.8 * AGE_SC[0], AGE_FUR.worker[0]);
