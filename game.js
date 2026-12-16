@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797391586;
+const BUILD = 1797392310;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2439,12 +2439,14 @@ function hitWolf(w, amt) {
 // ---------- hunters ----------
 // The hardest foes: humans with muskets, 2 per camp, far from home. They sit around their fire and
 // scan with a vision cone (drawn on the ground, so you can sneak around it). Spot a beaver and the
-// whole camp aims (a red danger lane narrows onto the target), locks 0.5s before firing (step out of the lane to dodge), fires
-// for 40, reloads, chases a bit, then searches where they last saw you.
-// Up close they aim faster and swing the musket butt at anything within reach, even while reloading.
-const HUNTER_HP = 420, MUSKET_DMG = 40, CLUB_DMG = 18, CLUB_CD = ATK_CD, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55, RELOAD_T = 2.6;
-// Aiming: AIM_T to fire (AIM_CLOSE within 120px). The last LOCK_T of it the aim is frozen, so that's your window to dodge.
-const AIM_T = 1.3, AIM_CLOSE = 0.8, LOCK_T = 0.5;
+// whole camp aims (a red danger lane narrows onto the target) and each hunter fires once every AIM_T (2s) for as long
+// as it can see its target: the lane locks LOCK_T before each shot (step out of it to dodge). Lose them and they walk
+// to where they last saw you, look about, and go back to camp.
+// Kept simple on purpose (the owner's rule: one shot each every 2 seconds). There used to be a 2.6s reload with a
+// chase, a faster aim within 120px and a musket-butt club up close; all three are gone, so don't bring them back.
+const HUNTER_HP = 400, MUSKET_DMG = 40, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55; // HP was 420 until the owner's 400
+// Aiming: a shot every AIM_T seconds; the last LOCK_T of each the aim is frozen, so that's your window to dodge.
+const AIM_T = 2, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
 const HUNTER_CHUNK = 24, CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = Math.max(PEACE_HUNTER, THREAT.SAFE + THREAT.SPAN * Math.pow(THREAT.HUNTER, 1 / THREAT.CURVE) + 9); // cells: where threat reaches HUNTER, plus a hunter's sight
 const camps = [];   // { key, cx, cy, x, y, hunters: [] }
@@ -2512,7 +2514,7 @@ function foundCamp() {
 }
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 const sightOf = () => HUNTER_SIGHT * (isNight() ? 0.7 : 1);
-const shooting = h => h.st === 'aim' || h.st === 'reload'; // it has a beaver in its sights (or is reloading to fire at it again)
+const shooting = h => h.st === 'aim'; // it has a beaver in its sights
 function newHunter(c, i) {
   const ang = i * Math.PI + hash(c.cx, c.cy, 83) * 3, seat = [c.x + Math.cos(ang) * 46, c.y + Math.sin(ang) * 30];
   return { camp: c, x: seat[0], y: seat[1], a: ang, base: ang, ph: Math.random() * 7, st: 'watch', t: 0, target: null,
@@ -2555,7 +2557,7 @@ function hitHunter(h, amt, from) {
   floatText(h.x, h.y - 40, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 3; i++) chip(h.x, h.y - 10, '#c0392b');
   if (!shooting(h)) alertCamp(h, from);
-  else if (h.st === 'reload') h.target = from; // turn on whoever is spearing them
+  else if (!h.locked) h.target = from; // turn on whoever is hitting them (but a locked shot goes where the lane showed)
   if (h.hp > 0) return;
   hunters.splice(hunters.indexOf(h), 1); tally();
   h.camp.hunters.splice(h.camp.hunters.indexOf(h), 1);
@@ -2590,11 +2592,7 @@ function updateHunters(dt) {
   const spot = h => nearestTarget(targets, h.x, h.y, 1e9, t => hunterSees(h, t));
   const turnTo = (h, ang, rate) => { const d = angDiff(ang, h.a); h.a += Math.max(-rate * dt, Math.min(rate * dt, d)); };
   for (const h of hunters) {
-    h.hurt = Math.max(0, h.hurt - dt); h.t += dt; h.clubCd = (h.clubCd || 0) - dt; h.club = Math.max(0, (h.club || 0) - dt * 4);
-    if (h.clubCd <= 0 && h.st !== 'watch') {
-      const near = nearestTarget(targets, h.x, h.y, MELEE);
-      if (near) { h.clubCd = CLUB_CD; h.club = 1; h.a = Math.atan2(near.y - h.y, near.x - h.x); hurtBeaver(near, CLUB_DMG, h); floatText(h.x, h.y - 40, 'WHACK!', '#ffd0a0', 13); }
-    }
+    h.hurt = Math.max(0, h.hurt - dt); h.t += dt;
     const T = h.target;
     if (T && !targets.includes(T) && shooting(h)) { h.target = null; h.st = 'search'; h.t = 0; }
     if (Math.hypot(h.x - h.camp.x, h.y - h.camp.y) > HUNTER_LEASH && h.st !== 'return') { h.st = 'return'; h.target = null; }
@@ -2615,16 +2613,8 @@ function updateHunters(dt) {
       if (!h.locked) turnTo(h, Math.atan2(T.y - h.y, T.x - h.x), 5);
       if (hunterSees(h, T, true)) { h.lx = T.x; h.ly = T.y; }
       else if (!h.locked) { h.st = 'search'; h.t = 0; continue; }
-      const aimT = h.aimT = Math.hypot(T.x - h.x, T.y - h.y) < 120 ? AIM_CLOSE : AIM_T;
-      if (!h.locked && h.t >= aimT - LOCK_T) { h.locked = true; h.aimX = T.x; h.aimY = T.y; if (T === player) floatText(player.x, player.y - 48, '⚠️ DODGE!', '#ff5a4a', 18); }
-      if (h.t >= aimT) { fireMusket(h); h.st = 'reload'; h.t = 0; h.locked = false; }
-    } else if (h.st === 'reload') {
-      const d = Math.hypot(T.x - h.x, T.y - h.y), sees = hunterSees(h, T, true);
-      if (sees) { h.lx = T.x; h.ly = T.y; }
-      if (d > sightOf() * 0.75 || !sees) kitWalk(h, h.lx, h.ly, 115, dt, 30);
-      else h.moving = false;
-      turnTo(h, Math.atan2(T.y - h.y, T.x - h.x), 5);
-      if (h.t >= RELOAD_T) { if (sees) { h.st = 'aim'; h.t = 0; } else { h.st = 'search'; h.t = 0; h.target = null; } }
+      if (!h.locked && h.t >= AIM_T - LOCK_T) { h.locked = true; h.aimX = T.x; h.aimY = T.y; if (T === player) floatText(player.x, player.y - 48, '⚠️ DODGE!', '#ff5a4a', 18); }
+      if (h.t >= AIM_T) { fireMusket(h); h.t = 0; h.locked = false; } // and straight on to the next shot, while it can still see them
     } else if (h.st === 'search') {
       const d = Math.hypot(h.lx - h.x, h.ly - h.y);
       if (d > 20) { kitWalk(h, h.lx, h.ly, 110, dt, 18); h.t = 0; }
@@ -4261,8 +4251,8 @@ function drawHunter(h) {
   const coat = h.hurt > 0 ? '#d0453a' : '#4b5a32';
   ctx.fillStyle = coat; ctx.beginPath(); ctx.ellipse(0, 0, 11, 17, 0, 0, 7); ctx.fill();          // shoulders / coat
   ctx.fillStyle = '#e07a1f'; ctx.beginPath(); ctx.ellipse(-2, 0, 6, 13, 0, 0, 7); ctx.fill();         // blaze-orange vest
-  // musket held forward (swung sideways when clubbing)
-  ctx.save(); if (h.club > 0) ctx.rotate(-h.club * 0.9);
+  // musket held forward
+  ctx.save();
   ctx.fillStyle = '#5a3a1f'; ctx.fillRect(2, 3, 22, 4);
   ctx.fillStyle = '#2b2b2b'; ctx.fillRect(22, 4, 18, 2.4);
   ctx.fillStyle = '#e0b48a'; ctx.beginPath(); ctx.arc(10, 8, 3.6, 0, 7); ctx.arc(18, 5, 3.6, 0, 7); ctx.fill(); // hands
@@ -4278,7 +4268,7 @@ function drawHunter(h) {
 // ring closes in (how full it is = how soon the lock comes). Once locked the lane freezes at the
 // real hit width and flashes: anything inside it when the musket fires gets hit, so step out.
 function drawAimLane(h, range) {
-  const aimT = h.aimT || AIM_T, lockAt = Math.max(0.01, aimT - LOCK_T);
+  const lockAt = AIM_T - LOCK_T;
   const p = h.locked ? 1 : Math.min(1, h.t / lockAt);
   const tx = h.locked ? h.aimX : h.target.x, ty = h.locked ? h.aimY : h.target.y;
   const ang = Math.atan2(ty - h.y, tx - h.x), c = Math.cos(ang), sn = Math.sin(ang);
@@ -4306,7 +4296,7 @@ function drawHunterSight() {
   const range = sightOf();
   for (const h of hunters) {
     if (Math.hypot(h.x - player.x, h.y - player.y) > range + 1400) continue;
-    const hot = h.st === 'aim' || h.st === 'reload', warm = h.st === 'search' || h.st === 'return';
+    const hot = h.st === 'aim', warm = h.st === 'search' || h.st === 'return';
     const col = hot ? '255,70,50' : warm ? '255,170,60' : '255,235,120';
     const g = ctx.createRadialGradient(h.x, h.y, 20, h.x, h.y, range);
     g.addColorStop(0, `rgba(${col},${hot ? 0.34 : 0.26})`); g.addColorStop(1, `rgba(${col},0.06)`);
