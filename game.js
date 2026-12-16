@@ -1569,7 +1569,7 @@ function buy(u) {
   state.wood -= c;
   if (u.id === 'dam') {
     const d = curDam();
-    if (d.main) state.lv.dam++; else { d.ref.lv++; buildDirty = true; }
+    if (d.main) state.lv.dam++; else d.ref.lv++;
     floatText(d.x, d.y - 20, 'DAM GROWS!', '#7fd3ff', 26);
     floatText(d.x, d.y + 6, `🦫 Room for ${popCap()} beavers`, '#bfefff', 15);
     shake = Math.max(shake, 6);
@@ -1754,7 +1754,7 @@ function digCanal(sp) {
     canals.add(cx + ',' + cy);
     for (let i = 0; i < 6; i++) chip((cx + 0.5) * CELL + (Math.random() - .5) * 40, (cy + 0.5) * CELL - Math.random() * 10, i % 2 ? '#7fc3ef' : '#8b6a3a');
   }
-  buildDirty = true; // saved by the regular 4s autosave
+  // no save() here: this runs every frame while digging, and the regular 4s autosave writes the canals
 }
 // ---------- canal outlines ----------
 // Canals are dug cell by cell but drawn as ONE SMOOTH BODY OF WATER (the owner asked: a dig at an angle showed as a
@@ -1816,7 +1816,7 @@ function placeOutpost() {
   const sp = outpostSpot();
   if (!sp.ok) { floatText(player.x, player.y - 44, sp.why, '#ff8a6b', 14); return; }
   state.wood -= outpostCost();
-  outposts.push({ cx: sp.cx, cy: sp.cy, x: sp.x, y: sp.y, lv: 1, pd: pondDir(sp.cx, sp.cy) }); buildDirty = true;
+  outposts.push({ cx: sp.cx, cy: sp.cy, x: sp.x, y: sp.y, lv: 1, pd: pondDir(sp.cx, sp.cy) });
   for (let i = 0; i < 30; i++) chip(sp.x + (Math.random() - .5) * 70, sp.y - Math.random() * 20, i % 2 ? '#8b5a2b' : '#e1b77e');
   floatText(sp.x, sp.y - 50, `🦫 DAM ${outposts.length + 1} BUILT! +${POP_DAM} population`, '#7fffa0', 22);
   shake = Math.max(shake, 6);
@@ -1848,7 +1848,7 @@ function placeNursery() {
   const sp = nurserySpot();
   if (!sp.ok) { floatText(player.x, player.y - 44, sp.why, '#ff8a6b', 14); return; }
   state.wood -= nurseryCost();
-  nurseries.push({ x: sp.x, y: sp.y, t: 0 }); buildDirty = true;
+  nurseries.push({ x: sp.x, y: sp.y, t: 0 });
   for (let i = 0; i < 24; i++) chip(sp.x + (Math.random() - .5) * 50, sp.y - Math.random() * 20, i % 2 ? '#7a4b25' : '#a07850');
   floatText(sp.x, sp.y - 54, '🛖 NURSERY BUILT! A kit every 5 minutes', '#ffe08a', 20);
   shake = Math.max(shake, 5);
