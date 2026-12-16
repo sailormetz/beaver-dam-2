@@ -344,7 +344,13 @@ function refreshStance() {
 // ignored anything more than ~60px behind you: trees right beside you were left standing while the crew idled, so
 // the owner asked for more. FAN_BACK is how far behind you a standing crew will now reach. FAN_LEASH must stay
 // above FAN_REACH_IDLE, or a worker drops the tree it has just picked.
-const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 170, FAN_REACH_IDLE = 300, FAN_LEASH = 340, FAN_BACK = 150; // FAN_HALF: half the fan's angle (109°)
+const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 170, FAN_REACH_IDLE = 300, FAN_LEASH = 400, FAN_BACK = 150; // FAN_HALF: half the fan's angle (109°)
+// FAN_LEASH: a worker stays on its tree until the tree is more than FAN_LEASH + the fan's radius from you, in any
+// direction. It was 340, and a walking player's crew also dropped any tree about 70px behind them (the "past" rule,
+// gone): the owner asked for it larger and more generous, since Natural is the stance for when nothing threatens.
+// FAN_RINGS draws these distances on the ground (a test aid, like THREAT_RINGS): false hides them.
+const FAN_RINGS = true;
+let fanNow = null; // the fan as of this frame, for drawFanRings
 // How many workers can chop one tree at a time, by tree type (Sapling → Ancient): the bigger the tree, the more fit
 // round it. It was 2 for every tree; the owner asked for more. A worker still takes a tree nobody has first, and
 // joins the least crowded one in reach when there isn't one.
@@ -944,6 +950,27 @@ function drawThreatRings() {
     const al = a0 + 110 / r, lx = Math.cos(al) * r, ly = Math.sin(al) * r - 16;   // a little along the ring, clear of the player
     ctx.fillStyle = `rgba(${RING_COL},0.7)`; ctx.fillText(ringName(n), lx, ly);
   });
+  ctx.restore();
+}
+// The workers' distances, drawn on the ground while they work (Natural, outside a dam's ring). Orange, round the
+// player: a worker leaves its tree once the tree is outside this circle. Blue, round each worker's spot in the fan:
+// how far from that spot it looks for a tree (wider once you stand still). A thin line joins a worker to its tree.
+function drawFanRings() {
+  const fan = fanNow;
+  if (!FAN_RINGS || !fan || herding() || napDam || !fan.pts.length) return;
+  ctx.save(); ctx.lineCap = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 14px Trebuchet MS, sans-serif';
+  const R = FAN_LEASH + fan.r, reach = fan.idle ? FAN_REACH_IDLE : FAN_REACH;
+  ctx.lineWidth = 2.5; ctx.setLineDash([5, 9]); ctx.strokeStyle = 'rgba(110,200,255,0.75)';
+  for (const p of fan.pts) { ctx.beginPath(); ctx.arc(p.x, p.y, reach, 0, 7); ctx.stroke(); }
+  ctx.setLineDash([]); ctx.fillStyle = 'rgba(140,215,255,0.95)';
+  for (const p of fan.pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); }
+  ctx.fillText('picks trees in here', fan.pts[0].x, fan.pts[0].y + reach - 14);
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  for (const b of buddies) if (b.job === 'worker' && b.target && !b.hauling) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.target.x, b.target.y); ctx.stroke(); }
+  ctx.lineWidth = 3.5; ctx.setLineDash([10, 12]); ctx.strokeStyle = 'rgba(255,170,60,0.75)';
+  ctx.beginPath(); ctx.arc(player.x, player.y, R, 0, 7); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,190,90,0.95)';
+  for (const s of [-1, 1]) ctx.fillText('leaves its tree past here', player.x, player.y + s * (R - 14));
   ctx.restore();
 }
 function refreshWhere() {
@@ -3798,7 +3825,7 @@ function update(dt) {
 
   // family: kits rest at home, workers chop and haul, warriors and archers fight, demolition beavers blast cliffs. You only lead.
   updateNap();
-  const fan = workFan(dt);
+  const fan = fanNow = workFan(dt);
   for (const b of buddies) {
     if (b.carry > 0) {
       const dd = damAt(b.x, b.y);
@@ -3859,10 +3886,9 @@ function update(dt) {
     const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
     if (b.back && ds < 90) b.back = false; // back with the crew: the return run is over
     if (b.target) {
-      // drop a tree that's felled, that you've left behind, or (while you walk) that you've walked past
+      // drop a tree that's felled or that you've left far behind
       const tx = b.target.x - player.x, ty = b.target.y - player.y;
-      const past = player.moving && tx * Math.cos(fan.a) + ty * Math.sin(fan.a) < -(0.33 * fan.r + 40);
-      if (state.felled.has(b.target.key) || past || Math.hypot(tx, ty) > FAN_LEASH + fan.r) { b.target = null; b.pickT = 0; } // look for the next one at once, no step back first
+      if (state.felled.has(b.target.key) || Math.hypot(tx, ty) > FAN_LEASH + fan.r) { b.target = null; b.pickT = 0; } // look for the next one at once, no step back first
     }
     // (while you walk, a worker that's well out of place gets back to its spot before it starts another tree)
     if (!b.target && !(player.moving && ds > 90) && (b.pickT = (b.pickT || 0) - dt) <= 0) {
@@ -4685,6 +4711,7 @@ function draw() {
   }
 
   drawThreatRings();
+  drawFanRings();
   // y-sorted sprites
   const sprites = [];
   for (const c of camps) sprites.push({ y: c.y - 34, f: () => drawTent(c) });
