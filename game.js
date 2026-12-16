@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797461360;
+const BUILD = 1797461459;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -992,7 +992,7 @@ const SLOW_SP = 150, MED_SP = 180, FAST_SP = 200;
 const SPEED = 210;
 const KIT_SPEED = SLOW_SP, FIGHTER_SPEED = MED_SP, MATE_SPEED = SPEED;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 80, BUDDY_HP = 100; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, PACK_FIRST = 10, BUDDY_HP = 100; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant while RETREAT_HURT is off); at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
@@ -2450,7 +2450,7 @@ function updateCycle(dt) {
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
   const quiet = !state.ventured; // the safe zone still stands: no pack, no horde. Venture forth at night and they come then
-  if (isNight() && !nightSpawned && !quiet) { spawnPack(); packCd = packGap(); } // (a horde rose at nightfall too, until the owner asked for one a night, at midnight)
+  if (isNight() && !nightSpawned && !quiet) { if (state.cycle >= DAY_LEN + PACK_FIRST) { spawnPack(); packCd = packGap(); } } // the first pack, PACK_FIRST seconds into the night (the owner's) // (a horde rose at nightfall too, until the owner asked for one a night, at midnight)
   // Packs keep coming all night (the owner's rule): one pack at a time, and a new one PACK_EVERY (60) seconds after
   // the last wolf of the pack before it is dead or gone. The clock only runs while no wolf is out.
   else if (isNight() && !quiet) {
@@ -4599,6 +4599,20 @@ function updateWolves(dt) {
     if (!w.leaving && !w.guard && Math.hypot(w.x - player.x, w.y - player.y) > 1400) {
       const a = Math.random() * 7; w.x = player.x + Math.cos(a) * 700; w.y = player.y + Math.sin(a) * 700;
     }
+    // A wolf that is after someone but has got nowhere for WOLF_STUCK seconds (wolves walk straight, so a cliff can
+    // hold one for ever) comes round from another side. One stuck wolf used to hold up the whole night: the next
+    // pack only comes once every wolf of this one is dead.
+    if (!w.leaving && !w.guard && w.target && Math.hypot(w.target.x - w.x, w.target.y - w.y) > MELEE + 30) {
+      if ((w.stuckT = (w.stuckT || 0) + dt) >= WOLF_STUCK) {
+        if (Math.hypot(w.x - (w.sx ?? w.x), w.y - (w.sy ?? w.y)) < 40 && w.sx !== undefined) {
+          for (let i = 0; i < 12; i++) {
+            const a = Math.random() * 7, x = player.x + Math.cos(a) * 700, y = player.y + Math.sin(a) * 700;
+            if (!isCliff(Math.floor(x / CELL), Math.floor(y / CELL))) { w.x = x; w.y = y; break; }
+          }
+        }
+        w.stuckT = 0; w.sx = w.x; w.sy = w.y;
+      }
+    } else { w.stuckT = 0; w.sx = undefined; }
   }
 }
 
@@ -5261,6 +5275,7 @@ function drawSnake(s) {
   ctx.restore();
   foeBar(s, s.y - 26, 28, 4, '#ffb347');
 }
+const WOLF_STUCK = 4; // seconds a chasing wolf may make no headway before it comes round another way
 const WOLF_GO = 2.5, WOLF_FADE = 1; // a leaving wolf: seconds of walking away before it starts to fade, and the fade
 const wolfFade = w => w.leaving ? Math.max(0, Math.min(1, (WOLF_GO + WOLF_FADE - (w.leaveT || 0)) / WOLF_FADE)) : 1;
 function drawWolf(w) {
