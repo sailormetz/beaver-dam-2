@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797461306;
+const BUILD = 1797461360;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2643,14 +2643,14 @@ const rescueMark = () => rescue && { x: rescue.x, y: rescue.y, ic: '🆘', label
 // (the owner picked these from a brainstorm; every number in them is mine until the owner tunes it)
 // Moonlit grove (common): a stand of trees GROVE_M metres off glows until dawn; a tree felled inside it gives GROVE_X
 // times its wood (in place of the night's 1.5). Nothing to win or lose: it ends with the night.
-const GROVE_M = 100, GROVE_R = 4.5 * CELL, GROVE_X = 3;
+const GROVE_M = 100, GROVE_R = 4.5 * CELL, GROVE_X = 4; // (×4 and the golden sparkle are the owner's; it was ×3 and pale blue)
 let grove = null; // { x, y }
 const inGrove = (x, y) => grove && Math.hypot(x - grove.x, y - grove.y) < GROVE_R;
 function groveStart() {
   const wooded = (cx, cy) => { let n = 0; for (let ox = -4; ox <= 4; ox++) for (let oy = -4; oy <= 4; oy++) if (ox * ox + oy * oy <= 16 && treeAt(cx + ox, cy + oy)) n++; return n >= 22; };
   const sp = eventSpot(GROVE_M, wooded); if (!sp) return false;
   grove = { x: sp.x, y: sp.y };
-  floatText(player.x, player.y - 112, `✨ A grove glows in the moonlight, ${GROVE_M} m away!`, '#cfe8ff', 20);
+  floatText(player.x, player.y - 112, `✨ A grove glows in the moonlight, ${GROVE_M} m away!`, '#ffe08a', 20);
   floatText(player.x, player.y - 86, `Trees felled there give ×${GROVE_X} wood until dawn`, '#fff3dc', 15);
   return true;
 }
@@ -2658,9 +2658,33 @@ function groveEnd() { grove = null; floatText(player.x, player.y - 112, '✨ The
 function groveGround() {
   const g = grove, p = 0.5 + 0.5 * Math.sin(now * 1.6);
   const gr = ctx.createRadialGradient(g.x, g.y, GROVE_R * 0.2, g.x, g.y, GROVE_R);
-  gr.addColorStop(0, `rgba(190,225,255,${0.2 + 0.06 * p})`); gr.addColorStop(1, 'rgba(190,225,255,0)');
+  gr.addColorStop(0, `rgba(255,214,110,${0.3 + 0.08 * p})`); gr.addColorStop(0.7, `rgba(255,200,80,${0.14 + 0.04 * p})`); gr.addColorStop(1, 'rgba(255,200,80,0)');
   ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(g.x, g.y, GROVE_R, 0, 7); ctx.fill();
-  ctx.save(); ctx.strokeStyle = `rgba(215,238,255,${0.45 + 0.2 * p})`; ctx.lineWidth = 3; ctx.setLineDash([6, 12]); ctx.beginPath(); ctx.arc(g.x, g.y, GROVE_R, 0, 7); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.strokeStyle = `rgba(255,224,130,${0.55 + 0.25 * p})`; ctx.lineWidth = 3; ctx.setLineDash([6, 12]); ctx.beginPath(); ctx.arc(g.x, g.y, GROVE_R, 0, 7); ctx.stroke(); ctx.restore();
+}
+
+// a four-pointed twinkle
+function twinkle(x, y, r, col) {
+  ctx.fillStyle = col; ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.28, y - r * 0.28); ctx.lineTo(x + r, y); ctx.lineTo(x + r * 0.28, y + r * 0.28);
+  ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.28, y + r * 0.28); ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.28, y - r * 0.28); ctx.fill();
+}
+// over the sprites: a golden wash on every tree of the grove and three sparkles twinkling in its crown
+function groveOver() {
+  const g = grove, c0x = Math.floor((g.x - GROVE_R) / CELL), c1x = Math.floor((g.x + GROVE_R) / CELL), c0y = Math.floor((g.y - GROVE_R) / CELL), c1y = Math.floor((g.y + GROVE_R) / CELL);
+  for (let cx = c0x; cx <= c1x; cx++) for (let cy = c0y; cy <= c1y; cy++) {
+    const t = treeAt(cx, cy);
+    if (!t || !inGrove(t.x, t.y) || !onScreen(t.x, t.y, 120)) continue;
+    const r = TYPES[t.t].r, top = t.y - r * 1.5;
+    const gl = ctx.createRadialGradient(t.x, top, 0, t.x, top, r * 1.5);
+    gl.addColorStop(0, 'rgba(255,220,110,0.34)'); gl.addColorStop(1, 'rgba(255,220,110,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(t.x, top, r * 1.5, 0, 7); ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const h = hash(cx, cy, 60 + i), h2 = hash(cx, cy, 70 + i), tw = Math.max(0, Math.sin(now * (2.2 + h * 2.5) + h2 * 40));
+      if (tw < 0.05) continue;
+      twinkle(t.x + (h - 0.5) * r * 1.7, top + (h2 - 0.5) * r * 1.5, 2 + 6 * tw, `rgba(255,${236 + Math.round(19 * tw)},${150 + Math.round(90 * tw)},${0.4 + 0.6 * tw})`);
+    }
+  }
 }
 
 // Ore vein (rare): a cliff face glows; every block opened within VEIN_R cells of its middle drops ore (chance 1 in
@@ -2827,7 +2851,7 @@ function alphaRestore(d) {
 const EVENTS = [
   { id: 'rescue', nm: 'Stranded beavers', ic: '🆘', when: 'night', rarity: 'common', start: rescueStart, update: rescueUpdate, end: rescueEnd, save: rescueSave, restore: rescueRestore, mark: rescueMark },
   { id: 'grove', nm: 'Moonlit grove', ic: '✨', when: 'night', rarity: 'common', start: groveStart, update() {}, end: groveEnd, save: () => ({ x: grove.x, y: grove.y }), restore: d => !!(d && (grove = { x: d.x, y: d.y })),
-    mark: () => grove && { x: grove.x, y: grove.y, ic: '✨', label: '✨ GROVE', col: '#cfe8ff', r: GROVE_R + 40 }, ground: groveGround },
+    mark: () => grove && { x: grove.x, y: grove.y, ic: '✨', label: '✨ GROVE', col: '#ffe08a', r: GROVE_R + 40 }, ground: groveGround, over: groveOver },
   { id: 'blood', nm: 'Blood moon', ic: '🩸', when: 'night', rarity: 'uncommon', start: bloodStart, update() {}, end: bloodEnd, save: () => 1, restore: () => (bloodMoon = true), sky: bloodSky },
   { id: 'lostf', nm: 'The lost female', ic: '💕', when: 'night', rarity: 'uncommon', start: lostStart, update: lostUpdate, end: lostEnd, save: lostSave, restore: lostRestore,
     mark: () => lostF && { x: lostF.x, y: lostF.y, ic: '💕', label: '💕 HELP', col: '#ffb0d8', r: 150 }, sprites: lostSprites },

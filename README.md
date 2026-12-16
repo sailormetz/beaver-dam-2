@@ -145,7 +145,7 @@ A kit's bite does 1 damage about twice a second, so three kits take a Sapling do
 
 - 🎲 **Events.** Once you've ventured forth, every sunset there is a 40% chance that the night brings an event, and every dawn a 20% chance that the day does (no day events exist yet). Which event is a second roll among those that can happen where you stand, common ones coming up more than uncommon and rare ones (weights 6 / 3 / 1), never the same twice running when there's another. One event at a time; you have until that night (or day) ends, and sleeping till dawn gives a night event up. The running event is saved with your game.
 - The night events (the running one is named at the top of the screen, a pulsing arrow points to its place and the map marks it):
-  - ✨ **Moonlit grove** (common): a stand of trees about 100 m away glows; trees felled inside it give **×3 wood** until dawn.
+  - ✨ **Moonlit grove** (common): a stand of trees about 100 m away glows gold and sparkles; trees felled inside it give **×4 wood** until dawn.
   - 🩸 **Blood moon** (uncommon): the night turns red. Packs come twice as fast (40 seconds after the last is beaten) and one kind tougher (brown wolves come as gray, gray as white), and every wolf of them pays when it dies: 40 wood at threat 1, doubling each threat level, × the kind's strength, and 1 time in 10 an ore.
   - 💕 **The lost female** (uncommon): a female is cornered by a group of snakes about 100 m away. Kill them all before morning and she leaves you a kit on the spot, even past your population limit.
   - 💎 **Ore vein** (rare): a cliff face 60 to 170 m away glints. Every block blasted within 3 cells of its middle drops ore until dawn.
