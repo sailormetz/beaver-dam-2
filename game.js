@@ -1036,6 +1036,9 @@ function decodeFelled(str) {
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
 const famAge = perJob(() => [0, 0, 0]); // per job: kits, teens, adults (only used to build the family on load)
+const SAVE_STANCE = ['natural', 'defensive', 'retreat'], SAVE_FEM = ['wild', 'follow', 'nest']; // the numbers a strategy (sm) and a female's state are saved as
+// what level l cost on the ladders before save v4 (10 levels a tier, 10% more each, the tenth 3x), for load()'s refunds
+const oldCost = (tiers, l, x) => Math.ceil(x * tiers[Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1));
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
@@ -1070,19 +1073,19 @@ function load() {
         campDebt = (cm.d || []).slice();
       }
     } catch (e) {}
-    const lv = s.lv || {};
+    const lv = s.lv || {}, v = s.v | 0;
     // v2 removed every machine, and the machine tiers with them: a track past its last hand tier comes back to its
     // top level, and the wood spent on those levels (at the old prices), and on the Earth Mover, is refunded, once
-    if ((s.v | 0) < 2) {
+    if (v < 2) {
       const OLD = { chop: [12, 150, 900, 3000, 8000, 40000, 100000, 250000, 500000, 1000000], haul: [15, 120, 700, 2400, 6500, 32000, 80000, 200000, 400000, 800000],
         rock: [60, 300, 1500, 5000, 14000, 40000, 90000, 220000, 450000, 900000], arms: [60, 250, 1500, 5000, 9000, 16000, 28000, 50000, 90000, 160000, 280000, 500000, 900000] };
       let back = s.mv ? 1000000 : 0;
-      for (const id in OLD) for (let l = (id === 'arms' ? 29 : 49); l < Math.min((lv[id] | 0), OLD[id].length * 10 - 1); l++) back += Math.ceil(OLD[id][Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1)); // 10 levels a tier then; 49 / 29 were the top hand levels
+      for (const id in OLD) for (let l = (id === 'arms' ? 29 : 49); l < Math.min((lv[id] | 0), OLD[id].length * 10 - 1); l++) back += oldCost(OLD[id], l, 1); // 10 levels a tier then; 49 / 29 were the top hand levels
       s.wood = (s.wood || 0) + back;
     }
     // v3 removed treasure chests and warrior gear: the wood a save spent upgrading gear (saved as `g`, one level
     // per piece, 1 = just found) comes back, once
-    if ((s.v | 0) < 3 && Array.isArray(s.g)) {
+    if (v < 3 && Array.isArray(s.g)) {
       const BASE = [150, 200, 220, 250, 300, 350, 450, 550, 650, 800];
       let back = 0;
       s.g.forEach((lvl, i) => { for (let l = 1; l < Math.min(10, lvl | 0) && i < BASE.length; l++) back += Math.ceil(UP_X * BASE[i] * Math.pow(1.55, l - 1)); });
@@ -1091,20 +1094,20 @@ function load() {
     // v4 re-cut every ladder (7 tiers of 5 levels, new tools, new prices, the top three tiers locked). The old
     // levels don't map onto the new ones, so a save from before starts every ladder again and gets back all the
     // wood it spent on them, at the prices of the time (10 levels a tier, the tier step 3x)
-    if ((s.v | 0) < 4) {
+    if (v < 4) {
       const OLD = { chop: [12, 150, 900, 3000, 8000], haul: [15, 120, 700, 2400, 6500], arms: [60, 250, 1500], armor: [50, 200, 800, 3000, 10000],
         bow: [60, 250, 1500], garb: [50, 200, 800, 3000, 10000], blast: [60, 300, 1500, 5000, 14000] };
       let back = 0;
       for (const id in OLD) {
         const top = OLD[id].length * 10 - 1;
-        for (let l = 0, n = Math.min(top, lv[id] | 0); l < n; l++) back += Math.ceil(1.25 * OLD[id][Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1));
+        for (let l = 0, n = Math.min(top, lv[id] | 0); l < n; l++) back += oldCost(OLD[id], l, 1.25);
         lv[id] = 0;
       }
       s.wood = (s.wood || 0) + back;
     }
     // v5: a tier is its tool plus 5 bought levels (it was 4, the fifth coming with the tier), and prices fell. A save
     // from before keeps each ladder's tier and level, and gets back what it paid above today's prices.
-    if ((s.v | 0) === 4) {
+    if (v === 4) {
       let back = 0;
       for (const t of TRACKS) {
         const o = Math.max(0, Math.min(19, lv[t.id] | 0)), n = Math.floor(o / 5) * TIER_N + o % 5;
@@ -1117,8 +1120,8 @@ function load() {
     for (const t of TRACKS) state.lv[t.id] = Math.max(0, Math.min(trackMax(t.id), lv[t.id] | 0));
     state.lv.dam = Math.max(0, lv.dam | 0);
     const fam = s.fam || {};
-    // fa: [idle, worker, warrior, archer] × [kits, teens, adults]. A save without it (before growing up) is all
-    // kits, and one from before archers or demolition beavers has no row for them (none of that kind).
+    // fa: a row per job, in JOBS order, of [kits, teens, adults]. A save without it (before growing up) is all
+    // kits, and one from before archers, demolition beavers or foragers has no row for them (none of that kind).
     JOBS.forEach((j, i) => {
       const a = Array.isArray(s.fa) && Array.isArray(s.fa[i]) ? s.fa[i] : [fam[j] | 0, 0, 0];
       famAge[j] = [0, 1, 2].map(k => Math.max(0, a[k] | 0));
@@ -1127,26 +1130,27 @@ function load() {
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
     // save v7: fish became lilies, and growing up went from 10 / 40 fish to 3 / 12 lilies, so an old count is scaled
-    state.lily = Math.max(0, (s.v | 0) >= 7 ? s.fi | 0 : Math.floor((s.fi | 0) * 0.3));
+    state.lily = Math.max(0, v >= 7 ? s.fi | 0 : Math.floor((s.fi | 0) * 0.3));
+    const played = Object.values(fam).some(n => n > 0) || (s.total | 0) > 0; // the save ever had a family or wood
     // save v9: the safe zone. An older save has left it if it ever had a family or wood, or stands outside it
-    state.ventured = (s.v | 0) >= 9 ? !!s.vf : !!((s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 || Math.hypot(+s.px || 0, +s.py || 0) > zoneR());
-    // a save from before the quick first kits has used them up if it ever had a family
-    state.quick = s.qk !== undefined ? ((s.v | 0) < 8 && (s.qk | 0) >= 2 ? QUICK_KITS : s.qk | 0) : (s.fam && Object.values(s.fam).some(n => n > 0)) || (s.total | 0) > 0 ? QUICK_KITS : 0;
+    state.ventured = v >= 9 ? !!s.vf : played || Math.hypot(+s.px || 0, +s.py || 0) > zoneR();
+    // a save from before the quick first kits has used them up if it ever had a family or wood
+    state.quick = s.qk !== undefined ? (v < 8 && (s.qk | 0) >= 2 ? QUICK_KITS : s.qk | 0) : played ? QUICK_KITS : 0;
     if (WEATHER_ON && Array.isArray(s.st) && 'NESW'.includes(s.st[0]) && s.st[1] > 0) state.storm = { k: s.st[0], t: Math.min(60, s.st[1]) }; // 60 = STORM_LEN (declared further down); a save from when storms lasted a whole cycle is cut to it
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
-    const ST = ['wild', 'follow', 'nest'];
-    if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: ST[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
-    state.stance = ['natural', 'defensive', 'retreat'][s.sm | 0] || 'natural';
+    if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: SAVE_FEM[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
+    state.stance = SAVE_STANCE[s.sm | 0] || 'natural';
     // a save from before v6 kept time on a 120s day + 60s night: keep its place in the day or the night
-    if ((s.v | 0) < 6 && typeof s.cycle === 'number') { const c = s.cycle % 180; s.cycle = c < 120 ? c * 1.5 : DAY_LEN + (c - 120) * 3; }
+    if (v < 6 && typeof s.cycle === 'number') { const c = s.cycle % 180; s.cycle = c < 120 ? c * 1.5 : DAY_LEN + (c - 120) * 3; }
     state.cycle = typeof s.cycle === 'number' ? s.cycle % CYCLE : 0;
     state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = (s.wood || 0) + fisheryRefund; fisheryRefund = 0;
     // The workers' Rock track was removed (only demolition beavers break cliffs now): a save that bought levels of
     // it gets that wood back at today's prices, once (lv.rock isn't saved again)
-    for (let l = 0, n = Math.min(49, (s.lv && s.lv.rock) | 0), RC = [60, 300, 1500, 5000, 14000]; l < n; l++) state.wood += Math.ceil(1.25 * RC[Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1));
+    for (let l = 0, n = Math.min(49, lv.rock | 0), RC = [60, 300, 1500, 5000, 14000]; l < n; l++) state.wood += oldCost(RC, l, 1.25);
     // Zoomies was removed (everyone moves at one fixed pace now): a save that bought it gets that wood back, once
-    for (let l = 0, n = Math.min(15, (s.lv && s.lv.speed) | 0); l < n; l++) state.wood += Math.ceil(15 * Math.pow(1.6, l)); state.total = s.total || 0; state.felledCount = s.felledCount || 0;
+    for (let l = 0, n = Math.min(15, lv.speed | 0); l < n; l++) state.wood += Math.ceil(15 * Math.pow(1.6, l));
+    state.total = s.total || 0; state.felledCount = s.felledCount || 0;
     state.felled = new Set(felled);
     if (typeof s.px === 'number') { state.px = s.px; state.py = s.py; }
   } catch (e) {}
@@ -1158,8 +1162,8 @@ function save() {
     v: 9, vf: state.ventured ? 1 : 0, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: perJob(j => state.fam[j]), fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
-    sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.lily), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
-    fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
+    sm: SAVE_STANCE.indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.lily), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
+    fem: state.females.map(f => [SAVE_FEM.indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
   // lily ponds always tick, so this is written every save
   try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], l: allDams().map(d => { const p = pondOf(d), k = damKey(d); return [k, p.lilies.length, Math.round(p.t), [0, 1, 2].map(a => buddies.filter(b => b.job === 'forager' && b.pond === k && (b.age || 0) === a).length)]; }) })); } catch (e) {}
