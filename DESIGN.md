@@ -231,7 +231,7 @@ From the owner's list, against the current build:
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
 - Night is meant to be optional and rewarding: 3 minutes long, skippable with Sleep inside a dam's ring, and the first reward is built (trees felled at night give 1.5× wood). More night incentives are to come.
-- ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 3,000 doubling, the home dam's Grows from 50 tripling, and a built dam's from half its price rising 1.5× (the owner's numbers); to be judged in play.
+- ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 2,000 doubling (3,000 until the owner cut it), the home dam's Grows from 50 tripling, and a built dam's from half its price rising 1.5× (the owner's numbers); to be judged in play.
 - **Buildings need a rework** (see Building).
 - **More resources**, eventually.
 - **Save to a database.**
@@ -256,7 +256,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player; any number can follow, but only as many nest as there is population room for, plus 2 that wait for room (the rest go back to the wild). A nest gives its kit after 45 s; the first 4 nested at the home dam give theirs at once, so a new family starts quickly. | None. |
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
 | Stranded beavers | A first form, the owner's rescue event: every 4th day, as the sun goes down, 2 kits cry for help 100 m from the player, held by a wolf pack sized for that spot. Kill the pack before morning and the kits join as free kits; otherwise they're gone. | Only this one event: none found by exploring, no groups or other sizes, no other ways of helping, always kits. |
-| Population from dams, 1 a beaver | Built: 4, plus 4 for each dam built and 2 for each Grow at any dam. The home dam's Grows cost 50 and triple; a new dam costs 3,000 and doubles, and its Grows start at half its price and rise 1.5×. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
+| Population from dams, 1 a beaver | Built: 4, plus 4 for each dam built and 2 for each Grow at any dam. The home dam's Grows cost 50 and triple; a new dam costs 2,000 and doubles, and its Grows start at half its price and rise 1.5×. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
 | Wood, then more resources | Wood, and lilies picked by foragers at each dam's pond (only for growing beavers up). | Iron and ether, later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
 | Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. Dug with a round brush centred on the player (2 to 3 cells wide) and drawn as smooth curves; no upgrades. | Upgrades. (Haulers already take canals and other water home when it's quicker than walking.) |
