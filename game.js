@@ -4879,6 +4879,9 @@ function updateNap() {
   if (state.fam.worker || state.fam.warrior || state.fam.archer || state.fam.demo)
     floatText(player.x, player.y - 40, napDam ? 'Family: nap time 💤' : 'Family: back to work! 🪓', napDam ? '#c9d6ff' : '#fff3a0', 16);
 }
+
+// ---------- night, dams and the joystick: drawing ----------
+// Night is its own canvas of darkness with a hole cut for every light, laid over the finished frame.
 const darkCv = document.createElement('canvas');
 const dctx = darkCv.getContext('2d');
 function drawNight(camX, camY) {
@@ -4923,12 +4926,12 @@ function drawDam(d) {
   const width = damWidth(L);
   // logs lie across the water: drawn in the dam's own frame, rotated so the pond is "up"
   ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(Math.atan2(d.pd[1], d.pd[0]) + Math.PI / 2);
-  const cx = 0, baseY = 14;
+  const baseY = 14;
   for (let r = 0; r < rows; r++) {
     const w = width * (1 - r * 0.03);
     const n = Math.max(3, Math.round(w / 34));
     for (let i = 0; i < n; i++) {
-      const lx = cx - w / 2 + (i + 0.5) * (w / n) + (r % 2 ? 6 : -6);
+      const lx = -w / 2 + (i + 0.5) * (w / n) + (r % 2 ? 6 : -6);
       const ly = baseY - r * 7;
       const ang = (hash(i, r, 21) - 0.5) * 0.5;
       ctx.save(); ctx.translate(lx, ly); ctx.rotate(ang);
@@ -4982,10 +4985,10 @@ function drawJoystick() {
 const mapEl = document.getElementById('map'), mapCv = document.getElementById('mapCv'), mctx = mapCv.getContext('2d');
 const MAP_MIN = 0.8, MAP_MAX = 12;
 let mapOpen = false, mapScale = 2, mapCx = 0, mapCy = 0; // CSS px per cell, view centre in cells
-let mapBufs = [];   // [{ cv, img, x0, y0, step, w, h, row }] newest last; older ones show under it while it fills
+let mapBufs = [];   // [{ cv, c, img, x0, y0, step, w, h, row }] newest last; older ones show under it while it fills
 const M_COL = {
   water: [74, 159, 216], cliff: [141, 141, 146], open: [126, 178, 90], cleared: [220, 194, 140],
-  tree: TYPES.map(T => { const h = T.leaf.slice(1); return [0, 2, 4].map(i => Math.round(parseInt(h.substr(i, 2), 16) * 0.85)); }),
+  tree: TYPES.map(T => { const h = T.leaf.slice(1); return [0, 2, 4].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.85)); }),
 };
 function mapCell(cx, cy) {
   if (isWater(cx, cy)) return M_COL.water;
@@ -5135,6 +5138,8 @@ function frame(t) {
   drawJoystick();
   requestAnimationFrame(frame);
 }
+
+// ---------- startup ----------
 // The build menu reopens if it was open when the game was last saved. This runs here, after every `const` above
 // exists: opening it asks canalSpot() -> treeAt() -> campClearing(), which reads constants declared far below the
 // build section, and run from there it threw before the first frame whenever a tree cell was in reach of the player
@@ -5145,7 +5150,7 @@ refreshUI();
 if (famSize() === 0 && !state.females.some(f => f.st !== 'wild')) setTimeout(() => { if (famSize() === 0) floatText(player.x, player.y - 70, '💕 Follow a pink arrow: find a female', '#ff9ecf', 17); }, 1500);
 requestAnimationFrame(frame);
 
-// debug hook for testing
+// the strategy button (wired down here because refreshStance() reads `state`, which is declared after the strategy section)
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
 window.__beaver = { get wakeLock() { return wakeLock; }, startRescue, endRescue, get rescue() { return rescue; }, RESCUE_EVERY, RESCUE_AGGRO, damNames, damName, nameDam, inZone, holdKit, setDigging, canalArt, DIG_R, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
