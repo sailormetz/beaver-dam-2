@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797464348;
+const BUILD = 1797464224;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -5652,18 +5652,10 @@ function drawCharge(T, ph) {
   ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(fx, 0); ctx.lineTo(fx + 4, -2); ctx.stroke();
   ctx.fillStyle = Math.sin(now * 30 + ph) > 0 ? '#fff3a0' : '#ff9a3c'; ctx.beginPath(); ctx.arc(fx + 4.5, -2.5, 2 + Math.min(T, 4) * 0.25, 0, 7); ctx.fill();
 }
-// Tails go under heads (the owner's: in a formation facing down the screen, the tail of the beaver in front lay over
-// the head of the one behind, since sprites are drawn top of the screen first). So the family's beavers are drawn in
-// two parts: the shadow and tail as a sprite of their own, sorted TAIL_UNDER px further up the screen along the way
-// the beaver faces (far enough to come before the row right behind it, 26px or more away, and no further), and the
-// rest of the beaver at its own place. tailPass: 0 the whole beaver, 1 shadow and tail only, 2 all but those.
-const TAIL_UNDER = 44;
-let tailPass = 0;
-const tailY = (b, sz = 1) => b.y - Math.max(0, Math.sin(b.a)) * TAIL_UNDER * sz - 0.01;
 function drawBeaver(b, scale, tint) {
   ctx.save();
   ctx.translate(b.x, b.y);
-  if (tailPass < 2) shadow(0, 6, 20 * scale, 9 * scale, 0.25);
+  shadow(0, 6, 20 * scale, 9 * scale, 0.25);
   const bob = b.moving ? Math.sin(b.walk) * 1.5 : b.eat ? Math.sin(now * 3 + b.x * 0.05) * 1.6 : 0; // a beaver growing up in the pond bobs in the water
   ctx.translate(0, bob - 4);
   ctx.rotate(b.a);
@@ -5672,7 +5664,6 @@ function drawBeaver(b, scale, tint) {
   const body = tint || '#8b5a2b', dark = '#5e3a1a';
   // tail
   const tailWag = b.moving ? Math.sin(b.walk * 0.7) * 0.25 : 0;
-  if (tailPass < 2) {
   ctx.save(); ctx.rotate(tailWag);
   const hitBlink = (b.hitT > 0 || b.fightT > 0) && Math.floor(now * 6) % 2 === 0; // just hit, or a fighter in a fight: the tail blinks red, 3 times a second
   ctx.fillStyle = hitBlink ? '#ff2a1a' : '#4a3020';
@@ -5680,8 +5671,6 @@ function drawBeaver(b, scale, tint) {
   ctx.strokeStyle = hitBlink ? '#9a0f08' : '#3a2418'; ctx.lineWidth = 1;
   for (let i = -6; i <= 6; i += 4) { ctx.beginPath(); ctx.moveTo(-36, i); ctx.lineTo(-16, i); ctx.stroke(); }
   ctx.restore();
-  }
-  if (tailPass === 1) { ctx.restore(); return; }
   // feet
   ctx.fillStyle = dark;
   const st = b.moving ? Math.sin(b.walk) * 4 : 0;
@@ -5862,11 +5851,9 @@ function drawZombie(z) {
 }
 // One of the family (the i-th of `buddies`) in its job's size and its age's coat, with what floats over it: the nap's
 // z z z, or a health bar once it is hurt.
-const kitSc = b => (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[b.age || 0];
-function drawKitTail(b) { tailPass = 1; drawBeaver(b, kitSc(b), null); tailPass = 0; } // (the tail has its own colours: the coat doesn't matter)
 function drawKit(b, i) {
-  const age = b.age || 0, sc = kitSc(b);
-  tailPass = 2; drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]); tailPass = 0;
+  const age = b.age || 0, sc = (b.job === 'idle' ? 0.62 : b.job === 'warrior' ? 0.86 : b.job === 'archer' ? 0.82 : 0.8) * AGE_SC[age];
+  drawBeaver(b, sc, b.down ? FUR_DOWN : (AGE_FUR[b.job] || AGE_FUR.worker)[age]);
   if (b.down || (b.job !== 'idle' && napDam && !b.moving)) {
     ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#c9d6ff';
     ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + i) * 3);
@@ -6079,7 +6066,7 @@ function draw() {
     ctx.globalAlpha = 1;
   } });
   for (const d of nearDams) if (Math.abs(d.x - player.x) < VW() + 600 && Math.abs(d.y - player.y) < VH() + 600) lilySprites(d, sprites);
-  buddies.forEach((b, i) => { sprites.push({ y: tailY(b, AGE_SC[b.age || 0] / AGE_SC[0]), f: () => drawKitTail(b) }); sprites.push({ y: b.y, f: () => drawKit(b, i) }); });
+  buddies.forEach((b, i) => sprites.push({ y: b.y, f: () => drawKit(b, i) }));
   for (const m of state.females) sprites.push({ y: m.y, f: () => drawMate(m) });
   if (event && event.ev.sprites) event.ev.sprites(sprites);
   if (rescue) for (const k of rescue.kits) sprites.push({ y: k.y, f: () => { // the stranded kits: huddled, calling
@@ -6099,7 +6086,7 @@ function draw() {
   }
   const hurtFlash = now - hurtT < 0.15 ? '#d0453a' : null;
   const blink = now < invulnUntil && Math.floor(now * 12) % 2 === 0;
-  if (!blink) { sprites.push({ y: tailY(player), f: () => { tailPass = 1; drawBeaver(player, 1, hurtFlash); tailPass = 0; } }); sprites.push({ y: player.y, f: () => { tailPass = 2; drawBeaver(player, 1, hurtFlash); tailPass = 0; } }); }
+  if (!blink) sprites.push({ y: player.y, f: () => drawBeaver(player, 1, hurtFlash) });
   sprites.sort((a, b) => a.y - b.y);
   for (const s of sprites) s.f();
 
