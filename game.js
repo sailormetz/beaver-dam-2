@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797462710;
+const BUILD = 1797462853;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3765,7 +3765,7 @@ function archerAI(b, dt) {
 // A stick does demoDmg() × its age; see blastAt for the spill. In Defensive and Retreat they hold their ranks and
 // blast nothing; in a dam they nap with everyone else. They have a worker's health (BUDDY_HP) and no way to fight.
 const DEMO_RANGE = 120, DEMO_CD = 4, DEMO_SEEK = 150, DEMO_FLY = 0.55; // DEMO_SEEK: a block is taken, and left, at 150px (8 m) from you, a third of the workers' 24 m leash (the owner's, so the crew is easy to steer; it was 190)
-const DEMO_LEAVE = 280; // the block being worked is kept until it is this far from you: 15 m (the owner's, so you can stray without pulling the crew off)
+const DEMO_LEAVE = 373; // the block being worked is kept until it is this far from you: 20 m (the owner's; 15 m at first, so you can stray without pulling the crew off)
 const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the workers' leash (keep it above DEMO_SEEK)
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
