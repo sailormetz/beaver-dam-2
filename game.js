@@ -3976,7 +3976,7 @@ function update(dt) {
 
 // ---------- drawing ----------
 function drawTree(t, x, y, alpha, hitAgo) {
-  const T = t.cx !== undefined ? treeLook(t) : TYPES[t.t], r = T.r;
+  const T = treeLook(t), r = T.r;
   let wob = 0;
   if (hitAgo < 0.15) wob = Math.sin(hitAgo * 80) * 2.5 * (1 - hitAgo / 0.15);
   ctx.save();
@@ -4033,7 +4033,7 @@ function drawTree(t, x, y, alpha, hitAgo) {
     ctx.beginPath(); ctx.arc(-r * 0.25, cy0 - r * 0.35, r * 0.3, 0, 7); ctx.fill();
     if (T.snow) { ctx.fillStyle = '#f4f8fb'; ctx.beginPath(); ctx.ellipse(0, cy0 - r * 0.6, r * 0.55, r * 0.22, 0, 0, 7); ctx.fill(); }
   }
-  if (alpha === 1 && t.cx !== undefined && hasNest(t)) {
+  if (alpha === 1 && hasNest(t)) {
     const nx = r * 0.5, ny = -th + 2;
     ctx.strokeStyle = '#4a3526'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(nx, ny - 10); ctx.lineTo(nx, ny - 4); ctx.stroke();
@@ -4077,7 +4077,7 @@ function drawCliff(cx, cy) {
   ctx.fillStyle = ROCK[Math.floor(hash(cx, cy, 51) * ROCK.length)];
   const bot = sB ? CELL + 1 : CELL - H;
   ctx.beginPath();
-  ctx.roundRect(x + l - (w ? 1 : 0), y + t - (n ? 1 : 0) - (n ? 0 : 0), CELL - l - r + (w ? 1 : 0) + (e ? 1 : 0), bot - t + (n ? 1 : 0), [n || w ? 0 : 8, n || e ? 0 : 8, 0, 0]);
+  ctx.roundRect(x + l - (w ? 1 : 0), y + t - (n ? 1 : 0), CELL - l - r + (w ? 1 : 0) + (e ? 1 : 0), bot - t + (n ? 1 : 0), [n || w ? 0 : 8, n || e ? 0 : 8, 0, 0]);
   ctx.fill();
   const snowA = Math.min(1, biome(cx, cy).N * 1.6);
   if (snowA > 0.05) {
@@ -4106,8 +4106,8 @@ function drawWolf(w) {
   ctx.beginPath(); ctx.ellipse(0, 6, 24, 9, 0, 0, 7); ctx.fill();
   ctx.translate(0, -6);
   ctx.rotate(w.a);
-  const st = Math.sin(w.walk) * 5, lunge = w.lungeT > 0 ? 1.12 : 1;
-  ctx.scale(lunge, 1 / lunge);
+  const st = Math.sin(w.walk) * 5;
+  ctx.scale(1, 1); // the lunge used to stretch the wolf here; wolves don't lunge any more
   // legs
   ctx.fillStyle = K.dark;
   ctx.fillRect(-14 + st, -11, 6, 4); ctx.fillRect(-14 - st, 7, 6, 4);
@@ -4156,16 +4156,14 @@ function drawEagle(e) {
   // wings: wide and slow when soaring, flapping when hunting, tucked in a dive
   const tuck = e.st === 'dive' ? 0.45 : 1;
   const flap = e.st === 'circle' ? Math.sin(e.flap * 1.5) * 0.12 : Math.sin(e.flap * 11) * 0.35;
-  const body = e.hurt > 0 ? '#e8e0d0' : '#5a3b1f';
+  const body = e.hurt > 0 ? '#e8e0d0' : '#5a3b1f', span = 34 * tuck;
   for (const side of [-1, 1]) {
-    const span = 34 * tuck * (1 + flap * side * 0);
+    const tip = side * span * (1 - flap), rear = side * span * 0.95 * (1 - flap); // the wing's leading and trailing tips
     ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.moveTo(6, 0); ctx.lineTo(-2, side * span * (1 - flap)); ctx.lineTo(-12, side * span * 0.95 * (1 - flap));
-    ctx.lineTo(-10, side * 6); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-2, tip); ctx.lineTo(-12, rear); ctx.lineTo(-10, side * 6); ctx.closePath(); ctx.fill();
     // dark flight feathers
     ctx.fillStyle = '#3a2410';
-    ctx.beginPath(); ctx.moveTo(-2, side * span * (1 - flap)); ctx.lineTo(-12, side * span * 0.95 * (1 - flap)); ctx.lineTo(-8, side * span * 0.6 * (1 - flap)); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-2, tip); ctx.lineTo(-12, rear); ctx.lineTo(-8, side * span * 0.6 * (1 - flap)); ctx.closePath(); ctx.fill();
   }
   // tail
   ctx.fillStyle = '#f2eee0';
@@ -4220,12 +4218,11 @@ function drawCampGround(c) {
   ctx.strokeStyle = '#4a2c14'; ctx.lineWidth = 5; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(c.x - 11, c.y - 6); ctx.lineTo(c.x + 11, c.y + 6); ctx.moveTo(c.x - 11, c.y + 6); ctx.lineTo(c.x + 11, c.y - 6); ctx.stroke();
   ctx.lineCap = 'butt';
-  if (c.hunters.length) { // burning
-    const f = 1 + Math.sin(now * 13) * 0.12 + Math.sin(now * 7.3) * 0.08;
-    ctx.fillStyle = '#ff7a1f'; ctx.beginPath(); ctx.ellipse(c.x, c.y - 6 * f, 10 * f, 13 * f, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.ellipse(c.x, c.y - 4 * f, 5.5 * f, 8 * f, 0, 0, 7); ctx.fill();
-    if (Math.random() < 0.15) parts.push({ x: c.x + (Math.random() - .5) * 8, y: c.y - 14, vx: (Math.random() - .5) * 20, vy: -50, life: 0.7, t: 0, c: '#ffb347', s: 2 });
-  } else { ctx.fillStyle = '#555'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 9, 6, 0, 0, 7); ctx.fill(); }
+  // the fire: always burning, since a camp is razed (taken out of `camps`) with its last hunter
+  const f = 1 + Math.sin(now * 13) * 0.12 + Math.sin(now * 7.3) * 0.08;
+  ctx.fillStyle = '#ff7a1f'; ctx.beginPath(); ctx.ellipse(c.x, c.y - 6 * f, 10 * f, 13 * f, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.ellipse(c.x, c.y - 4 * f, 5.5 * f, 8 * f, 0, 0, 7); ctx.fill();
+  if (Math.random() < 0.15) parts.push({ x: c.x + (Math.random() - .5) * 8, y: c.y - 14, vx: (Math.random() - .5) * 20, vy: -50, life: 0.7, t: 0, c: '#ffb347', s: 2 });
 }
 function drawTent(c) {
   const x = c.x - 6, y = c.y - 58;
@@ -4357,14 +4354,12 @@ function drawBeaver(b, scale, tint) {
   // body
   ctx.fillStyle = body;
   ctx.beginPath(); ctx.ellipse(-2, 0, 18, 13, 0, 0, 7); ctx.fill();
-  if (b.logs) {
-    for (let i = 0; i < b.logs; i++) {
-      const lx = -8 + (i % 2) * 6, ly = -9 + (i % 4) * 5.5 - (i >= 4 ? 2 : 0);
-      ctx.fillStyle = i >= 4 ? '#7a4b25' : '#8b5a2b';
-      ctx.fillRect(lx - 3, ly - 2, 14, 4.5);
-      ctx.fillStyle = '#e1b77e';
-      ctx.beginPath(); ctx.ellipse(lx + 11, ly + 0.2, 1.6, 2.3, 0, 0, 7); ctx.fill();
-    }
+  for (let i = 0; i < b.logs; i++) { // a worker's load: up to 4 logs on its back (b.logs)
+    const lx = -8 + (i % 2) * 6, ly = -9 + i * 5.5;
+    ctx.fillStyle = '#8b5a2b';
+    ctx.fillRect(lx - 3, ly - 2, 14, 4.5);
+    ctx.fillStyle = '#e1b77e';
+    ctx.beginPath(); ctx.ellipse(lx + 11, ly + 0.2, 1.6, 2.3, 0, 0, 7); ctx.fill();
   }
   // head
   const hx = 15 + b.chomp * 3;
@@ -4413,8 +4408,8 @@ function drawBeaver(b, scale, tint) {
       if (b.logs) for (let i = 0; i < 3; i++) { ctx.fillStyle = '#9c6a3a'; ctx.beginPath(); ctx.roundRect(-66, -9 + i * 7, 22, 5, 2.5); ctx.fill(); ctx.fillStyle = '#e1b77e'; ctx.beginPath(); ctx.arc(-45, -6.5 + i * 7, 2, 0, 7); ctx.fill(); }
     }
     if (cT >= 1 && cT <= 3) { // flint hatchet, bronze axe, iron axe: a longer haft and a bigger, brighter head each time
-      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4 + ex, 15); ctx.lineTo([0, 22, 26, 30][cT] + ex, 15); ctx.stroke();
-      const hx2 = [0, 22, 26, 30][cT] + ex;
+      const hx2 = [0, 22, 26, 30][cT] + ex; // where the haft ends and the head sits
+      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4 + ex, 15); ctx.lineTo(hx2, 15); ctx.stroke();
       ctx.fillStyle = ['', '#5a5a62', '#c98a3c', '#c9d2dc'][cT];
       ctx.beginPath(); ctx.moveTo(hx2 - 3, 15); ctx.lineTo(hx2 + 3, [0, 8, 6.5, 5][cT]); ctx.lineTo(hx2 + [0, 6, 7.5, 9][cT], 12); ctx.lineTo(hx2 + 3, 16); ctx.closePath(); ctx.fill();
     } else if (cT === 4 || cT === 5) { // bow saw, crosscut saw
@@ -4435,15 +4430,13 @@ function drawBeaver(b, scale, tint) {
     band('#d0453a'); // the warriors' red headband
     const ex = (b.jab || 0) * 14;
     ctx.lineCap = 'round';
-    {
-      // sharpened stick (short, just a point), wooden spear (fire-hardened tip), flint spear, bronze spear, then pikes (longer, bright head)
-      const tipX = sT >= 4 ? 38 : sT === 0 ? 24 : 30;
-      ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(-18 + ex, 15); ctx.lineTo(tipX + ex, 15); ctx.stroke();
-      ctx.fillStyle = ['#7a4b25', '#5e3a1a', '#4a4a55', '#c98a3c', '#dfe6ee', '#dfe6ee', '#dfe6ee'][sT];
-      const hw = sT === 0 ? 1.6 : 4, hl = sT === 0 ? 7 : sT >= 4 ? 15 : 11;
-      ctx.beginPath(); ctx.moveTo(tipX - 1 + ex, 15 - hw); ctx.lineTo(tipX + hl + ex, 15); ctx.lineTo(tipX - 1 + ex, 15 + hw); ctx.closePath(); ctx.fill();
-    }
+    // sharpened stick (short, just a point), wooden spear (fire-hardened tip), flint spear, bronze spear, then pikes (longer, bright head)
+    const tipX = sT >= 4 ? 38 : sT === 0 ? 24 : 30;
+    ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-18 + ex, 15); ctx.lineTo(tipX + ex, 15); ctx.stroke();
+    ctx.fillStyle = ['#7a4b25', '#5e3a1a', '#4a4a55', '#c98a3c', '#dfe6ee', '#dfe6ee', '#dfe6ee'][sT];
+    const hw = sT === 0 ? 1.6 : 4, hl = sT === 0 ? 7 : sT >= 4 ? 15 : 11;
+    ctx.beginPath(); ctx.moveTo(tipX - 1 + ex, 15 - hw); ctx.lineTo(tipX + hl + ex, 15); ctx.lineTo(tipX - 1 + ex, 15 + hw); ctx.closePath(); ctx.fill();
   }
   if (b.job === 'archer') {
     // Garb tier shows as a cloak over the back and a hood (green at first, so archers never look like the
@@ -4784,10 +4777,8 @@ function draw() {
   for (const e of eagles) drawEagle(e);
   drawStormFx();
   for (let i = booms.length - 1; i >= 0; i--) {
-    const k = (now - booms[i].t0) / 0.5;
+    const B = booms[i], BR = B.r, k = (now - B.t0) / 0.5;
     if (k >= 1) { booms.splice(i, 1); continue; }
-    const B = booms[i];
-    const BR = B.r || BLAST_R;
     ctx.fillStyle = `rgba(255,220,120,${0.85 * (1 - k)})`; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.3 + k * BR * 1.3, 0, 7); ctx.fill();
     ctx.strokeStyle = `rgba(255,140,40,${1 - k})`; ctx.lineWidth = 6 * (1 - k) + 1; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.4 + k * BR * 1.6, 0, 7); ctx.stroke();
   }
