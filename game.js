@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797451638;
+const BUILD = 1797451877;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -974,7 +974,7 @@ const famSize = () => { let n = growing.length * GROW_N; for (const j of JOBS) n
 // population. b.age: 0 kit, 1 teen, 2 adult.
 // Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage (chop, jab, shot,
 // blast) and load. Both were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
-const GROW_N = 4, AGE_X = [1, 1.5, 2.25], AGE_HP = [1, 2.5, 6.25];
+const GROW_N = 4, AGE_X = [1, 1.5, 2], AGE_HP = [1, 2.5, 6.25];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
 // shot, a demolition beaver's throw). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner
 // added it to make growing up more worth it; with it, 4 kits → 1 teen keeps 1.5 × 1.25 / 4 = 47% of their output,
