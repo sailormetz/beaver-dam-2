@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797454360;
+const BUILD = 1797454780;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3261,10 +3261,23 @@ const heading = () => fanA === null ? player.a : fanA; // the way the family fac
 // Nothing to fight or blast: walk to its place in the ranks, and once there turn to face the way you face. The
 // farther it has dropped behind its place, the faster it runs (up to 1.7×), so the ranks keep up with you.
 // far: the 1.6× every fighter gets when it is more than 350px from you.
+// How near its place a following beaver must be to stand still. A beaver at rest only sets off once its place is
+// FOLLOW_START px away, but one already walking keeps on until it is right on it. (With one threshold a beaver
+// caught its moving place, stood for a frame while the place moved on, and set off again: it stopped on one frame
+// in every four or five while you walked, which the owner saw as a jitter, as if the herd kept bumping together.)
+const FOLLOW_START = 6, FOLLOW_STOP = 0.6;
+const followStop = b => b.moving ? FOLLOW_STOP : FOLLOW_START;
+// walk to its place in a formation, turning smoothly (kitWalk alone snaps to face each step, and a beaver right on
+// its place takes very short steps whose direction swings as the formation turns)
+function followTo(b, tx, ty, sp, dt) {
+  const a0 = b.a;
+  kitWalk(b, tx, ty, sp, dt, followStop(b));
+  if (b.moving) b.a = a0 + angTo(a0, b.a) * Math.min(1, 12 * dt);
+}
 function holdRank(b, dt, far) {
   const [tx, ty, ha] = escortSpot(b);
   const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
-  kitWalk(b, tx, ty, SPEED * far * (1 + 0.7 * lag), dt, 6);
+  followTo(b, tx, ty, SPEED * far * (1 + 0.7 * lag), dt);
   if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
 }
 // a fighter or demolition beaver that has been left far behind turns up beside you
@@ -4385,7 +4398,7 @@ function workerAI(b, dt, fan) {
     if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
     const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
     if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, SPEED * 1.3, dt, 50); else b.moving = false; }
-    else if (ds > 6) kitWalk(b, slot.x, slot.y, SPEED * (1 + Math.min(1, ds / 70)), dt, 4);
+    else if (ds > followStop(b)) followTo(b, slot.x, slot.y, SPEED * (1 + Math.min(1, ds / 70)), dt);
     else { b.moving = false; b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); }
     return;
   }
