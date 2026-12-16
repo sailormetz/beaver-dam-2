@@ -344,9 +344,9 @@ function refreshStance() {
 // ignored anything more than ~60px behind you: trees right beside you were left standing while the crew idled, so
 // the owner asked for more. FAN_BACK is how far behind you a standing crew will now reach. FAN_LEASH must stay
 // above FAN_REACH_IDLE, or a worker drops the tree it has just picked.
-const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 170, FAN_REACH_IDLE = 300, FAN_LEASH = 400, FAN_BACK = 150; // FAN_HALF: half the fan's angle (109°)
+const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 170, FAN_REACH_IDLE = 300, FAN_LEASH = 364, FAN_BACK = 150; // FAN_HALF: half the fan's angle (109°)
 // FAN_LEASH: a worker stays on its tree until the tree is more than FAN_LEASH + the fan's radius from you, in any
-// direction. It was 340, and a walking player's crew also dropped any tree about 70px behind them (the "past" rule,
+// direction: 448px = 24 m with one ring of workers (the owner's number). It was 340, and a walking player's crew also dropped any tree about 70px behind them (the "past" rule,
 // gone): the owner asked for it larger and more generous, since Natural is the stance for when nothing threatens.
 // FAN_RINGS draws a measured line from the player to each beaver (a test aid, like THREAT_RINGS): false hides them.
 const FAN_RINGS = true;
@@ -954,7 +954,7 @@ function drawThreatRings() {
 }
 // A line from the player to every beaver, with the distance between them written along it, in metres (M_PER_CELL,
 // the same metres as the HUD and the dam arrows). A test aid the owner asked for, to judge how far the family
-// ranges (a worker leaves its tree once the TREE is more than FAN_LEASH + the fan's radius from the player: 26 m
+// ranges (a worker leaves its tree once the TREE is more than FAN_LEASH + the fan's radius from the player: 24 m
 // with one ring). It replaced circles round the player and the fan spots. Drawn over the sprites so trees don't hide it.
 function drawFanRings() {
   if (!FAN_RINGS || !buddies.length) return;
@@ -2281,9 +2281,14 @@ function biteBeaver(w, t) {
   hurtBeaver(t, Math.round(WOLF_DMG * WOLF_KINDS[w.k || 0].dmg), w);
 }
 // src: whoever did it (not used now; callers still pass it)
+// A hit beaver's tail blinks red for HIT_T seconds, and each new hit restarts the count (b.hitT). The owner's: with a
+// long leash a worker can be bitten out of sight, so the blink is the alarm, and a worker that's been hit leaves
+// its tree and runs back to its place in the fan until the blinking stops (a hauling one keeps running to its dam).
+const HIT_T = 5;
 function hurtBeaver(t, amt, src) {
   if (t === player) { hurtPlayer(amt); return; }
   t.hp -= amt;
+  t.hitT = HIT_T; // its tail blinks red, and a worker runs back to its place in the fan (every hit restarts it)
   floatText(t.x, t.y - 26, '-' + amt, '#ff5a4a', 14);
   if (t.job === 'archer' && src) t.backT = ARCHER_BACK;
   if (t.hp <= 0) killKit(t);
@@ -3825,6 +3830,7 @@ function update(dt) {
   // family: kits rest at home, workers chop and haul, warriors and archers fight, demolition beavers blast cliffs. You only lead.
   updateNap();
   const fan = fanNow = workFan(dt);
+  for (const b of buddies) if (b.hitT > 0) b.hitT -= dt;
   for (const b of buddies) {
     if (b.carry > 0) {
       const dd = damAt(b.x, b.y);
@@ -3887,10 +3893,10 @@ function update(dt) {
     if (b.target) {
       // drop a tree that's felled or that you've left far behind
       const tx = b.target.x - player.x, ty = b.target.y - player.y;
-      if (state.felled.has(b.target.key) || Math.hypot(tx, ty) > FAN_LEASH + fan.r) { b.target = null; b.pickT = 0; } // look for the next one at once, no step back first
+      if (state.felled.has(b.target.key) || b.hitT > 0 || Math.hypot(tx, ty) > FAN_LEASH + fan.r) { b.target = null; b.pickT = 0; } // look for the next one at once, no step back first
     }
     // (while you walk, a worker that's well out of place gets back to its spot before it starts another tree)
-    if (!b.target && !(player.moving && ds > 90) && (b.pickT = (b.pickT || 0) - dt) <= 0) {
+    if (!b.target && !(b.hitT > 0) && !(player.moving && ds > 90) && (b.pickT = (b.pickT || 0) - dt) <= 0) {
       b.pickT = 0.2 + Math.random() * 0.15;
       if (b.skip && b.skip.size > 40) b.skip.clear();
       // the nearest tree to its spot that nobody has yet; failing that, lend a tooth on a neighbour's
@@ -4346,9 +4352,10 @@ function drawBeaver(b, scale, tint) {
   // tail
   const tailWag = b.moving ? Math.sin(b.walk * 0.7) * 0.25 : 0;
   ctx.save(); ctx.rotate(tailWag);
-  ctx.fillStyle = '#4a3020';
+  const hitBlink = b.hitT > 0 && Math.floor(b.hitT * 6) % 2 === 0; // just hit: the tail blinks red, 3 times a second
+  ctx.fillStyle = hitBlink ? '#ff2a1a' : '#4a3020';
   ctx.beginPath(); ctx.ellipse(-26, 0, 13, 9, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#3a2418'; ctx.lineWidth = 1;
+  ctx.strokeStyle = hitBlink ? '#9a0f08' : '#3a2418'; ctx.lineWidth = 1;
   for (let i = -6; i <= 6; i += 4) { ctx.beginPath(); ctx.moveTo(-36, i); ctx.lineTo(-16, i); ctx.stroke(); }
   ctx.restore();
   // feet
