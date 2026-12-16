@@ -8,7 +8,7 @@ This began as a rework of the first version of the game, which is still at https
 
 This page describes the game as it plays today. Where it's headed (more units, buildings, enemies and things to find out in the wild) is in [DESIGN.md](DESIGN.md), and a good deal here will change on the way.
 
-- Desktop: WASD / arrows to walk, 1 / 2 to buy Chop / Haul, 3 Blast, 4 / 5 the warriors' Weapon / Armor, 6 Grow the Dam, 7 / 8 the archers' Weapon / Armor, 9 Your Health, Q / E / R / T to make a free kit a worker / warrior / archer / demolition beaver, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
+- Desktop: WASD / arrows to walk, 1 / 2 to buy Chop / Haul, 3 Blast, 4 / 5 the warriors' Weapon / Armor, 6 Grow the Dam, 7 / 8 the archers' Weapon / Armor, 9 Your Health, 0 the workers' Health, Q / E / R / T to make a free kit a worker / warrior / archer / demolition beaver, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
 - Phone: hold & drag anywhere to steer.
 - 📊 **Tallies**: under the tree and family counts, the HUD keeps a running count of ☠️ enemies killed (wolves, zombies, hunters, eagles, storm beasts and wasps, by anyone: fighters or lightning) and 🪦 beavers lost (every kit that dies). They're saved with your game.
 - 🗺️ **Map**: the round dam button above the ? (or M) opens a big overhead map: the river, your canals and ponds, every dam with its level, cliffs, and where the forest still stands versus where you've cleared it. Drag to pan, pinch (or scroll) or use −/+ to zoom, 🎯 to jump back to yourself. The game pauses while it's open.
@@ -41,11 +41,14 @@ Every job has its own ladders, and every ladder is the same shape: **7 tiers of 
 |---|---|---|---|---|---|---|---|
 | 🪓 **Chop** (workers) | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw |
 | 🧺 **Haul** (workers) | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart |
+| 🧥 **Health** (workers) | Fur | Thick coat | Work vest | — | — | — | — |
 | 🗡️ **Weapon** (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
 | 🛡️ **Armor** (warriors) | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate |
 | 🏹 **Weapon** (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
 | 🧣 **Armor** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
 | 🧨 **Blast** (demolition) | Firecracker | Dynamite stick | Twin sticks | Dynamite bundle | Powder keg | Nitro flask | Nitro barrel |
+
+**The workers' Health ladder is the short one: 3 tiers only.** A worker has 100 health in Fur, 200 in a Thick coat and 400 in a Work vest, and each of the 5 levels adds 10% of that (150, 300 and 600 at 5/5), before maturity. It costs what Chop costs: 100, 150, 225, 338, 507, then 1,800 for the Thick coat (levels 540 to 2,734) and 10,800 for the Work vest (levels 3,240 to 16,403); 59,770 in all. Free kits and demolition beavers stay at 100.
 
 **Every level adds 10% of what its tool starts with**, so a tool at 5/5 is one and a half times as good as when it was new (teeth chop 1, then 1.1, 1.2 … 1.5; the flint hatchet 3, 3.3 … 4.5).
 

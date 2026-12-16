@@ -249,7 +249,7 @@
     <li>🪓 Workers fan out in front of you and chop what's there, then haul the wood to the nearest dam. Fighters guard you: 🗡️ warriors are tough, 🏹 archers hit hard from range but are frail</li>
     <li>The button at the bottom centre sets their strategy, one tap at a time: 🌿 Natural (work and fight) → 🛡️ Defensive (workers stop and pack in behind you; fighters fight) → 🏃 Retreat (everyone to you, no fighting)</li>
     <li>🦫 🛠️ Inside a dam's ring two buttons appear above Build: <b>Family</b><span class="desk"> (G)</span> to give free kits a job and grow them up, and <b>Upgrades</b><span class="desk"> (U)</span> for their tools. Each tool has 5 levels, then comes a new tool (teeth → flint hatchet → bronze axe → iron axe) and costs far more than the small ones between. The 🔒 tools need resources that aren't in the game yet</li>
-    <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×2.5 health and ×1.5 damage and load each time, and they act faster: teens 1.25×, adults 1.5×). A teen costs 🪵2,000 and an adult 🪵8,000, and the four spend 6 minutes in the dam's lily pond first, eating lilies under a countdown. It frees room for more kits and can't be undone</li>
+    <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×2.5 health each time; damage and load ×1.5 for a teen, ×2 for an adult; and they act faster: teens 1.25×, adults 1.5×). A teen costs 🪵2,000 and an adult 🪵8,000, and the four spend 6 minutes in the dam's lily pond first, eating lilies under a countdown. It frees room for more kits and can't be undone</li>
     <li>🧨 Only demolition beavers get through cliffs: they blast any cliff near you with dynamite. Workers can't</li>
     <li>💕 More kits: find females (faint pink arrows) and lead as many home as you like. Each needs spare room for her kit; 2 more can wait at the dam until there's room, and any beyond that go back to the wild</li>
     <li>🌳 The woods around home are safe: no enemy ever appears within about 40 cells of the home dam. The danger starts farther out</li>
@@ -261,7 +261,7 @@
     <li>🌩️ every 7th day a storm hits the biome you're in for 60 seconds: ❄️ blizzard (wolverines), ⛈️ thunder (bears), 🌫️ flood &amp; fog (gators), 🌬️ wind (raccoons). Walk out of the biome to escape it</li> -->
     <li>🧟 zombie hordes rise at night: slow but tough</li>
     <li>🗺️ the dam button above ? opens the map<span class="desk"> (or M)</span>: drag to pan, pinch<span class="desk"> or scroll</span> to zoom</li>
-    <li class="desk">Keys: Q/E/R/T worker/warrior/archer/demolition · 1/2 upgrade Chop/Haul · 3 Blast · 4/5 warriors' Weapon/Armor · 6 dam · 7/8 archers' Weapon/Armor · F strategy · M map · B build · C canal · V dam · N nursery</li>
+    <li class="desk">Keys: Q/E/R/T worker/warrior/archer/demolition · 1/2 upgrade Chop/Haul · 0 workers' Health · 3 Blast · 4/5 warriors' Weapon/Armor · 6 dam · 7/8 archers' Weapon/Armor · F strategy · M map · B build · C canal · V dam · N nursery</li>
   </ul>
   <button id="restart">🔄 Restart game</button>
 </div>
@@ -272,7 +272,7 @@
 // then keeps that pair for ten minutes and through tab restores. If they differ: reload fresh (a new address, so the
 // phone's cache is skipped), every few seconds, up to MAX times; after that run whatever came (__pageV = 0).
 (function () {
-  var V = 1797451877, KEY = 'db2_vtry', MAX = 8, tries = 0;
+  var V = 1797452142, KEY = 'db2_vtry', MAX = 8, tries = 0;
   try { tries = +sessionStorage.getItem(KEY) || 0; } catch (e) {}
   window.__pageV = tries < MAX ? V : 0;
   function ok() {

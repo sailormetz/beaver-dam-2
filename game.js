@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797451877;
+const BUILD = 1797452142;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -774,6 +774,10 @@ const TRACKS = [
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
   { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 75, up: 1800,
     tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
+  // Workers' health (the owner's): a modest ladder of 3 tiers only, 100 / 200 / 400 health (W_HP), 5 levels of 10% each
+  // as everywhere. Prices are Chop's (my choice: the owner gave none).
+  { id: 'coat', job: 'worker', ic: '🧥', nm: 'Health', base: 80, g1: 1.5, up: 1800,
+    tiers: [['🦫', 'Fur'], ['🧥', 'Thick coat'], ['🦺', 'Work vest']] },
   // The fighters' four ladders follow Chop's formula exactly (the owner's rule): stats double each tier, a level adds
   // 10%, tier 1 levels rise 1.5x in price, later tiers start at 30% of the step and rise 1.5x. The owner's prices:
   // the first level 500 (base 400 x UP_X) and the step to tier 2 5,000, the same for weapons and armor.
@@ -793,7 +797,8 @@ const TRACKS = [
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
 // Rock track; Blast took its place (the key that breaks cliffs), so 9 is unused
-const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb', 'heart'];
+const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb', 'heart', 'coat']; // the tenth is the 0 key
+const keyOf = id => (HOTKEYS.indexOf(id) + 1) % 10;
 const TIER_R = 6; // each tier step costs this many times the one before (8 until the owner cut it)
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
 const trackMax = id => Math.min(TR[id].tiers.length, WOOD_TIERS) * TIER_N - 1;  // the last level you can buy: tier 5 (WOOD_TIERS), 5/5
@@ -819,6 +824,7 @@ const trackCost = (id, l = state.lv[id]) => {
   return Math.ceil(T ? tierUpCost(id, T - 1) * LV_START * Math.pow(LV_G, step) : UP_X * t.base * Math.pow(t.g1 || TRACK_G, step));
 };
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
+const W_HP = [100, 200, 400], workerHp = (l = state.lv.coat) => { l = handLv('coat', l); return Math.round(W_HP[Math.floor(l / TIER_N)] * (1 + 0.1 * (l % TIER_N))); }; // a worker's health by its Health ladder (W_HP[0] is BUDDY_HP)
 // What a level is worth, on every ladder: LV_X (10%) of the tier's starting value, added each level (not compounded),
 // so a tier at 5/5 is 1.5x its start: Chop goes 1, 1.1 ... 1.5, then 2, 2.2 ... 3. The owner's rule; it was 15% compounding
 // (2x a tier), which made cheap levels far too strong.
@@ -921,7 +927,7 @@ const cost = u => u.id === 'dam' ? damGrowCost(curDam()) : heartCost(state.lv.he
 
 const state = {
   wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
-  lv: { chop: 0, haul: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0, heart: 0 }, // track levels (TRACKS) plus the home dam and your health's tier
+  lv: { chop: 0, haul: 0, coat: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0, heart: 0 }, // track levels (TRACKS) plus the home dam and your health's tier
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
   // Weather is switched off for now (the owner asked: disabled, not deleted). Set WEATHER_ON to true to bring storms
@@ -1459,7 +1465,7 @@ keepAwake();
 
 if (isCliff(Math.floor(state.px / CELL), Math.floor(state.py / CELL))) { state.px = (START_CX + 0.5) * CELL; state.py = 0.5 * CELL; }
 const player = { x: state.px, y: state.py, a: 0, moving: false, chomp: 0, walk: 0, hp: state.hp }; // chomp stays 0: drawBeaver reads it on every beaver
-const maxHpOf = b => Math.round((b.job === 'warrior' ? armorHp() : b.job === 'archer' ? garbHp() : BUDDY_HP) * ageHp(b));
+const maxHpOf = b => Math.round((b.job === 'warrior' ? armorHp() : b.job === 'archer' ? garbHp() : b.job === 'worker' ? workerHp() : BUDDY_HP) * ageHp(b));
 function newKit(job, x, y, age = 0) {
   const b = { job, age, hp: 0, down: false, carry: 0, logs: 0, x, y, a: Math.random() * 7, target: null, chompT: Math.random(), chomp: 0, jab: 0, jabCd: 0, walk: 0, moving: false };
   b.hp = maxHpOf(b);
@@ -1540,7 +1546,7 @@ window.addEventListener('keydown', e => {
   if (k === 'm' || (e.key === 'Escape' && mapOpen)) { setMap(!mapOpen); return; }
   if (mapOpen) return;
   keys[k] = true;
-  const hk = HOTKEYS[parseInt(e.key, 10) - 1];
+  const hk = /^\d$/.test(e.key) ? HOTKEYS[(+e.key + 9) % 10] : undefined;
   const hu = hk && UPS.find(u => u.id === hk);
   if (hu) buy(hu); else if (hk) buyTrack(hk);
   if (e.key === 'Escape' && panelOpen()) { setPanel(true); return; }
@@ -1608,8 +1614,8 @@ function refreshStats() {
   const A3 = f => [0, 1, 2].map(a => f({ age: a }, a));
   const c = chopHand(), R = blastReach();
   const units = [
-    ['worker', '🪓 Workers', `${TR.chop.tiers[tierOf('chop')][1]} ${stepOf('chop')}/${TIER_L} · ${TR.haul.tiers[tierOf('haul')][1]} ${stepOf('haul')}/${TIER_L}`, [
-      ['Health', A3(b => Math.round(BUDDY_HP * ageHp(b)))],
+    ['worker', '🪓 Workers', `${TR.chop.tiers[tierOf('chop')][1]} ${stepOf('chop')}/${TIER_L} · ${TR.haul.tiers[tierOf('haul')][1]} ${stepOf('haul')}/${TIER_L} · ${TR.coat.tiers[tierOf('coat')][1]} ${stepOf('coat')}/${TIER_L}`, [
+      ['Health', A3(b => Math.round(workerHp() * ageHp(b)))],
       ['Chop a swing' + (c.n > 1 ? ` (${c.n} trees)` : ''), A3(b => n1(c.dmg * ageX(b)))],
       ['A swing every', A3(b => sec(c.cd / ageSpd(b)))],
       ['Chop a second', A3(b => n1(c.dmg * ageX(b) * ageSpd(b) / c.cd))],
@@ -1681,6 +1687,7 @@ function trackDesc(id, l) {
   const T = tierOf(id, l);
   if (id === 'chop') { const c = chopHand(l); return `${dmgStr(c.dmg)} dmg a swing${c.n > 1 ? ` · ${c.n} trees at once` : ''}${c.cd < 0.4 ? ' · fast' : ''}`; }
   if (id === 'haul') return `each worker carries ${fmt(kitCap(l))}`;
+  if (id === 'coat') return `workers have ${workerHp(l)} HP`;
   if (id === 'arms') return `jab ${spearDmg(l)} dmg`;
   if (id === 'armor') return `warriors have ${armorHp(l)} HP`;
   if (id === 'bow') return `${T ? 'arrow' : 'stone'} ${bowDmg(l)} dmg, from range`;
@@ -1692,7 +1699,7 @@ const trackCards = TRACKS.map(tr => {
   el.className = 'tCard';
   el.innerHTML = `<div class="tTop"><span class="tIc"></span><div class="tTx"><b class="tNm"></b><div class="tNow"></div></div><b class="tLv"></b></div>
     <div class="tLadder"></div><div class="tPips">${'<i></i>'.repeat(TIER_L)}</div>
-    <button class="up tBuy"><span class="ic">⬆</span><span><div class="nm"></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(tr.id) + 1}]</div></span></button>`;
+    <button class="up tBuy"><span class="ic">⬆</span><span><div class="nm"></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${keyOf(tr.id)}]</div></span></button>`;
   const q = sel => el.querySelector(sel), $buy = q('.tBuy');
   $buy.onclick = () => buyTrack(tr.id);
   ({ worker: secWork, warrior: secFight, archer: secArch, demo: secDemo })[tr.job].appendChild(el);
@@ -1774,7 +1781,7 @@ function refreshTracks(safeNow) {
 const btns = UPS.map(u => {
   const b = document.createElement('button');
   b.className = 'up';
-  b.innerHTML = `<span class="ic">${u.ic}</span><span><div class="nm">${u.nm} <span class="lv"></span></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(u.id) + 1}]</div></span>`;
+  b.innerHTML = `<span class="ic">${u.ic}</span><span><div class="nm">${u.nm} <span class="lv"></span></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${keyOf(u.id)}]</div></span>`;
   b.onclick = () => buy(u);
   (u.id === 'dam' ? secDam : secYou).appendChild(b);
   return { u, b, $lv: b.querySelector('.lv'), $ds: b.querySelector('.ds'), $cost: b.querySelector('.cost') };
@@ -4460,6 +4467,7 @@ function update(dt) {
     b.logs = !(b.carry > 0) ? 0 : Math.max(1, Math.ceil(Math.min(1, b.carry / capOf(b)) * 4));
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
+    if (b.hp > MX) b.hp = MX; // (a worker with a Health tier that changes job)
     if (dd) b.hp = Math.min(MX, b.hp + 25 * floodHeal(b.x, b.y) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
@@ -5919,7 +5927,7 @@ window.__beaver = {
   // the world: trees, terrain, paths, wasp nests
   TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, nestCell, wasps, DENSITY, DENSITY_KM2, homes, homeSize, homeSite, homeGen, homeResting, homeCleared,
   // upgrades
-  HEART_TIERS, maxHp, heartCost, TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
+  HEART_TIERS, maxHp, heartCost, workerHp, W_HP, TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
   chopHand, kitCap, kitDmg, capOf, maxHpOf,
   // the family: jobs, growing up, the fan, the nap, strategy
   newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); },
