@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797455003;
+const BUILD = 1797455764;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -5598,6 +5598,7 @@ function draw() {
 
   // edge arrows: to the nearest dam, to the wild females and to stranded kits
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawFightGlow();
   const leadingHer = byState('follow').length > 0;
   // the dam's arrow turns red and pulses while a female follows you (she nests at any dam, so it is still the nearest)
   const tgt = nearestDam(player.x, player.y);
@@ -5607,6 +5608,42 @@ function draw() {
     .sort((p, q) => Math.hypot(p.x - player.x, p.y - player.y) - Math.hypot(q.x - player.x, q.y - player.y));
   wildF.forEach((m, i) => edgeArrow(m.x, m.y, '#ff6fb0', i ? null : '♀', false, 0.5, 0.55));
   if (rescue) edgeArrow(rescue.x, rescue.y, '#ffe14a', '🆘 HELP', true, 0.8);
+}
+// ---------- the fight glow ----------
+// Fighters that are fighting off screen show as a faint red glow on the edge of the screen, in their direction
+// (the owner's: so the player always knows where the fight is). Fighters with a foe (b.foe) that are out of view
+// are gathered into fights (within GLOW_JOIN px of a fight's middle); each fight glows where the line from the
+// player to it leaves the screen, so the glow slides along the edge as the player moves. It fades in over the
+// first GLOW_IN px past the edge, grows a little with the number fighting, and blinks. The owner tuned it by eye on a staged fight: smaller and
+// more solid than the first cut (80 + 9 a fighter up to 150px, at 0.4), and a quicker blink (2.6, then 5.5 rad/s).
+const GLOW_JOIN = 420, GLOW_IN = 90, GLOW_A = 0.52, GLOW_BLINK = 9; // GLOW_BLINK: the pulse, in rad/s (a blink every 0.7s; it was 2.6, then 5.5)
+function fightsOff() {
+  const hw = VW() / 2, hh = VH() / 2, fights = [];
+  for (const b of buddies) {
+    if (!isFighter(b) || !b.foe) continue;
+    const dx = b.x - player.x, dy = b.y - player.y, out = Math.max(Math.abs(dx) - hw, Math.abs(dy) - hh);
+    if (out <= 0) continue;
+    let f = fights.find(f => Math.hypot(f.x / f.n - b.x, f.y / f.n - b.y) < GLOW_JOIN);
+    if (!f) fights.push(f = { x: 0, y: 0, n: 0 });
+    f.x += b.x; f.y += b.y; f.n++;
+  }
+  for (const f of fights) { f.x /= f.n; f.y /= f.n; }
+  return fights;
+}
+function drawFightGlow() {
+  for (const f of fightsOff()) {
+    const dx = (f.x - player.x) * ZOOM, dy = (f.y - player.y) * ZOOM;
+    const out = Math.max(Math.abs(dx) - W / 2, Math.abs(dy) - H / 2) / ZOOM;
+    if (out <= 0) continue; // (its middle is in view, though some of its fighters aren't)
+    const side = Math.abs(dx) * H > Math.abs(dy) * W, t = side ? (W / 2) / Math.abs(dx) : (H / 2) / Math.abs(dy);
+    const ex = W / 2 + dx * t, ey = H / 2 + dy * t; // where the line to the fight leaves the screen
+    const r = Math.min(120, 64 + 7 * f.n), a = GLOW_A * Math.min(1, out / GLOW_IN) * (0.78 + 0.22 * Math.sin(now * GLOW_BLINK));
+    ctx.save(); ctx.translate(ex, ey); ctx.scale(side ? 1 : 1.7, side ? 1.7 : 1); // spread along the edge it sits on
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, `rgba(255,45,30,${a})`); g.addColorStop(0.45, `rgba(255,45,30,${a * 0.45})`); g.addColorStop(1, 'rgba(255,45,30,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+    ctx.restore();
+  }
 }
 function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
   const dx = wx - player.x, dy = wy - player.y, dd = Math.hypot(dx, dy);
@@ -5977,7 +6014,7 @@ window.__beaver = {
   // the family: jobs, growing up, the fan, the nap, strategy
   newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); },
   assign, restAll, roleN, famSize, popCap, POP_BASE, POP_PER, hurtBeaver, killKit, graves,
-  growUp, ageN, setAge: a => { selAge = a; refreshUI(); }, ageSpd, AGE_X, AGE_HP, AGE_SPD, GROW_N, GROW_WOOD, GROW_T, growing, grownUp,
+  fightsOff, growUp, ageN, setAge: a => { selAge = a; refreshUI(); }, ageSpd, AGE_X, AGE_HP, AGE_SPD, GROW_N, GROW_WOOD, GROW_T, growing, grownUp,
   workFan, fan: () => ({ a: fanA }), get napDam() { return napDam; }, setStance, cycleStance, STANCES,
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
