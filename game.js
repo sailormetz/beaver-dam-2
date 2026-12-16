@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797403077;
+const BUILD = 1797432721;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2777,10 +2777,6 @@ function updateHunters(dt) {
   }
 }
 
-// Defensive: the fighters' fan in front of you. They stand FRONT_LOOSE times as far apart as in the ranks (the owner:
-// "fan out more"; only the workers behind are packed tight), the first arc FRONT_R0 of those gaps ahead of you, each
-// arc reaching FRONT_FAN radians to each side (it was 1 / 1.8 / 1.3: shoulder to shoulder, 75° each side).
-const FRONT_LOOSE = 1.6, FRONT_R0 = 1.7, FRONT_FAN = 1.75;
 const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: first rank this far behind you, ranks and files this far apart
 // How far past the edge of the screen a warrior will follow a foe (the owner's number). Archers stand and shoot,
 // so they have no such limit.
@@ -2848,30 +2844,27 @@ function escortSpot(b) {
     if (o === b) found = true; else if (g === gi && (a < age || (a === age && !found))) k++;
   }
   if (!found) k = 0;
-  // DEFENSIVE (the owner's formation; Retreat uses the ordinary ranks below, behind its block of workers): the fighters fan out IN FRONT of you, in arcs centred on the way
-  // you walk, shoulder to shoulder, each arc reaching FRONT_FAN radians to each side. Archers take the arcs nearest
-  // you and warriors the arcs beyond them, so warriors are the leading edge. The archers' first arc is the one right
-  // behind the warriors, and a new archer arc forms behind it, nearer you (the owner's rule); a new warrior arc forms
-  // farther out. Demolition beavers, who can't fight, tuck in an arc behind the workers. Within an arc places are
-  // taken from its middle outward, alternating sides.
+  // DEFENSIVE (the owner's formation; Retreat uses the ordinary ranks below, behind its block of workers): the
+  // fighters stand in THE WORK FAN'S SHAPE, in front of you (the owner: "like the fan of workers in natural. that's
+  // the shape"): the same rings (FAN_R0 out, FAN_RING apart), the same reach (±FAN_HALF) and the same spread along
+  // each ring as workFan gives the workers in Natural, each facing outward. Archers take the rings nearest you and
+  // warriors the rings beyond them, so warriors are the leading edge. The archers' first ring is the one right
+  // behind the warriors, and a new archer ring forms behind it, nearer you (the owner's rule); a new warrior ring
+  // forms farther out. Within a ring places go from its middle outward, alternating sides. Demolition beavers,
+  // who can't fight, tuck in a tight arc behind the workers.
   if (state.stance === 'defensive') {
-    const gap = ESCORT_GAP * AGE_SC[big] * FRONT_LOOSE, ha = heading(); // (the fighters stand loose; only the workers are packed tight)
-    // the arcs m of them need from r0 out, as [radius, how many it holds]
-    const arcsFor = (m, r0, half) => { const rs = []; for (let r = r0, left = m; left > 0; r += gap) { const cap = Math.max(1, Math.floor(2 * half * r / gap) + 1); rs.push([r, cap]); left -= cap; } return rs; };
-    const seat = (rs, m, i) => { // the i-th of m, filling rs in order: [radius, angle off the middle]
-      for (const [r, cap] of rs) {
-        const c = Math.min(cap, m);
-        if (i < c) return [r, (i % 2 ? 1 : -1) * (c % 2 ? Math.ceil(i / 2) : Math.floor(i / 2) + 0.5) * gap / r];
-        i -= c; m -= c;
-      }
-      return [rs.length ? rs[0][0] : FRONT_R0 * gap, 0];
-    };
-    const arch = arcsFor(len[1], FRONT_R0 * gap, FRONT_FAN);
-    let r, a, dir = ha;
-    if (gi === 1) [r, a] = seat(arch.slice().reverse(), len[1], k);                                   // archers: the outermost of their arcs first
-    else if (gi === 0) [r, a] = seat(arcsFor(len[0], (FRONT_R0 + arch.length) * gap, FRONT_FAN), len[0], k); // warriors: beyond the archers
-    else { const tg = ESCORT_GAP * AGE_SC[big]; [r, a] = seat(arcsFor(len[2], (herdBack || tg) + tg, HERD_WRAP), len[2], k); dir = ha + Math.PI; }
-    return [player.x + Math.cos(dir + a) * r, player.y + Math.sin(dir + a) * r, ha];
+    const ha = heading(), mid = (i, c) => (i % 2 ? 1 : -1) * (c % 2 ? Math.ceil(i / 2) : Math.floor(i / 2) + 0.5); // the i-th place of c, counted from the middle
+    if (gi === 2) { const tg = ESCORT_GAP * AGE_SC[big], r = (herdBack || tg) + tg; return [player.x - Math.cos(ha + mid(k, len[2]) * tg / r) * r, player.y - Math.sin(ha + mid(k, len[2]) * tg / r) * r, ha]; }
+    // the fan's rings m fighters need, from ring k0 out, as [radius, how many it holds]
+    const rings = (m, k0) => { const rs = []; for (let j = k0, left = m; left > 0; j++) { const r = FAN_R0 + j * FAN_RING, cap = Math.max(2, Math.floor(2 * FAN_HALF * r / FAN_GAP)); rs.push([r, cap]); left -= cap; } return rs; };
+    const arch = rings(len[1], 0);
+    let rs = gi === 1 ? arch.slice().reverse() : rings(len[0], arch.length), m = len[gi], i = k; // archers: the outermost of their rings first
+    for (const [r, cap] of rs) {
+      const c = Math.min(cap, m);
+      if (i < c) { const da = mid(i, c) * Math.min(2 * FAN_HALF / c, 0.8); return [player.x + Math.cos(ha + da) * r, player.y + Math.sin(ha + da) * r, ha + da]; }
+      i -= c; m -= c;
+    }
+    return [player.x + Math.cos(ha) * FAN_R0, player.y + Math.sin(ha) * FAN_R0, ha];
   }
   const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt((len[0] + len[1] + len[2]) * 1.5))));
   const r = Math.floor(k / wide);
