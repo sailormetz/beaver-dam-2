@@ -3085,11 +3085,9 @@ function stormIs(k) { return !!state.storm && state.storm.k === k; }
 function frozenAt(cx, cy) { return stormIs('N') && stormCell(cx, cy) > 0.5; }
 function floodAt(cx, cy) { return stormIs('S') && Math.abs(cx - Math.round(riverXf(cy))) <= 3 && stormCell(cx, cy) > 0.4; }
 // speed on land: snow drifts slow everyone
-function stormSlow(x, y) {
-  if (!state.storm) return 1;
-  if (state.storm.k === 'N') return 1 - 0.25 * stormAt(x, y);
-  return 1;
-}
+function stormSlow(x, y) { return stormIs('N') ? 1 - 0.25 * stormAt(x, y) : 1; }
+// healing at a dam: the flood halves it
+function floodHeal(x, y) { return stormIs('S') ? 1 - 0.5 * stormAt(x, y) : 1; }
 const windV = () => [Math.cos(windA), Math.sin(windA)];
 function startStorm(k) {
   if (!k) {
@@ -3122,11 +3120,10 @@ function spawnBeast(kind, x, y) {
 // a pack (or one gator, or one bear) appears off-screen, deep in the storm
 function stormSpawn() {
   const k = state.storm.k, kind = STORMS[k].foe, B = BEAST[kind], th = threatHere(); // more of them the farther out, never by family size
-  const want = kind === 'bear' ? Math.min(3, 1 + Math.floor(th / 4)) : kind === 'wolverine' ? Math.min(6, 3 + Math.floor(th / 2))
-    : kind === 'raccoon' ? Math.min(6, 3 + Math.floor(th / 2)) : Math.min(7, 3 + Math.floor(th / 2));
+  const want = kind === 'bear' ? Math.min(3, 1 + Math.floor(th / 4)) : Math.min(kind === 'gator' ? 7 : 6, 3 + Math.floor(th / 2));
   const have = beasts.filter(e => e.kind === kind && !e.leaving && Math.hypot(e.x - player.x, e.y - player.y) < 1400).length;
   if (have >= want) return;
-  const n = kind === 'gator' ? 1 : kind === 'bear' ? 1 : Math.min(want - have, kind === 'raccoon' ? 3 : 4);
+  const n = kind === 'gator' || kind === 'bear' ? 1 : Math.min(want - have, kind === 'raccoon' ? 3 : 4);
   for (let tries = 0; tries < 40; tries++) {
     const a = Math.random() * 7, dist = kind === 'gator' ? 380 + Math.random() * 400 : 700 + Math.random() * 250;
     const x = player.x + Math.cos(a) * dist, y = player.y + Math.sin(a) * dist, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
@@ -3143,13 +3140,13 @@ function updateStorm(dt) {
     state.storm.t -= dt;
     if (state.storm.t <= 0) endStorm();
   }
-  const I = state.storm ? stormAt(player.x, player.y) : 0, k = state.storm && state.storm.k;
-  if (state.storm && I > 0.4 && state.ventured && (stormSpawnCd -= dt) <= 0) { stormSpawnCd = BEAST[STORMS[k].foe].every; stormSpawn(); }
+  const I = stormAt(player.x, player.y), k = state.storm && state.storm.k; // (0 with no storm)
+  if (I > 0.4 && state.ventured && (stormSpawnCd -= dt) <= 0) { stormSpawnCd = BEAST[STORMS[k].foe].every; stormSpawn(); }
   // ⛈️ lightning: a glowing circle, then the bolt
   if (k === 'E' && I > 0.3 && (stormNext -= dt) <= 0) {
     stormNext = 2.2 + Math.random() * 1.8;
+    const tg = beaverTargets().filter(t => Math.hypot(t.x - player.x, t.y - player.y) < 400);
     for (let tries = 0; tries < 8; tries++) {
-      const tg = beaverTargets().filter(t => Math.hypot(t.x - player.x, t.y - player.y) < 400);
       const aim = Math.random() < 0.35 && tg.length ? tg[Math.floor(Math.random() * tg.length)] : null;
       const a = Math.random() * 7, r = aim ? Math.random() * 30 : 60 + Math.random() * 340;
       const x = (aim ? aim.x : player.x) + Math.cos(a) * r, y = (aim ? aim.y : player.y) + Math.sin(a) * r;
@@ -3450,7 +3447,7 @@ function drawStormFx() {
 // screen-space weather: snow, rain, fog and leaves, thickest where the storm is
 let stormFade = 0;
 function drawStormSky() {
-  const I = state.storm ? stormAt(player.x, player.y) : 0;
+  const I = stormAt(player.x, player.y);
   stormFade += (I - stormFade) * 0.05;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (flash > 0 && stormIs('E')) { ctx.fillStyle = `rgba(255,255,240,${flash * 0.35 * Math.max(0.3, stormFade)})`; ctx.fillRect(0, 0, W, H); }
@@ -3796,7 +3793,7 @@ function update(dt) {
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
   const atDam = inSafeZone(player.x, player.y);
   if (player.hp < MAX_HP) {
-    const rate = atDam ? 40 * (stormIs('S') ? 1 - 0.5 * stormAt(player.x, player.y) : 1) : now - hurtT > 4 ? 2 : 0; // the flood halves dam healing
+    const rate = atDam ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0;
     player.hp = Math.min(MAX_HP, player.hp + rate * dt);
   }
   state.hp = player.hp;
@@ -3842,7 +3839,7 @@ function update(dt) {
     b.logs = !(b.carry > 0) ? 0 : Math.max(1, Math.ceil(Math.min(1, b.carry / capOf(b)) * 4));
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
-    if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * (stormIs('S') ? 1 - 0.5 * stormAt(b.x, b.y) : 1) * dt);
+    if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * floodHeal(b.x, b.y) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
     if (b.job === 'forager') { forageAI(b, dt); continue; } // foragers stay at their pond: no nap, no stance
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
