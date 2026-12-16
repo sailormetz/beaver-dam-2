@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797457478;
+const BUILD = 1797457719;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -987,7 +987,7 @@ const SLOW_SP = 150, MED_SP = 180, FAST_SP = 200;
 const SPEED = 210;
 const KIT_SPEED = SLOW_SP, FIGHTER_SPEED = MED_SP, MATE_SPEED = SPEED;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 80, BUDDY_HP = 100; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant while RETREAT_HURT is off); at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
@@ -2443,14 +2443,14 @@ function updateCycle(dt) {
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
   const quiet = !state.ventured; // the safe zone still stands: no pack, no horde. Venture forth at night and they come then
-  if (isNight() && !nightSpawned && !quiet) { spawnPack(); spawnHorde(); packCd = PACK_EVERY; }
+  if (isNight() && !nightSpawned && !quiet) { spawnPack(); packCd = PACK_EVERY; } // (a horde rose at nightfall too, until the owner asked for one a night, at midnight)
   // Packs keep coming all night (the owner's rule): one pack at a time, and a new one PACK_EVERY (60) seconds after
   // the last wolf of the pack before it is dead or gone. The clock only runs while no wolf is out.
   else if (isNight() && !quiet) {
     if (wolves.some(w => !w.leaving && !w.guard)) packCd = PACK_EVERY;
     else if ((packCd -= dt) <= 0) { spawnPack(); packCd = PACK_EVERY; }
   }
-  if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // a second horde at midnight
+  if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // the night's one horde, at exactly midnight (hordeTwo: it has come, or been slept through)
   if (wasNight && !isNight()) {
     nightSpawned = false; warned = false; hordeTwo = false;
     state.day++;
