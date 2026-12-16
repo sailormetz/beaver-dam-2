@@ -2442,14 +2442,16 @@ function rawCamp(kx, ky) {
   const cx = kx * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 81) * (HUNTER_CHUNK - 8));
   const cy = ky * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 82) * (HUNTER_CHUNK - 8));
   const d = Math.hypot(cx, cy);
-  if (d >= HUNTER_MIN_D && hash(kx, ky, 80) < Math.min(0.55, 0.18 + (d - HUNTER_MIN_D) / 200 * 0.37) && Math.abs(cx - riverXf(cy)) >= 5) {
-    let ok = true;
-    for (let oy = -2; oy <= 2 && ok; oy++) for (let ox = -2; ox <= 2; ox++) if (rawTerrain(cx + ox, cy + oy) === T_CLIFF) { ok = false; break; }
-    if (ok) c = { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
-  }
+  if (d >= HUNTER_MIN_D && hash(kx, ky, 80) < Math.min(0.55, 0.18 + (d - HUNTER_MIN_D) / 200 * 0.37) && Math.abs(cx - riverXf(cy)) >= 5 && campFits(cx, cy))
+    c = { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
   if (campMemo.size > 4000) campMemo.clear();
   campMemo.set(mk, c);
   return c;
+}
+// a camp needs its 5×5 cells free of cliff (and, with dry, of water)
+function campFits(cx, cy, dry) {
+  for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) if (rawTerrain(cx + ox, cy + oy) === T_CLIFF || (dry && isWater(cx + ox, cy + oy))) return false;
+  return true;
 }
 // no trees on a camp's 5×5 clearing (a razed camp's clearing stays open ground)
 function campClearing(cx, cy) {
@@ -2478,10 +2480,7 @@ function foundCamp() {
     const cx = kx * HUNTER_CHUNK + 4 + Math.floor(Math.random() * (HUNTER_CHUNK - 8)), cy = ky * HUNTER_CHUNK + 4 + Math.floor(Math.random() * (HUNTER_CHUNK - 8));
     const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
     if (Math.hypot(cx, cy) < HUNTER_MIN_D || Math.abs(cx - riverXf(cy)) < 5 || Math.hypot(x - player.x, y - player.y) < 1100) continue;
-    if (damWithin(x, y, 350)) continue;
-    let ok = true;
-    for (let oy = -2; oy <= 2 && ok; oy++) for (let ox = -2; ox <= 2; ox++) if (rawTerrain(cx + ox, cy + oy) === T_CLIFF || isWater(cx + ox, cy + oy)) { ok = false; break; }
-    if (!ok) continue;
+    if (damWithin(x, y, 350) || !campFits(cx, cy, true)) continue;
     campOver.set(key, { key, cx, cy, x, y }); campsDirty = true;
     return true;
   }
@@ -2489,6 +2488,7 @@ function foundCamp() {
 }
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 const sightOf = () => HUNTER_SIGHT * (isNight() ? 0.7 : 1);
+const shooting = h => h.st === 'aim' || h.st === 'reload'; // it has a beaver in its sights (or is reloading to fire at it again)
 function newHunter(c, i) {
   const ang = i * Math.PI + hash(c.cx, c.cy, 83) * 3, seat = [c.x + Math.cos(ang) * 46, c.y + Math.sin(ang) * 30];
   return { camp: c, x: seat[0], y: seat[1], a: ang, base: ang, ph: Math.random() * 7, st: 'watch', t: 0, target: null,
@@ -2503,7 +2503,7 @@ function hunterSees(h, t, wide) {
 }
 function alertCamp(h, t) {
   for (const m of h.camp.hunters) {
-    if (m.st === 'aim' || m.st === 'reload') continue;
+    if (shooting(m)) continue;
     m.st = 'aim'; m.t = m === h ? 0 : -0.5; m.target = t; m.locked = false; m.lx = t.x; m.ly = t.y;
     floatText(m.x, m.y - 50, '❗', '#ff5a4a', 22);
   }
@@ -2512,16 +2512,16 @@ function alertCamp(h, t) {
 function fireMusket(h) {
   const ang = Math.atan2(h.aimY - h.y, h.aimX - h.x) + (Math.random() - .5) * 0.04;
   h.a = ang;
-  const mx = h.x + Math.cos(ang) * 50, my = h.y - 8 + Math.sin(ang) * 50, range = sightOf() * 1.4;
-  let hit = null, along = range;
+  const ca = Math.cos(ang), sa = Math.sin(ang), mx = h.x + ca * 50, my = h.y - 8 + sa * 50;
+  let hit = null, along = sightOf() * 1.4; // the first beaver on the line of the shot, out to its range
   for (const t of beaverTargets()) {
-    const dx = t.x - mx, dy = t.y - my, al = dx * Math.cos(ang) + dy * Math.sin(ang);
+    const dx = t.x - mx, dy = t.y - my, al = dx * ca + dy * sa;
     if (al < 0 || al > along) continue;
-    const perp = Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang));
+    const perp = Math.abs(-dx * sa + dy * ca);
     if (perp < MUSKET_W && clearLine(mx, my, t.x, t.y, 1)) { hit = t; along = al; }
   }
-  shots.push({ x1: mx, y1: my, x2: mx + Math.cos(ang) * along, y2: my + Math.sin(ang) * along, t0: now });
-  for (let i = 0; i < 8; i++) parts.push({ x: mx, y: my - 6, vx: Math.cos(ang) * 60 + (Math.random() - .5) * 50, vy: Math.sin(ang) * 60 - 30 - Math.random() * 30, life: 0.8, t: 0, c: i % 2 ? '#ddd' : '#aaa', s: 4 + Math.random() * 4 });
+  shots.push({ x1: mx, y1: my, x2: mx + ca * along, y2: my + sa * along, t0: now });
+  for (let i = 0; i < 8; i++) parts.push({ x: mx, y: my - 6, vx: ca * 60 + (Math.random() - .5) * 50, vy: sa * 60 - 30 - Math.random() * 30, life: 0.8, t: 0, c: i % 2 ? '#ddd' : '#aaa', s: 4 + Math.random() * 4 });
   floatText(mx, my - 30, 'BANG!', '#fff3b0', 15);
   if (Math.hypot(h.x - player.x, h.y - player.y) < 700) shake = Math.max(shake, 4);
   if (hit) hurtBeaver(hit, MUSKET_DMG);
@@ -2530,7 +2530,7 @@ function hitHunter(h, amt, from) {
   h.hp -= amt; h.hurt = 0.18;
   floatText(h.x, h.y - 40, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 3; i++) chip(h.x, h.y - 10, '#c0392b');
-  if (h.st !== 'aim' && h.st !== 'reload') alertCamp(h, from);
+  if (!shooting(h)) alertCamp(h, from);
   else if (h.st === 'reload') h.target = from; // turn on whoever is spearing them
   if (h.hp > 0) return;
   hunters.splice(hunters.indexOf(h), 1); tally();
@@ -2572,7 +2572,7 @@ function updateHunters(dt) {
       if (near) { h.clubCd = CLUB_CD; h.club = 1; h.a = Math.atan2(near.y - h.y, near.x - h.x); hurtBeaver(near, CLUB_DMG, h); floatText(h.x, h.y - 40, 'WHACK!', '#ffd0a0', 13); }
     }
     const T = h.target;
-    if (T && !targets.includes(T) && (h.st === 'aim' || h.st === 'reload')) { h.target = null; h.st = 'search'; h.t = 0; }
+    if (T && !targets.includes(T) && shooting(h)) { h.target = null; h.st = 'search'; h.t = 0; }
     if (Math.hypot(h.x - h.camp.x, h.y - h.camp.y) > HUNTER_LEASH && h.st !== 'return') { h.st = 'return'; h.target = null; }
     if (h.st === 'watch') {
       if (Math.hypot(h.post[0] - h.x, h.post[1] - h.y) > 8) { kitWalk(h, h.post[0], h.post[1], 70, dt); }
@@ -2634,7 +2634,7 @@ function pickFoe(b, swat) {
     for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
     for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
     for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk')) ground(e, 'beast');
-    for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (h.st === 'aim' || h.st === 'reload' || d < 260)) see(h, 'hunter', 1, d); }
+    for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260)) see(h, 'hunter', 1, d); }
     for (const e of eagles) { if (e.st === 'circle' || (war && e.alt >= 0.5) || far(e)) continue; const d = dist(e); if (d < 380) see(e, 'eagle', 2, d); }
   };
   let foe = null, kind = 'wolf', best = Infinity, rank = 3;
@@ -2661,8 +2661,8 @@ function pickFoe(b, swat) {
   return [foe, kind];
 }
 // A fighter's place when there's nothing to fight: ranks stacked straight behind you (opposite the workers' fan),
-// a few abreast. Warriors take the front ranks and archers the ranks behind them; within each, kits stand in
-// front, then teens, then adults, and the ranks open up to fit the biggest beaver in them.
+// a few abreast. Warriors take the front ranks, archers the ranks behind them and demolition beavers the last; within
+// each, kits stand in front, then teens, then adults, and the ranks open up to fit the biggest beaver in them.
 function escortSpot(b) {
   // one pass over the family, no lists: how many stand in each kind's ranks, the biggest of them, and b's place
   // among its own kind (k: the youngest first, and in family order within an age)
@@ -2896,7 +2896,7 @@ function hitFoe(f, amt, from, air) {
     const war = from.job === 'warrior';
     if (war || !(f.aggroT > now)) {
       const gator = beasts.includes(f) && f.kind === 'gator', hunter = hunters.includes(f);
-      const ok = gator ? !f.hold && isWater(Math.floor(from.x / CELL), Math.floor(from.y / CELL)) : hunter ? (f.st === 'aim' || f.st === 'reload') && !f.locked : true;
+      const ok = gator ? !f.hold && isWater(Math.floor(from.x / CELL), Math.floor(from.y / CELL)) : hunter ? shooting(f) && !f.locked : true;
       if (ok) {
         f.target = from;
         if (eagles.includes(f) && f.st === 'circle') { f.st = 'hunt'; f.cd = Math.max(f.cd, 0.7); }
@@ -3002,8 +3002,9 @@ function updateZombies(dt) {
     const wade = inWaterAt(z.x, z.y) ? 0.5 : 1; // zombies can't swim
     moveCollide(z, z.x + z.vx * wade * dt, z.y + z.vy * wade * dt, 12);
     pushOutOfZones(z, 14);
-    z.moving = Math.hypot(z.vx, z.vy) > 8;
-    if (z.moving) { z.a = Math.atan2(z.vy, z.vx); z.walk += dt * Math.hypot(z.vx, z.vy) * 0.09; }
+    const v = Math.hypot(z.vx, z.vy);
+    z.moving = v > 8;
+    if (z.moving) { z.a = Math.atan2(z.vy, z.vx); z.walk += dt * v * 0.09; }
     // night hordes that fall far behind lurch back in from off-screen
     if (z.night && pd > 1500) { const a = Math.random() * 7; z.x = player.x + Math.cos(a) * 850; z.y = player.y + Math.sin(a) * 850; if (inSafeZone(z.x, z.y)) zombies.splice(i, 1); }
   }
