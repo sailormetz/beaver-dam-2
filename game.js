@@ -3253,6 +3253,14 @@ function hitBeast(e, amt, from) {
 function release(e) {
   e.hold = null; e.st = 'rest'; e.restT = 3; e.biteCd = BEAST.gator.cd;
 }
+const wetAt = (x, y) => isWater(Math.floor(x / CELL), Math.floor(y / CELL)); // water, frozen or not (inWaterAt says no to ice)
+// The nearest of `targets` within `reach` of e, among those `ok` passes when it is given (the first wins a tie):
+// how wolves and storm beasts pick the beaver they then stay locked on.
+function nearestPrey(e, targets, reach, ok) {
+  let pick = null, best = reach;
+  for (const t of targets) { const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best && (!ok || ok(t))) { best = d; pick = t; } }
+  return pick;
+}
 function updateBeasts(dt) {
   if (!beasts.length) return;
   const targets = beaverTargets();
@@ -3279,10 +3287,8 @@ function updateBeasts(dt) {
           if (t !== player) { e.dps = (e.dps || 0) + 6 * dt; if (e.dps >= 3) { hurtBeaver(t, Math.floor(e.dps), e); e.dps -= Math.floor(e.dps); } }
         }
       } else {
-        if (!e.target || !targets.includes(e.target) || !isWater(Math.floor(e.target.x / CELL), Math.floor(e.target.y / CELL))) { // locked, until its prey leaves the water
-          e.target = null; let best = B.aggro;
-          for (const t of targets) { if (!isWater(Math.floor(t.x / CELL), Math.floor(t.y / CELL))) continue; /* swimmers only */ const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best) { best = d; e.target = t; } }
-        }
+        // locked, until its prey leaves the water; swimmers only
+        if (!e.target || !targets.includes(e.target) || !wetAt(e.target.x, e.target.y)) e.target = nearestPrey(e, targets, B.aggro, t => wetAt(t.x, t.y));
         if (e.target) {
           tx = e.target.x; ty = e.target.y; sp = B.sp;
           if (Math.hypot(tx - e.x, ty - e.y) < 30 && e.biteCd <= 0 && !inSafeZone(tx, ty)) {
@@ -3299,8 +3305,7 @@ function updateBeasts(dt) {
         tx = e.x + (e.x - player.x); ty = e.y + (e.y - player.y); sp = B.sp;
         if (pd > 1150) { beasts.splice(i, 1); floatText(player.x, player.y - 70, `🦝 A raccoon got away with ${fmt(e.loot)} 🪵`, '#ff8a6b', 15); continue; }
       } else {
-        let goal = null, best = B.aggro;
-        for (const b of buddies) { if (b.carry > 5 && !inSafeZone(b.x, b.y)) { const d = Math.hypot(b.x - e.x, b.y - e.y); if (d < best) { best = d; goal = b; } } }
+        let goal = nearestPrey(e, buddies, B.aggro, b => b.carry > 5 && !inSafeZone(b.x, b.y));
         const dm = nearestDam(e.x, e.y);
         if (!goal && state.wood > 50 && Math.hypot(dm.x - e.x, dm.y - e.y) < 1500) goal = dm;
         if (goal) {
@@ -3318,10 +3323,7 @@ function updateBeasts(dt) {
         }
       }
     } else { // wolverines and bears hunt beavers, but won't follow them out of the storm
-      if (!e.target || !targets.includes(e.target)) {
-        e.target = null; let best = B.aggro;
-        for (const t of targets) { const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best && stormAt(t.x, t.y) > 0.05) { best = d; e.target = t; } }
-      }
+      if (!e.target || !targets.includes(e.target)) e.target = nearestPrey(e, targets, B.aggro, t => stormAt(t.x, t.y) > 0.05);
       if (e.target) {
         tx = e.target.x; ty = e.target.y; sp = B.sp;
         if (Math.hypot(tx - e.x, ty - e.y) < B.r + 16 && e.biteCd <= 0) {
@@ -3334,13 +3336,15 @@ function updateBeasts(dt) {
     e.vx += (dx / d * go - e.vx) * Math.min(1, dt * 5); e.vy += (dy / d * go - e.vy) * Math.min(1, dt * 5);
     const wade = e.kind === 'gator' ? 1 : inWaterAt(e.x, e.y) ? 0.6 : 1;
     const nx = e.x + e.vx * wade * dt, ny = e.y + e.vy * wade * dt;
-    if (e.kind === 'gator') { if (isWater(Math.floor(nx / CELL), Math.floor(ny / CELL))) { e.x = nx; e.y = ny; } else { e.vx *= -0.3; e.vy *= -0.3; } }
+    if (e.kind === 'gator') { if (wetAt(nx, ny)) { e.x = nx; e.y = ny; } else { e.vx *= -0.3; e.vy *= -0.3; } }
     else moveCollide(e, nx, ny, B.r);
     if (!e.leaving && e.st !== 'grab') pushOutOfZones(e, B.r + 4);
-    e.moving = Math.hypot(e.vx, e.vy) > 8;
-    if (e.moving && e.st !== 'grab') { e.a = Math.atan2(e.vy, e.vx); e.walk += dt * Math.hypot(e.vx, e.vy) * 0.08; }
+    const v = Math.hypot(e.vx, e.vy);
+    e.moving = v > 8;
+    if (e.moving && e.st !== 'grab') { e.a = Math.atan2(e.vy, e.vx); e.walk += dt * v * 0.08; }
   }
 }
+const BEAST_LOOK = { wolverine: ['#3a2a1e', '#2a1d14', '#c89a5a', 1], bear: ['#6b4423', '#4a2c14', '#8b5a2b', 1.75], raccoon: ['#8d8d92', '#5d5d62', '#d8d8d8', 0.9] }; // body, dark, accent, scale
 function drawBeast(e) {
   ctx.save(); ctx.globalAlpha = Math.max(0, e.alpha);
   ctx.translate(e.x, e.y);
@@ -3368,8 +3372,7 @@ function drawBeast(e) {
     ctx.fillStyle = '#2f4422'; for (let k = -3; k <= 2; k++) { ctx.beginPath(); ctx.arc(k * 6, 0, 2, 0, 7); ctx.fill(); }
     ctx.fillStyle = '#ffe14d'; ctx.beginPath(); ctx.arc(20, -6, 2.2, 0, 7); ctx.arc(20, 6, 2.2, 0, 7); ctx.fill();
   } else {
-    const look = { wolverine: ['#3a2a1e', '#2a1d14', '#c89a5a', 1], bear: ['#6b4423', '#4a2c14', '#8b5a2b', 1.75], raccoon: ['#8d8d92', '#5d5d62', '#d8d8d8', 0.9] }[e.kind];
-    const [body, dark, accent, s] = look;
+    const [body, dark, accent, s] = BEAST_LOOK[e.kind];
     ctx.scale(s, s);
     ctx.fillStyle = dark;
     ctx.fillRect(-12 + st, -10, 6, 4); ctx.fillRect(-12 - st, 6, 6, 4); ctx.fillRect(6 - st, -10, 6, 4); ctx.fillRect(6 + st, 6, 6, 4);
@@ -3627,10 +3630,7 @@ function updateWolves(dt) {
       // hunt the closest exposed beaver
       const g = w.guard; // a guard only goes for beavers near the stranded kits, and lets go past its leash
       if (g && w.target && Math.hypot(w.target.x - g.x, w.target.y - g.y) > RESCUE_LEASH) w.target = null;
-      if (!w.target || !targets.includes(w.target)) {
-        w.target = null; let best = 1100;
-        for (const t of targets) { if (g && Math.hypot(t.x - g.x, t.y - g.y) > RESCUE_AGGRO) continue; const d = Math.hypot(t.x - w.x, t.y - w.y); if (d < best) { best = d; w.target = t; } }
-      }
+      if (!w.target || !targets.includes(w.target)) w.target = nearestPrey(w, targets, 1100, g && (t => !(Math.hypot(t.x - g.x, t.y - g.y) > RESCUE_AGGRO)));
       if (w.target) {
         tx = w.target.x; ty = w.target.y;
         const d = Math.hypot(tx - w.x, ty - w.y);
@@ -3664,7 +3664,8 @@ function updateWolves(dt) {
     moveCollide(w, w.x + w.vx * wade * dt, w.y + w.vy * wade * dt, 12);
     // wolves won't set foot in the dam's safe zone
     if (!w.leaving) pushOutOfZones(w, 14);
-    if (Math.hypot(w.vx, w.vy) > 10) { w.a = Math.atan2(w.vy, w.vx); w.walk += dt * Math.hypot(w.vx, w.vy) * 0.07; }
+    const v = Math.hypot(w.vx, w.vy);
+    if (v > 10) { w.a = Math.atan2(w.vy, w.vx); w.walk += dt * v * 0.07; }
     // wolves that fall far behind catch up from off-screen
     if (!w.leaving && !w.guard && Math.hypot(w.x - player.x, w.y - player.y) > 1400) {
       const a = Math.random() * 7; w.x = player.x + Math.cos(a) * 700; w.y = player.y + Math.sin(a) * 700;
