@@ -617,16 +617,16 @@ function treeAt(cx, cy) {
 // Kits do everything: you only lead. Four jobs: workers, two kinds of fighter (warriors up close, archers from
 // range) and demolition beavers (dynamite for cliffs), each with long upgrade tracks.
 // A track's level l is the number of upgrades bought. Every TIER_N levels is a new tier: a better hand tool.
-// Every ladder is the same shape: 7 tiers of 5 levels. Only the first WOOD_TIERS (4) can be bought, with wood;
-// tiers 5-7 are named and shown locked, waiting for resources that don't exist yet (the owner's call: the best
-// tools should have to be earned with something new). `base` is the price of the first level-up; `costs[tier]` (filled in below) is a level-up at the start of each
-// tier, TIER_R (8) times the tier before. Upgrades are meant to be expensive: a crew of 20 on big trees earns a lot.
+// Every ladder is the same shape: 7 tiers of 5 levels. Only the first WOOD_TIERS (5) can be bought, with wood;
+// tiers 6-7 are named and shown locked, waiting for resources that don't exist yet (the owner's call: the best
+// tools should have to be earned with something new). `base` is the price of the first level-up (before UP_X) and
+// `up` the step into tier 2: see trackCost. Upgrades are meant to be expensive: a crew of 20 on big trees earns a lot.
 // A tier is its tool plus TIER_L (5) levels bought on top of it: a new tier starts at 0/5 (the owner's call: the
 // tier-up must not hand out a level), so a tier is TIER_N (6) values of l.
 const TIER_L = 5, TIER_N = TIER_L + 1, WOOD_TIERS = 5; // 5 since the owner asked for a fifth tier on every ladder (it was 4)
 const TRACKS = [
   // Chop's tier 1 is the owner's by hand: 100 for the first level (base 80 x UP_X; it was 50), then g1 1.5x each (100, 150,
-  // 225, 338, 507); the other ladders' tier 1 still rises TRACK_G (10%).
+  // 225, 338, 507); Haul's and Blast's tier 1 still rise TRACK_G (10%).
   { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 80, g1: 1.5, up: 1800,
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
   { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 75, up: 1800,
@@ -653,32 +653,34 @@ const TRACKS = [
 const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb'];
 const TIER_R = 6; // each tier step costs this many times the one before (8 until the owner cut it)
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
-const trackMax = id => Math.min(TR[id].tiers.length, WOOD_TIERS) * TIER_N - 1;  // the last level you can buy: tier 4, 5/5
+const trackMax = id => Math.min(TR[id].tiers.length, WOOD_TIERS) * TIER_N - 1;  // the last level you can buy: tier 5 (WOOD_TIERS), 5/5
 const tierOf = (id, l = state.lv[id]) => Math.floor(l / TIER_N);
 const stepOf = (id, l = state.lv[id]) => l % TIER_N;
 const isTierUp = (id, l = state.lv[id]) => l % TIER_N === TIER_L && l < trackMax(id); // the next upgrade is a new tier
 // Price of going from level l to l + 1. Levels are cheap and tiers are steep (the owner's rule: a tier should be
-// something a bigger crew can't stand in for): inside a tier each level-up costs `costs[tier]`, 10% more each time;
-// the step into a new tier costs TIER_X (6) of the NEW tier's level-ups. UP_X scales every upgrade price in the
-// game (tracks and dams). The numbers are placeholders until the stats pass with trees and enemies.
+// something a bigger crew can't stand in for). The numbers are placeholders until the stats pass with trees and enemies.
 // Levels in tiers 2 and up (the owner's rule): the first costs LV_START (30%) of the step that bought the tier and
 // each one after LV_G (1.5) times the last (the owner chose 1.5 over 1.25), so the fifth is 1.52 times the tier's
 // price and the five together 3.96 times it. (For a moment every level was a flat 30%: the owner called that a bug.
-// Before: 20%, then 1.25x each; before that the
-// step / 6, rising 10%.) Tier 1 has no step to take 30% of: UP_X x `base`, rising TRACK_G.
+// Before: 20%, then 1.25x each; before that the step / 6, rising 10%.)
+// Tier 1 has no step to take 30% of: its first level is UP_X x `base`, each one after the track's `g1` (1.5, on
+// Chop and the fighters' ladders) or else TRACK_G (10%) times the last.
 const TRACK_G = 1.1, UP_X = 1.25, LV_START = 0.3, LV_G = 1.5;
-// The owner set the step into tier 2 by hand (`up`: 1,800 for Chop and Haul, 4,000 for armor, 5,000 for weapons and
+// The owner set the step into tier 2 by hand (`up`: 1,800 for Chop and Haul, 5,000 for the fighters' ladders and
 // Blast; the first cut, 6 x a level of the new tier at 8 x a tier, was "way too expensive"). Each later tier step is
-// TIER_R (8) times the one before. Levels: tier 1 starts at UP_X x `base`; in a later tier the first level is the
-// step that bought the tier / TIER_X (6). Each level costs TRACK_G (10%) more than the last.
+// TIER_R (6) times the one before.
 const tierUpCost = (id, T) => TR[id].up * Math.pow(TIER_R, T);                // from tier T (0-based) into the next
-const trackCost = (id, l = state.lv[id]) => { const T = tierOf(id, l); return Math.ceil(isTierUp(id, l) ? tierUpCost(id, T) : T ? tierUpCost(id, T - 1) * LV_START * Math.pow(LV_G, stepOf(id, l)) : UP_X * TR[id].base * Math.pow(TR[id].g1 || TRACK_G, stepOf(id, l))); };
+const trackCost = (id, l = state.lv[id]) => {
+  const t = TR[id], T = tierOf(id, l), step = stepOf(id, l);
+  if (isTierUp(id, l)) return Math.ceil(tierUpCost(id, T));
+  return Math.ceil(T ? tierUpCost(id, T - 1) * LV_START * Math.pow(LV_G, step) : UP_X * t.base * Math.pow(t.g1 || TRACK_G, step));
+};
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
 // What a level is worth, on every ladder: LV_X (10%) of the tier's starting value, added each level (not compounded),
-// so a tier at 5/5 is 1.5x its start: Chop goes 1, 1.1 ... 1.5, then 3, 3.3 ... 4.5. The owner's rule; it was 15% compounding
+// so a tier at 5/5 is 1.5x its start: Chop goes 1, 1.1 ... 1.5, then 2, 2.2 ... 3. The owner's rule; it was 15% compounding
 // (2x a tier), which made cheap levels far too strong.
 const LV_X = 0.1, lvX = l => 1 + LV_X * (l % TIER_N);
-// Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. +15% damage a level inside a tier.
+// Chop, per hand tier: [damage a swing, seconds a swing, trees a swing]. A level adds LV_X of the tier's damage.
 // Chop doubles each tier (the owner's rule: 1, 2, 4, 8, 16; with levels worth 10% each a tier ends at 1.5x its
 // start, so the next tool is 1.33x the last one fully levelled). It was 1 / 3 / 7 / 25 / 60 and "smoking trees" by the
 // end of tier 2. No tier hits more than one tree a swing any more. Tiers 6 and 7 are locked placeholders.
@@ -686,43 +688,42 @@ const CHOP = [[1, 0.45, 1], [2, 0.45, 1], [4, 0.45, 1], [8, 0.45, 1], [16, 0.45,
 const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[Math.floor(l / TIER_N)]; return { dmg: c[0] * lvX(l), cd: c[1], n: c[2] }; };
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
-// Haul, per hand tier: what one worker carries. +16% a level inside a tier.
+// Haul, per hand tier: what one worker carries.
 const HAUL = [8, 28, 90, 280, 800, 2200, 6000];
 // Tier 1 breaks the 10%-a-level rule on purpose (the owner's call: the first haul levels should be better): each
 // adds HAUL_LV1 (2) wood, so the cheek pouch goes 8, 10, 12, 14, 16, 18. Later tiers are 10% of the tier a level.
 const HAUL_LV1 = 2;
 const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(l < TIER_N ? HAUL[0] + HAUL_LV1 * l : HAUL[Math.floor(l / TIER_N)] * lvX(l)); };
 // The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_X × a
-// kit's pace: kits 1.25×, teens 1.75×, adults 2.25×, the same both ways. There is no slowdown for the load any
+// kit's pace, by age (kits, teens, adults), the same both ways. There is no slowdown for the load any
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
 // wanted drop-offs and returns fast and equal, for more action).
 const HAUL_X = [1.5, 2, 2.5]; // the owner's numbers (they were 1.25 / 1.75 / 2.25)
-// Blast, per tier: cliff damage one stick of dynamite does (a block has CLIFF_HP 100), × the thrower's age. +7% a
-// level inside a tier. A kit at level 0 does 20, so a block takes 5 throws; a worker kit with a stone pick does 0.5
-// a second. What a blast has left over after its block spills into the cliff blocks around it, nearest first, as
-// far as blastReach() blocks out (1 at first, +1 a tier).
-const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600]; // +15% a level inside a tier now (5 levels a tier)
+// Blast, per tier: cliff damage one stick of dynamite does (a block has CLIFF_HP 100), × the thrower's age; a level
+// adds LV_X of it, as on every ladder. A kit at level 0 does 20, so a block takes 5 throws. What a blast has left
+// over after its block spills into the cliff blocks around it, nearest first, as far as blastReach() blocks out
+// (1 at first, +1 a tier).
+const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600];
 const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * lvX(l); };
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
 const mmss = s => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
 const UPS = [
-  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}` + (pondLv(l + 1) > pondLv(l) ? ` · 🪷 a lily every ${mmss(lilyGrowT(l))} → ${mmss(lilyGrowT(l + 1))} · pond holds ${pondSize(l)} → ${pondSize(l + 1)}` : ''), max: 9999 }, // 200, 600, 1,800, 5,400... (160 × UP_X, tripling; it was 63 and +55% a level)
+  { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}` + (pondLv(l + 1) > pondLv(l) ? ` · 🪷 a lily every ${mmss(lilyGrowT(l))} → ${mmss(lilyGrowT(l + 1))} · pond holds ${pondSize(l)} → ${pondSize(l + 1)}` : ''), max: 9999 }, // its price: damGrowCost
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
 const damMult = l => 1 + l * 0.1; // +10% wood on deposits a level (it was 20%; the owner's number)
 // Family: a bigger dam means a bigger pond and room for more beavers (like AoE houses).
-// Room in the family: POP_BASE to begin with, and every dam level, at any dam, adds room for POP_PER more. It was
-// 2 + 6 a level; the owner cut it because a family grew far faster than the tools could matter (15 workers in 5 minutes).
-// Now: POP_BASE (4) to begin with, POP_DAM (4) for every dam you build, and POP_PER (2) for every Grow at any dam.
-// A Grow gave 4 until the owner halved it: a new dam plus its first Grow was 8 beavers in an instant.
+// Room in the family: POP_BASE (4) to begin with, POP_DAM (4) for every dam you build, and POP_PER (2) for every Grow
+// at any dam. It was 2 + 6 a level; the owner cut it because a family grew far faster than the tools could matter
+// (15 workers in 5 minutes). A Grow gave 4 until the owner halved it: a new dam plus its first Grow was 8 beavers in an instant.
 const POP_BASE = 4, POP_DAM = 4, POP_PER = 2;
 const popCap = () => POP_BASE + state.lv.dam * POP_PER + outposts.reduce((n, o) => n + POP_DAM + (o.lv - 1) * POP_PER, 0);
-// Fighters. Linear on purpose: enemies don't scale. Both kinds are cut from one baseline (10 damage +1 a level +5
-// a tier; 80 HP +6 a level +30 a tier), pulled hard in opposite directions so that which one you raise matters:
-//   warriors are the wall:   WAR_DMG 0.7× the damage, WAR_HP 1.5× the health (jab 7 → 34.3, 120 → 741 HP)
-//   archers are the damage:  BOW_DMG 2× the damage,   BOW_HP 0.5× the health (shot 20 → 98, 40 → 247 HP)
-// So an archer hits about 3× as hard as a warrior and has a third of the health, level for level.
+// Fighters. Enemies don't scale with the family. Both kinds are cut from one baseline (F_DMG and F_HP below),
+// pulled hard in opposite directions so that which one you raise matters:
+//   warriors are the wall:   WAR_DMG 1× the damage, WAR_HP 1.5× the health (a kit starts at 10 a jab, 150 HP)
+//   archers are the damage:  BOW_DMG 2× the damage, BOW_HP 0.5× the health (a kit starts at 20 a shot, 50 HP)
+// So an archer hits twice as hard as a warrior and has a third of the health, level for level.
 const WAR_DMG = 1, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5; // WAR_DMG was 0.7 until the owner's base stats
 // The baseline by tier (the start of each), a level adding LV_X of it like every other ladder. They were straight
 // lines (10 + 2 a level + 5 a tier; 80 + 12 + 30); the tiers are spaced so 5/5 of one stays under the next.
@@ -758,7 +759,7 @@ const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'arc
 // target, so nobody chases anybody. There is NO knockback anywhere, no lunge, and no ring of slots round a foe
 // (ringSlot is gone: it made fights wander). FOE_GUARD still caps jabs on one foe to about six a second.
 const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
-const CLIFF_HP = 100;                                        // a cliff block's HP (workers chip it with picks)
+const CLIFF_HP = 100;                                        // a cliff block's HP (only a demolition beaver's dynamite takes it off)
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (not saved: a half-eaten block heals on reload)
 // what the next Grow costs at dam d (an allDams() entry)
 // The home dam breaks the pattern on purpose (the owner's call): its Grows triple (HOME_G), since 1.5x made it
@@ -777,7 +778,7 @@ const state = {
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
   fam: perJob(() => 0), // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
-  mates: 0,      // females found so far (each one is farther out)
+  mates: 0,      // litters born so far (counted and saved; nothing reads it since the females' ring stopped growing with it)
   ventured: false, // true once the player chose Venture forth at the safe zone's edge: the zone is gone for good
   quick: 0,      // how many of the game's first QUICK_KITS females have nested (they give their kit at once)
   females: [],   // [{ st: 'wild'|'follow'|'nest', x, y, t }]: several wild at once, any number following
@@ -807,23 +808,23 @@ const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 
 // 214 is what the old Zoomies upgrade gave at level 3 (170 × 1.08³).
 const SPEED = 214;
 const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED * 0.94, WASP_PACE = SPEED / 196;
-const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
+const NURSERY_T = 300;       // a nursery's kit takes 5 minutes
 const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 a point of threat: 5 in threat 1 (the owner's; it was 3 + 1)
-const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
+const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant while RETREAT_HURT is off); at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
 const WOLF_HP = 150, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => { let n = 0; for (const j of JOBS) n += state.fam[j]; return n; };
-// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
-// kit's health, damage (chop, jab, blast) and load, so four-into-one gives up a quarter of the raw output and
-// frees three places in the population. b.age: 0 kit, 1 teen, 2 adult.
-// Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage and load. Both
-// were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
+// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, which frees three places in the
+// population. b.age: 0 kit, 1 teen, 2 adult.
+// Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage (chop, jab, shot,
+// blast) and load. Both were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
 const GROW_N = 4, AGE_X = [1, 1.5, 2.25], AGE_HP = [1, 2.5, 6.25];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
-// shot). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner added it to make growing up
-// more worth it; with it, 4 kits → 1 teen keeps 3 × 1.25 / 4 = 94% of their output, and 16 kits → 1 adult 84%.
+// shot, a demolition beaver's throw). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner
+// added it to make growing up more worth it; with it, 4 kits → 1 teen keeps 1.5 × 1.25 / 4 = 47% of their output,
+// and 16 kits → 1 adult 21%.
 const AGE_SPD = [1, 1.25, 1.5];
 const ageSpd = b => AGE_SPD[b.age || 0];
 // How each age looks, so you can tell them apart at a glance: kits are small and light tan, teens a true brown and
@@ -889,10 +890,7 @@ function pushOutOfZones(e, pad) {
   }
 }
 // ---------- the quiet woods ----------
-// An invisible circle around the home dam where nothing hostile ever appears: the place to learn and build.
-// No wasp nests inside it; eagle territories and hunter camps start far enough past its edge that they can't
-// notice you inside; and no wolf pack, zombie horde, or storm beast spawns while you are in it
-// (or at a spot inside it). Foes you pick up outside can still follow you in. Nothing is drawn for it.
+// The quiet woods were an invisible circle of 40 cells around the home dam where nothing hostile appeared.
 // THE SAFE ZONE NOW (the owner's rework): a circle 160 m across (PEACE_R 26.67 cells from the start) that the player
 // cannot walk out of. At its edge a popup offers "Stay safe" or "Venture forth" (see `// ---------- venture forth`).
 // Until the player ventures forth (state.ventured) NOTHING spawns anywhere: no pack, horde, storm beast or wasp
@@ -916,7 +914,7 @@ function holdKit(p) {
 }
 
 // ---------- the threat curve ----------
-// One number says how dangerous a place is: 0 inside the quiet woods, then
+// One number says how dangerous a place is: 0 inside the safe zone, then
 // ((cells from the start - SAFE) / SPAN) ^ CURVE. It never changes what one enemy of a kind can do: a brown wolf is
 // the same brown wolf everywhere, so a player is never killed by something that looks like what they just beat.
 // Threat does two things: it sends MORE (bigger packs and hordes), and past a milestone it brings in a tougher KIND
@@ -1227,8 +1225,8 @@ function syncBuddies() {
 }
 syncBuddies();
 const nag = (msg) => { if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, msg, '#ffd678', 15); } };
-// You hand out four jobs: + makes a free kit a worker, a warrior, an archer or a demolition beaver, − sends one home to rest.
-const onFoot = (job, age) => buddies.filter(b => b.job === job && (age === undefined || (b.age || 0) === age)).sort((p, q) => (p.down - q.down) || (inSafeZone(q.x, q.y) - inSafeZone(p.x, p.y)));
+// You hand out the jobs: + makes a free kit a worker, a warrior, an archer, a demolition beaver or a forager, − sends one home to rest.
+const onFoot = (job, age) => buddies.filter(b => b.job === job && (b.age || 0) === age).sort((p, q) => (p.down - q.down) || (inSafeZone(q.x, q.y) - inSafeZone(p.x, p.y)));
 // age: which kind to move (0 kit, 1 teen, 2 adult); the panel passes the one picked in its tabs
 let selAge = 0;
 function assign(job, dir, age = selAge) {
@@ -1247,8 +1245,9 @@ function assign(job, dir, age = selAge) {
   floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ warrior!' : to === 'archer' ? '🏹 archer!' : to === 'demo' ? '🧨 demolition!' : to === 'forager' ? '🪷 forager!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : to === 'archer' ? '#a8d8ff' : '#fff3a0', 13);
   refreshUI(); save();
 }
-// Growing up: GROW_N of one kind become one of the next, for good. Free ones go first, then workers, then
-// warriors, then archers; the grown one takes the job most of them had (a tie: worker, then warrior, then archer), keeps their wood, and steps out beside you at full health.
+// Growing up: GROW_N of one kind become one of the next, for good. Free ones go first, then workers, warriors,
+// archers, demolition beavers and foragers (the JOBS order); the grown one takes the job most of them had (a tie goes
+// by JOBS_FIRST: worker, then warrior, archer, demolition, forager), keeps their wood, and steps out beside you at full health.
 function growUp(age = selAge) {
   if (age >= 2) return;
   const pool = JOBS.flatMap(j => onFoot(j, age));
@@ -1259,7 +1258,7 @@ function growUp(age = selAge) {
   const gone = pool.slice(0, GROW_N), n = perJob(() => 0);
   let carry = 0;
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
-  const job = JOBS_FIRST.reduce((p, j) => n[j] > n[p] ? j : p); // a tie goes to worker, then warrior, then archer, then demolition
+  const job = JOBS_FIRST.reduce((p, j) => n[j] > n[p] ? j : p); // the first in JOBS_FIRST with the most
   const b = newKit(job, player.x + (Math.random() - .5) * 40, player.y + 26, age + 1);
   state.fam[job]++; b.carry = Math.min(carry, capOf(b));
   floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} grew into ${age ? 'an' : 'a'} ${AGES[age + 1][0]}!`, '#9bffb0', 19);
