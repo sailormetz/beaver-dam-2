@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797449983;
+const BUILD = 1797450171;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -613,25 +613,34 @@ function kitWalk(b, tx, ty, sp, dt, stop = 6) {
 }
 
 // ---------- biomes (purely visual) ----------
-// The world drifts into a different look in each direction: north = snow and tundra, east = dry
-// savanna, south = rainforest, west = autumn woodland (the American east coast). Blending starts
-// ~18 cells out and is complete by ~90 cells; the boundaries between directions wobble with noise
-// so they aren't straight lines.
+// A different land in each direction: north = snow and tundra, east = dry savanna, south = rainforest, west =
+// autumn woodland (the American east coast). THE OWNER'S RULE: you step into a biome, you don't drift into it. Two
+// lands overlap in a band of BIOME_BLEND cells (20 m) at most, and so does the home woods' edge: the biomes start
+// at BIOME_FROM (80 m, where the safe zone ends) and are complete 20 m on. (It was a drift from 54 to 270 m, and
+// soft seams tens of degrees wide whose wobble was an angle, so far out it made patches of one land inside
+// another.) The borders between directions meander BIOME_WOBBLE cells to each side, a set distance at every range,
+// gently enough that a border is always one line with no islands.
+const BIOME_FROM = 80 / 3, BIOME_BLEND = 20 / 3, BIOME_WOBBLE = 10, BIOME_WAVE = 36;
+const BIOME_DIRS = ['E', 'S', 'W', 'N']; // by angle, a quarter turn each from east (y grows southward)
+const biomeAng = (cx, cy) => Math.atan2(cy, cx) + (vnoise(cx / BIOME_WAVE, cy / BIOME_WAVE, 90) - 0.5) * 2 * BIOME_WOBBLE / Math.max(8, Math.hypot(cx, cy));
 const biomeMemo = new Map();
 function biome(cx, cy) {
   const key = cx * 100003 + cy;
   let b = biomeMemo.get(key);
   if (b) return b;
   if (biomeMemo.size > 80000) biomeMemo.clear();
-  const d = Math.hypot(cx, cy);
-  let k = Math.min(1, Math.max(0, (d - 18) / 72));
+  let k = Math.min(1, Math.max(0, (Math.hypot(cx, cy) - BIOME_FROM) / BIOME_BLEND));
   k = k * k * (3 - 2 * k);
-  const a = Math.atan2(cy, cx) + (vnoise(cx / 18, cy / 18, 90) - 0.5) * 1.3;
-  const c = Math.cos(a), sn = Math.sin(a);
-  // 4th powers, normalized: each direction owns its quadrant, with soft seams between them
-  const N = Math.max(0, -sn) ** 4, E = Math.max(0, c) ** 4, S = Math.max(0, sn) ** 4, Wd = Math.max(0, -c) ** 4, sum = N + E + S + Wd;
-  b = { N: N / sum * k, E: E / sum * k, S: S / sum * k, W: Wd / sum * k, dir: { N: N / sum, E: E / sum, S: S / sum, W: Wd / sum } };
-  b.base = 1 - k;
+  // which land, and how far (in cells) to the border with the next one: the angle left to the border over how
+  // fast the angle changes here. Inside half a band of the border the two lands mix; elsewhere it is one land.
+  const TAU = Math.PI * 2, wrap = v => v - TAU * Math.round(v / TAU);
+  const a = biomeAng(cx, cy), g = Math.hypot(wrap(biomeAng(cx + 1, cy) - a), wrap(biomeAng(cx, cy + 1) - a)) || 1e-6;
+  const q = ((a % TAU) + TAU) % TAU, i = Math.round(q / (Math.PI / 2)) % 4, off = wrap(q - i * Math.PI / 2);
+  let t = Math.min(1, (Math.PI / 4 - Math.abs(off)) / g / (BIOME_BLEND / 2));
+  t = t * t * (3 - 2 * t);
+  const dir = { N: 0, E: 0, S: 0, W: 0 };
+  dir[BIOME_DIRS[i]] = 0.5 + 0.5 * t; dir[BIOME_DIRS[(i + (off < 0 ? 3 : 1)) % 4]] += 0.5 - 0.5 * t;
+  b = { N: dir.N * k, E: dir.E * k, S: dir.S * k, W: dir.W * k, dir, base: 1 - k };
   biomeMemo.set(key, b);
   return b;
 }
