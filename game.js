@@ -2177,6 +2177,13 @@ function updateCycle(dt) {
   }
 }
 
+// A wolf of kind k (WOLF_KINDS). orbit: where on its circle it starts (a guard's circle is round the stranded kits).
+function newWolf(k, x, y, lungeCd, orbit, guard) {
+  const hp = Math.round(WOLF_HP * WOLF_KINDS[k].hp);
+  const w = { k, x, y, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, hurt: 0, target: null, biteCd: 0, lungeT: 0, lungeCd, orbit, leaving: false, bite: 0 };
+  if (guard) w.guard = guard;
+  wolves.push(w);
+}
 function spawnPack() {
   nightSpawned = true;
   const a = Math.random() * Math.PI * 2, dist = 620;
@@ -2185,9 +2192,8 @@ function spawnPack() {
   const n = PACK + Math.round(THREAT.WOLF * th); // the farther out, the bigger the pack
   const mix = wolfMix(n, th); let top = 0;
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
-    const hp = Math.round(WOLF_HP * WOLF_KINDS[k].hp); top = k;
-    wolves.push({ k, x: cx + (Math.random() - .5) * 90, y: cy + (Math.random() - .5) * 90, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, hurt: 0,
-      target: null, biteCd: 0, lungeT: 0, lungeCd: Math.random() * 1.5, orbit: Math.random() * 7, leaving: false, bite: 0 });
+    top = k;
+    newWolf(k, cx + (Math.random() - .5) * 90, cy + (Math.random() - .5) * 90, Math.random() * 1.5, Math.random() * 7);
   }
   if (top > 0) floatText(player.x, player.y - 112, WOLF_KINDS[top].nm + 's!', '#ffd0a0', 18);
   floatText(player.x, player.y - 80, '🐺 AWOOOOO!', '#c9d6ff', 26);
@@ -2223,9 +2229,8 @@ function startRescue() {
   for (let i = 0; i < RESCUE_KITS; i++) { const a = i / RESCUE_KITS * Math.PI * 2; rescue.kits.push({ job: 'idle', age: 0, x: sp.x + Math.cos(a) * 15, y: sp.y + Math.sin(a) * 15, a: a + Math.PI, walk: 0, moving: false, chomp: 0, jab: 0, carry: 0, logs: 0, down: false }); }
   const th = threatAt(sp.x, sp.y), n = PACK + Math.round(THREAT.WOLF * th), mix = wolfMix(n, th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
-    const hp = Math.round(WOLF_HP * WOLF_KINDS[k].hp), a = Math.random() * 7;
-    wolves.push({ k, guard: rescue, x: sp.x + Math.cos(a) * 70, y: sp.y + Math.sin(a) * 70, vx: 0, vy: 0, a: 0, walk: 0, hp, mhp: hp, hurt: 0,
-      target: null, biteCd: 0, lungeT: 0, lungeCd: 0, orbit: a, leaving: false, bite: 0 });
+    const a = Math.random() * 7;
+    newWolf(k, sp.x + Math.cos(a) * 70, sp.y + Math.sin(a) * 70, 0, a, rescue);
   }
   floatText(player.x, player.y - 112, `🆘 Beavers are crying for help, ${RESCUE_M} m away!`, '#ffe14a', 20);
   floatText(player.x, player.y - 86, 'Beat the wolves holding them before morning', '#fff3dc', 15);
@@ -2258,6 +2263,14 @@ function beaverTargets() {
   for (const b of buddies) if (!inSafeZone(b.x, b.y)) out.push(b); // wounded kits limping home can still be finished off
   return out;
 }
+// the nearest of `targets` to (x, y) that is closer than max (and that ok() accepts, when given), or null
+function nearestTarget(targets, x, y, max, ok) {
+  let best = null;
+  for (const t of targets) { const d = Math.hypot(t.x - x, t.y - y); if (d < max && (!ok || ok(t))) { max = d; best = t; } }
+  return best;
+}
+// is (x, y) within pad px of a dam's ring? (foes and their camps don't turn up that near one)
+function damWithin(x, y, pad) { return allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + pad); }
 
 function biteBeaver(w, t) {
   w.biteCd = WOLF_BITE_CD; w.bite = 1; w.lungeT = 0;
@@ -2317,7 +2330,7 @@ function updateEagles(dt) {
       const t = eagleTerritory(kx, ky);
       if (!t || eagles.some(e => e.key === t.key)) continue;
       if (deadEagles.has(t.key) && now - deadEagles.get(t.key) < EAGLE_RESPAWN) continue;
-      if (allDams().some(d => Math.hypot(d.x - t.x, d.y - t.y) < d.r + 260)) continue; // dams scare them off
+      if (damWithin(t.x, t.y, 260)) continue; // dams scare them off
       const a = Math.random() * 7;
       eagles.push({ key: t.key, hx: t.x, hy: t.y, x: t.x + Math.cos(a) * 150, y: t.y + Math.sin(a) * 150, ang: a, a: 0, alt: 1,
         st: 'circle', target: null, cd: 0, hp: EAGLE_HP, mhp: EAGLE_HP, hurt: 0, t: 0, vx: 0, vy: 0, flap: Math.random() * 7 });
@@ -2336,8 +2349,7 @@ function updateEagles(dt) {
       e.ang += dt * 0.55;
       gx = e.hx + Math.cos(e.ang) * 150; gy = e.hy + Math.sin(e.ang) * 150;
       e.alt = Math.min(1, e.alt + dt);
-      let best = EAGLE_AGGRO;
-      for (const t of targets) { const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best) { best = d; e.target = t; } }
+      e.target = nearestTarget(targets, e.x, e.y, EAGLE_AGGRO); // (a circling eagle has no target)
       if (e.target) { e.st = 'hunt'; e.cd = Math.max(e.cd, 0.7); floatText(e.x, e.y - 90, 'SKREEE!', '#ffe08a', 18); }
     } else if (e.st === 'hunt') {
       // hover around the prey, then dive
@@ -2466,7 +2478,7 @@ function foundCamp() {
     const cx = kx * HUNTER_CHUNK + 4 + Math.floor(Math.random() * (HUNTER_CHUNK - 8)), cy = ky * HUNTER_CHUNK + 4 + Math.floor(Math.random() * (HUNTER_CHUNK - 8));
     const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
     if (Math.hypot(cx, cy) < HUNTER_MIN_D || Math.abs(cx - riverXf(cy)) < 5 || Math.hypot(x - player.x, y - player.y) < 1100) continue;
-    if (allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + 350)) continue;
+    if (damWithin(x, y, 350)) continue;
     let ok = true;
     for (let oy = -2; oy <= 2 && ok; oy++) for (let ox = -2; ox <= 2; ox++) if (rawTerrain(cx + ox, cy + oy) === T_CLIFF || isWater(cx + ox, cy + oy)) { ok = false; break; }
     if (!ok) continue;
@@ -2537,7 +2549,7 @@ function updateHunters(dt) {
     for (let ky = pky - 1; ky <= pky + 1; ky++) for (let kx = pkx - 1; kx <= pkx + 1; kx++) {
       const t = huntCamp(kx, ky);
       if (!t || camps.some(c => c.key === t.key)) continue;
-      if (allDams().some(d => Math.hypot(d.x - t.x, d.y - t.y) < d.r + 350)) continue; // dams keep hunters away
+      if (damWithin(t.x, t.y, 350)) continue; // dams keep hunters away
       const c = { ...t, hunters: [] };
       camps.push(c);
       for (let i = 0; i < 2; i++) { const h = newHunter(c, i); c.hunters.push(h); hunters.push(h); }
@@ -2551,13 +2563,12 @@ function updateHunters(dt) {
   }
   for (let i = shots.length - 1; i >= 0; i--) if (now - shots[i].t0 > 0.25) shots.splice(i, 1);
   const targets = beaverTargets();
-  const spot = h => { let best = null, bd = 1e9; for (const t of targets) { const d = Math.hypot(t.x - h.x, t.y - h.y); if (d < bd && hunterSees(h, t)) { bd = d; best = t; } } return best; };
+  const spot = h => nearestTarget(targets, h.x, h.y, 1e9, t => hunterSees(h, t));
   const turnTo = (h, ang, rate) => { const d = angDiff(ang, h.a); h.a += Math.max(-rate * dt, Math.min(rate * dt, d)); };
   for (const h of hunters) {
     h.hurt = Math.max(0, h.hurt - dt); h.t += dt; h.clubCd = (h.clubCd || 0) - dt; h.club = Math.max(0, (h.club || 0) - dt * 4);
     if (h.clubCd <= 0 && h.st !== 'watch') {
-      let near = null, nd = MELEE;
-      for (const t of targets) { const d = Math.hypot(t.x - h.x, t.y - h.y); if (d < nd) { nd = d; near = t; } }
+      const near = nearestTarget(targets, h.x, h.y, MELEE);
       if (near) { h.clubCd = CLUB_CD; h.club = 1; h.a = Math.atan2(near.y - h.y, near.x - h.x); hurtBeaver(near, CLUB_DMG, h); floatText(h.x, h.y - 40, 'WHACK!', '#ffd0a0', 13); }
     }
     const T = h.target;
@@ -2723,7 +2734,7 @@ function warriorAI(b, dt) {
       && (kind === 'wasp' || !(foe.guardT > now))) { // no gang-jabbing: one jab per FOE_GUARD per foe
     b.jabCd = JAB_CD / ageSpd(b); b.jab = 1;
     if (kind !== 'wasp') foe.guardT = now + FOE_GUARD;
-    if (kind === 'wasp') { wasps.splice(wasps.indexOf(foe), 1); tally(); floatText(foe.x, foe.y - 10, 'splat!', '#ffe14d', 13); }
+    if (kind === 'wasp') splat(foe);
     else hitFoe(foe, jabDmg() * ageX(b), b);
   }
   if (Math.hypot(b.x - player.x, b.y - player.y) > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
@@ -2920,8 +2931,9 @@ function hitFoe(f, amt, from, air) {
   else if (hunters.includes(f)) hitHunter(f, amt, from && from !== f ? from : player);
   else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt);
   else if (beasts.includes(f)) hitBeast(f, amt, from);
-  else if (wasps.includes(f)) { wasps.splice(wasps.indexOf(f), 1); tally(); floatText(f.x, f.y - 10, 'splat!', '#ffe14d', 13); } // any hit kills a wasp
+  else if (wasps.includes(f)) splat(f);
 }
+function splat(w) { wasps.splice(wasps.indexOf(w), 1); tally(); floatText(w.x, w.y - 10, 'splat!', '#ffe14d', 13); } // any hit kills a wasp
 
 // ---------- zombies ----------
 function spawnZombie(x, y, extra) {
@@ -2932,13 +2944,13 @@ function spawnZombie(x, y, extra) {
 }
 // a horde rises out of the ground off-screen, in one clump, and shambles toward you
 function spawnHorde() {
-  if (threatHere() < THREAT.UNDEAD) return; // threat 1 has wolves, eagles and wasps only
-  // the farther out, the bigger the horde
-  const n = Math.min(45, 6 + Math.round(THREAT.ZOMBIE * threatHere()));
+  const th = threatHere();
+  if (th < THREAT.UNDEAD) return; // threat 1 has wolves, eagles and wasps only
+  const n = Math.min(45, 6 + Math.round(THREAT.ZOMBIE * th)); // the farther out, the bigger the horde
   for (let tries = 0; tries < 20; tries++) {
     const a = Math.random() * Math.PI * 2, dist = 760 + Math.random() * 200;
     const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
-    if (inSafeZone(cx, cy) || allDams().some(d => Math.hypot(d.x - cx, d.y - cy) < d.r + 150)) continue;
+    if (inSafeZone(cx, cy) || damWithin(cx, cy, 150)) continue;
     let made = 0;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = cx + (Math.random() - .5) * 200, y = cy + (Math.random() - .5) * 200, gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
@@ -2985,10 +2997,7 @@ function updateZombies(dt) {
       if (Math.random() < 0.3) chip(z.x + (Math.random() - .5) * 20, z.y + 4, '#6b4a2a');
       continue;
     }
-    if (!z.target || !targets.includes(z.target)) { // locked on its first pick (see hitFoe)
-      z.target = null; let best = ZOMBIE_AGGRO;
-      for (const t of targets) { const d = Math.hypot(t.x - z.x, t.y - z.y); if (d < best) { best = d; z.target = t; } }
-    }
+    if (!z.target || !targets.includes(z.target)) z.target = nearestTarget(targets, z.x, z.y, ZOMBIE_AGGRO); // locked on its first pick (see hitFoe)
     let tx, ty, sp = ZOMBIE_SPEED;
     if (z.target) {
       tx = z.target.x; ty = z.target.y;
