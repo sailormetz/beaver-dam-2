@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797455764;
+const BUILD = 1797455858;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3286,7 +3286,7 @@ function warriorAI(b, dt) {
   const [foe, kind] = noFight() ? [null] : pickFoe(b, true);
   const wasp = kind === 'wasp', far = Math.hypot(b.x - player.x, b.y - player.y) > 350 ? 1.6 : 1;
   b.following = !foe;
-  b.foe = wasp ? null : foe;
+  b.foe = wasp ? null : foe; b.fighting = !!b.foe;
   // (warriors used to run to guard whoever a high eagle was hunting; it looked like running away from the eagle, and
   // the owner had it removed: they hold their ranks until it swoops)
   if (!foe) holdRank(b, dt, far);
@@ -3315,8 +3315,9 @@ const ARCHER_BACK = 0.9, ARCHER_IN = 0.95, ARCHER_HELP = 90;
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
 const foeAlive = f => zombies.includes(f) || wolves.includes(f) || snakes.includes(f) || wilds.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
 function archerAI(b, dt) {
-  const [foe] = noFight() ? [null] : pickFoe(b, true);
+  const [foe, kind] = noFight() ? [null] : pickFoe(b, true);
   b.following = !foe; b.foe = null;
+  b.fighting = !!foe && kind !== 'wasp'; // (for the fight glow; b.foe stays null for archers, since Defensive's aggro rule reads it)
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
   if (!foe) {
     holdRank(b, dt, far);
@@ -4516,7 +4517,7 @@ function update(dt) {
       // go home to a dam: wounded kits until fully healed, unassigned ones until given work (both to the nearest dam),
       // and everyone else while you are inside a dam (to that dam: see the nap). Each has a place in its job's huddle.
       const bed = beds.get(b);
-      b.foe = null;
+      b.foe = null; b.fighting = false;
       b.target = null;
       kitWalk(b, bed.x, bed.y, b.down ? 140 : SPEED, dt);
       continue;
@@ -5611,16 +5612,16 @@ function draw() {
 }
 // ---------- the fight glow ----------
 // Fighters that are fighting off screen show as a faint red glow on the edge of the screen, in their direction
-// (the owner's: so the player always knows where the fight is). Fighters with a foe (b.foe) that are out of view
+// (the owner's: so the player always knows where the fight is). Fighters with a foe (b.fighting) that are out of view
 // are gathered into fights (within GLOW_JOIN px of a fight's middle); each fight glows where the line from the
 // player to it leaves the screen, so the glow slides along the edge as the player moves. It fades in over the
 // first GLOW_IN px past the edge, grows a little with the number fighting, and blinks. The owner tuned it by eye on a staged fight: smaller and
 // more solid than the first cut (80 + 9 a fighter up to 150px, at 0.4), and a quicker blink (2.6, then 5.5 rad/s).
-const GLOW_JOIN = 420, GLOW_IN = 90, GLOW_A = 0.52, GLOW_BLINK = 9; // GLOW_BLINK: the pulse, in rad/s (a blink every 0.7s; it was 2.6, then 5.5)
+const GLOW_JOIN = 260, GLOW_IN = 90, GLOW_A = 0.52, GLOW_BLINK = 9; // GLOW_BLINK: the pulse, in rad/s (a blink every 0.7s; it was 2.6, then 5.5)
 function fightsOff() {
   const hw = VW() / 2, hh = VH() / 2, fights = [];
   for (const b of buddies) {
-    if (!isFighter(b) || !b.foe) continue;
+    if (!isFighter(b) || !b.fighting) continue;
     const dx = b.x - player.x, dy = b.y - player.y, out = Math.max(Math.abs(dx) - hw, Math.abs(dy) - hh);
     if (out <= 0) continue;
     let f = fights.find(f => Math.hypot(f.x / f.n - b.x, f.y / f.n - b.y) < GLOW_JOIN);
