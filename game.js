@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797392310;
+const BUILD = 1797392734;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -802,7 +802,7 @@ let shake = 0, now = 0;
 const field = { load: 0, cap: 0 }; // everything being carried right now, and how much could be (the HUD 🧺 bar)
 
 // ---------- wasps ----------
-const MAX_HP = 100, WASP_DMG = 5, WASP_LIFE = 10, NEST_CHANCE = 0.025;
+const MAX_HP = 100, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10, NEST_CHANCE = 0.025;
 
 // ---------- day / night + wolves ----------
 // Three minutes of day and three of night (the owner's numbers; it was 2 and 1). The night is long on purpose: it is
@@ -2331,12 +2331,16 @@ function killKit(b) {
 // ---------- eagles ----------
 // Territories sit on a coarse grid (one possible eagle per 20×20 cells), none near the home dam,
 // getting more common the farther out you go.
+// How thick eagles are, as a share of the old curve (the owner's: about 70 a km² in threat 1, where the old curve
+// gave 90, and the same share everywhere else). It moves the territories that exist, not their kinds.
+const EAGLE_DENSITY = 0.78;
 function eagleTerritory(kx, ky) {
   const cx = kx * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 71) * (EAGLE_CHUNK - 6));
   const cy = ky * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 72) * (EAGLE_CHUNK - 6));
   const d = Math.hypot(cx, cy);
   if (d < PEACE_EAGLE) return null;
-  const chance = Math.min(0.6, 0.2 + (d - PEACE_EAGLE) / 150 * 0.4);
+  // the chance of a territory in this chunk: rising from 0.2 to a cap of 0.6 by about threat 3, all × EAGLE_DENSITY
+  const chance = EAGLE_DENSITY * Math.min(0.6, 0.2 + (d - PEACE_EAGLE) / 150 * 0.4);
   if (hash(kx, ky, 70) > chance) return null;
   // its level, fixed for this territory: a roll against the levels' shares at the land's threat here
   const sh = kindShares(landThreat(cx, cy)), roll = hash(kx, ky, 73);
