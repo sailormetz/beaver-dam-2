@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797447161;
+const BUILD = 1797449358;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -118,7 +118,7 @@ const canals = new Set();          // 'cx,cy'
 const outposts = [];               // built dams: { cx, cy, x, y, lv, pd: [dx, dy] pond direction }
 // Home areas the player has cleared (see enemy density): per kind, 'kx,ky' -> { g: times cleared, t: secs until it
 // is lived in again }. Declared up here because load() fills it. Saved in localStorage `db2_homes`.
-const homes = { eagle: new Map(), snake: new Map(), hunter: new Map() };
+const homes = { eagle: new Map(), snake: new Map(), hunter: new Map(), wild: new Map() };
 let homesDirty = false;
 const MATE_RESPAWN = 90;           // seconds before a wild female you picked up is replaced (see wild females)
 let mateDebt = [];                 // seconds left on each of those waits (declared up here because load() fills it)
@@ -1064,6 +1064,7 @@ const THREAT = {
   RAMP: 3,       // points of threat past its milestone until a kind makes up the whole pack
   UNDEAD: 2,     // threat where zombie hordes start (the owner: none in threat 1, they're too advanced for it)
   HUNTER: 2,     // threat where hunter camps start (the same)
+  WILD: 2,       // threat where the biome animals start (foxes, warthogs, jaguars, moose: the owner's)
 };
 try {
   const q = new URLSearchParams(location.search);
@@ -1131,8 +1132,8 @@ const KIND_X = 1.5, KIND_AT = [null, 'GRAY', 'WHITE'], kindX = k => Math.pow(KIN
 // Changing a DENSITY_KM2 number or an enemy's level is safe at any time: it re-cuts that enemy's squares, so its
 // places all move once and its saved records point at other squares (harmless: at worst something comes back early).
 const DENSITY_KM2 = [0, 20, 40, 70, 120, 200, 400, 800];
-const DENSITY = { hunter: 2, eagle: 3, snake: 4, wasp: 5 }; // rare-ish camps, eagles here and there, snakes in many places, wasps all over
-const HOME_SEED = { hunter: 80, eagle: 70, snake: 90, wasp: 30 };
+const DENSITY = { hunter: 2, eagle: 3, snake: 4, wasp: 5, wild: 3 }; // rare-ish camps, eagles here and there, snakes in many places, wasps all over
+const HOME_SEED = { hunter: 80, eagle: 70, snake: 90, wasp: 30, wild: 110 };
 const homeSize = kind => Math.sqrt(1e6 / DENSITY_KM2[DENSITY[kind]]) / M_PER_CELL; // a home area's side, in cells
 const homeGen = (kind, key) => { const r = homes[kind].get(key); return r ? r.g : 0; };
 const homeResting = (kind, key) => { const r = homes[kind].get(key); return !!r && r.t > 0; };
@@ -2703,6 +2704,222 @@ function hitSnake(s, amt) {
   shake = Math.max(shake, 3);
 }
 
+// ---------- biome animals ----------
+// The owner's: one mid-level enemy to each biome, out day and night from threat THREAT.WILD (2) on. Foxes in the
+// west and warthogs in the east go about in threes, the jaguar of the south and the moose of the north alone. The
+// base stats are the owner's (fox 100 health / 30 a bite, warthog 600 / 10, jaguar 450 / 70, moose 900 / 40); the
+// three levels are the shared ones (brown, gray, white, kindX 1.5x each in health and damage; speed never changes).
+// A fox is frail and bites hard, a warthog soaks up damage and barely hurts, the jaguar is the fastest thing on the
+// ground and kills a kit in a bite or two, the moose is slower than every beaver and has the most health.
+// They share ONE grid of home areas ('wild', DENSITY 3 common: one to a square of 120 m) and the animal is whichever
+// biome is strongest at the home's place, so each is only ever in its own biome, right up to the borders. A group
+// stays 3 at every threat; only the levels rise (packs mix them as wolf packs do, a lone one has one level per home).
+// They behave as snakes do: stay by their home, lock onto the nearest beaver that comes within `aggro` px, let go
+// past `leash` px from home, bite once a second at MELEE. Clear a home and it rests WILD_RESPAWN seconds, then is at
+// another place in its area. Not saved.
+const WILD_RESPAWN = 240;
+const wildKinds = rows => rows.map(([nm, sc, coat, mid, dark, tip, hurt], k) => ({ nm, sc, coat, mid, dark, tip, hurt, hp: kindX(k), dmg: kindX(k) }));
+const WILD = {
+  fox: { biome: 'W', n: 3, hp: 100, dmg: 30, speed: 170, aggro: 170, leash: 420, rad: 9, gap: 24, roam: 34, bar: [26, 26], icon: '🦊', nm: 'FOX', draw: drawFox,
+    kinds: wildKinds([['Brown fox', 1, '#b8622a', '#96481c', '#3a2418', '#f4ead8', '#f0d8b8'], ['Gray fox', 1.12, '#858a94', '#646974', '#33363d', '#eceef2', '#e8e0d0'], ['White fox', 1.25, '#f3f5f8', '#d3d9e2', '#8f98a8', '#ffffff', '#ffb3a6']]) },
+  hog: { biome: 'E', n: 3, hp: 600, dmg: 10, speed: 140, aggro: 170, leash: 420, rad: 12, gap: 32, roam: 40, bar: [34, 32], icon: '🐗', nm: 'WARTHOG', draw: drawHog,
+    kinds: wildKinds([['Brown warthog', 1, '#7a5a40', '#4e3524', '#3a281c', '#f3ead2', '#e8d0b0'], ['Gray warthog', 1.12, '#7d7f86', '#4c4e56', '#36383f', '#f3ead2', '#e8e0d0'], ['White warthog', 1.25, '#eceae4', '#b9b6ae', '#8a8780', '#fffdf2', '#ffb3a6']]) },
+  jaguar: { biome: 'S', n: 1, hp: 450, dmg: 70, speed: 180, aggro: 260, leash: 420, rad: 12, gap: 30, roam: 30, bar: [38, 34], icon: '🐆', nm: 'JAGUAR', draw: drawJaguar,
+    kinds: wildKinds([['Brown jaguar', 1, '#c98f3c', '#a8702a', '#2a1c10', '#f6e6c4', '#f4e0b8'], ['Gray jaguar', 1.12, '#8f939c', '#6f737c', '#22242a', '#e4e6ea', '#e8e0d0'], ['White jaguar', 1.25, '#f1f3f6', '#d2d7df', '#5a6170', '#ffffff', '#ffb3a6']]) },
+  moose: { biome: 'N', n: 1, hp: 900, dmg: 40, speed: 110, aggro: 140, leash: 300, rad: 16, gap: 40, roam: 30, bar: [48, 50], icon: '🦌', nm: 'MOOSE', draw: drawMoose,
+    kinds: wildKinds([['Brown moose', 1, '#6a4a30', '#4a3120', '#2e1e14', '#d9c39a', '#e8d0b0'], ['Gray moose', 1.12, '#767a84', '#555962', '#32353c', '#dcd6c6', '#e8e0d0'], ['White moose', 1.25, '#f0f2f5', '#c9cfd9', '#7c8494', '#e6d9b8', '#ffb3a6']]) },
+};
+const WILD_OF = { W: 'fox', E: 'hog', S: 'jaguar', N: 'moose' };
+const wilds = [];
+// the animal that lives at a cell: the one of the strongest biome there
+function wildAt(cx, cy) { const d = biome(cx, cy).dir; let best = 'N'; for (const k of ['E', 'S', 'W']) if (d[k] > d[best]) best = k; return WILD_OF[best]; }
+// home area (kx, ky)'s place, with its animal (sp) and, for one that lives alone, its level (k), or null
+function wildHome(kx, ky) {
+  const t = homeSite('wild', kx, ky, (cx, cy) => landThreat(cx, cy) >= THREAT.WILD && !isCliff(cx, cy) && !isWater(cx, cy));
+  if (!t) return null;
+  t.sp = wildAt(t.cx, t.cy);
+  const sh = kindShares(landThreat(t.cx, t.cy)), roll = hash(kx, ky, 113);
+  t.k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
+  return t;
+}
+function newWild(sp, k, home, i = 0) {
+  const S = WILD[sp], a = i * 2.1 + hash(home.kx, home.ky, 117) * 7, hp = Math.round(S.hp * S.kinds[k].hp), r = S.n > 1 ? S.roam : 0;
+  return { sp, k, home, x: home.x + Math.cos(a) * r, y: home.y + Math.sin(a) * r, a, vx: 0, vy: 0, walk: Math.random() * 7, hp, mhp: hp, hurt: 0, biteCd: 0, bite: 0, target: null, ph: a, pr: r, roamT: 2 + Math.random() * 6 };
+}
+let wildScanT = 0;
+function updateWilds(dt) {
+  wildScanT -= dt;
+  if (wildScanT <= 0 && state.ventured) {
+    wildScanT = 1;
+    homesNear('wild', HOME_IN, (kx, ky) => {
+      const h = wildHome(kx, ky);
+      if (!h || wilds.some(w => w.home.key === h.key) || !homeReady('wild', h, HOME_IN) || damWithin(h.x, h.y, 260)) return;
+      const S = WILD[h.sp];
+      if (S.n === 1) { wilds.push(newWild(h.sp, h.k, h)); return; }
+      const mix = wolfMix(S.n, landThreat(h.cx, h.cy));
+      let i = 0;
+      for (let k = 0; k < mix.length; k++) for (let j = 0; j < mix[k]; j++, i++) wilds.push(newWild(h.sp, k, h, i));
+    });
+    for (let i = wilds.length - 1; i >= 0; i--) if (Math.hypot(wilds[i].home.x - player.x, wilds[i].home.y - player.y) > HOME_OUT) wilds.splice(i, 1);
+  }
+  if (!wilds.length) return;
+  const targets = beaverTargets();
+  for (const w of wilds) {
+    const S = WILD[w.sp], H = w.home;
+    w.biteCd -= dt; w.bite = Math.max(0, w.bite - dt * 4); w.hurt = Math.max(0, w.hurt - dt);
+    if (w.target && (!targets.includes(w.target) || Math.hypot(w.target.x - H.x, w.target.y - H.y) > S.leash)) w.target = null;
+    if (!w.target) w.target = nearestTarget(targets, w.x, w.y, S.aggro, t => Math.hypot(t.x - H.x, t.y - H.y) < S.leash);
+    let tx, ty, sp = S.speed * (inWaterAt(w.x, w.y) ? WOLF_WADE : 1);
+    if (w.target) {
+      tx = w.target.x; ty = w.target.y;
+      const d = Math.hypot(tx - w.x, ty - w.y);
+      if (d < MELEE_STOP) sp = 0;
+      if (d < MELEE && w.biteCd <= 0) {
+        w.biteCd = ATK_CD; w.bite = 1; w.a = Math.atan2(ty - w.y, tx - w.x);
+        hurtBeaver(w.target, S.dmg * S.kinds[w.k].dmg, w);
+      }
+    } else { // at home: amble from spot to spot around it
+      w.roamT -= dt;
+      if (w.roamT <= 0) { w.roamT = 5 + Math.random() * 7; w.ph += 1.5 + Math.random() * 3; w.pr = S.roam * (0.4 + Math.random() * 0.8); }
+      tx = H.x + Math.cos(w.ph) * w.pr; ty = H.y + Math.sin(w.ph) * w.pr * 0.8;
+      const d = Math.hypot(tx - w.x, ty - w.y);
+      sp = d > 90 ? sp * 0.7 : d > 6 ? Math.min(sp, 45) : 0;
+    }
+    let nx = 0, ny = 0; // keep a little apart (a capped nudge, as wolves do)
+    for (const o of wilds) {
+      if (o === w) continue;
+      const dx = w.x - o.x, dy = w.y - o.y, d = Math.hypot(dx, dy);
+      if (d > 0 && d < S.gap) { nx += dx / d * (1 - d / S.gap); ny += dy / d * (1 - d / S.gap); }
+    }
+    const nl = Math.hypot(nx, ny); if (nl > 1) { nx /= nl; ny /= nl; }
+    const dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy) || 1;
+    w.vx += (dx / d * sp + nx * 30 - w.vx) * Math.min(1, dt * 6);
+    w.vy += (dy / d * sp + ny * 30 - w.vy) * Math.min(1, dt * 6);
+    moveCollide(w, w.x + w.vx * dt, w.y + w.vy * dt, S.rad);
+    pushOutOfZones(w, S.rad + 2);
+    const v = Math.hypot(w.vx, w.vy);
+    if (facePrey(w, dt)) { if (v > 25) w.walk += dt * v * 0.07; } else if (v > 8) { w.a += angTo(w.a, Math.atan2(w.vy, w.vx)) * Math.min(1, dt * 8); w.walk += dt * v * 0.07; }
+  }
+}
+function hitWild(w, amt) {
+  const S = WILD[w.sp], K = S.kinds[w.k];
+  w.hp -= amt; w.hurt = 0.18;
+  floatText(w.x, w.y - S.bar[1], '-' + fmt(amt), '#ffd0a0', 14);
+  for (let i = 0; i < 3; i++) chip(w.x, w.y - 8, K.coat);
+  if (w.hp > 0) return;
+  wilds.splice(wilds.indexOf(w), 1); tally();
+  if (!wilds.some(o => o.home === w.home)) homeCleared('wild', w.home.key, WILD_RESPAWN); // the home rests, then is at another place in its area
+  for (let i = 0; i < 14; i++) chip(w.x + (Math.random() - .5) * 30, w.y - Math.random() * 14, i % 2 ? K.coat : K.tip);
+  floatText(w.x, w.y - S.bar[1] - 14, S.icon + ' ' + S.nm + ' DOWN!', '#ffe08a', 18);
+  shake = Math.max(shake, 3);
+}
+// Drawing: seen from above like the wolf, facing +x, each a shape of its own. K: the level's colours (coat, mid a
+// darker back, dark legs and markings, tip the pale parts), st the stride, b how far the bite has the head forward.
+function drawWild(w) {
+  const S = WILD[w.sp], K = S.kinds[w.k];
+  ctx.save();
+  ctx.translate(w.x, w.y);
+  ctx.scale(K.sc, K.sc);
+  S.draw(w, K, Math.sin(w.walk) * 5, w.bite * 5, w.hurt > 0 ? K.hurt : K.coat);
+  ctx.restore();
+  foeBar(w, w.y - S.bar[1] * K.sc, S.bar[0], 4, '#ffb347');
+}
+// a fox: small and slim, a huge brush of a tail with a pale tip, big pointed ears, pale muzzle, dark socks
+function drawFox(w, K, st, b, coat) {
+  shadow(0, 5, 19, 7, 0.22);
+  ctx.translate(0, -5); ctx.rotate(w.a);
+  ctx.fillStyle = K.dark;
+  ctx.fillRect(-10 + st, -9, 5, 3); ctx.fillRect(-10 - st, 6, 5, 3); ctx.fillRect(6 - st, -9, 5, 3); ctx.fillRect(6 + st, 6, 5, 3);
+  const tw = Math.sin(w.walk * 0.5) * 4;
+  ctx.fillStyle = K.coat; blob(-22, tw * 0.5, 12, 6.5, tw * 0.03);
+  ctx.fillStyle = K.tip; blob(-31, tw, 5.5, 4.5);
+  ctx.fillStyle = coat; blob(-1, 0, 15, 7.5);
+  ctx.fillStyle = K.mid; blob(-3, 0, 11, 2.6);
+  const hx = 15 + b;
+  ctx.fillStyle = K.dark; // ears, big
+  ctx.beginPath(); ctx.moveTo(hx - 5, -4); ctx.lineTo(hx - 8, -14); ctx.lineTo(hx + 3, -7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(hx - 5, 4); ctx.lineTo(hx - 8, 14); ctx.lineTo(hx + 3, 7); ctx.fill();
+  ctx.fillStyle = K.coat; blob(hx, 0, 7.5, 7.5);
+  ctx.beginPath(); ctx.moveTo(hx + 3, -5); ctx.lineTo(hx + 15, 0); ctx.lineTo(hx + 3, 5); ctx.fill();
+  ctx.fillStyle = K.tip;
+  ctx.beginPath(); ctx.moveTo(hx + 2, -6); ctx.lineTo(hx + 14, 0); ctx.lineTo(hx + 6, -1.5); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(hx + 2, 6); ctx.lineTo(hx + 14, 0); ctx.lineTo(hx + 6, 1.5); ctx.fill();
+  ctx.fillStyle = '#111'; blob(hx + 14.5, 0, 1.6, 1.6);
+  if (w.bite > 0.3) { ctx.fillStyle = '#fff'; ctx.fillRect(hx + 9, -2.5, 2.5, 1.6); ctx.fillRect(hx + 9, 1, 2.5, 1.6); }
+}
+// a warthog: a barrel of a body with a dark mane down the back, a thin tufted tail, a long flat head and big tusks
+function drawHog(w, K, st, b, coat) {
+  shadow(0, 6, 26, 11, 0.25);
+  ctx.translate(0, -6); ctx.rotate(w.a);
+  ctx.fillStyle = K.dark;
+  ctx.fillRect(-14 + st, -14, 6, 4); ctx.fillRect(-14 - st, 10, 6, 4); ctx.fillRect(7 - st, -14, 6, 4); ctx.fillRect(7 + st, 10, 6, 4);
+  const tw = Math.sin(w.walk * 0.5) * 3;
+  ctx.strokeStyle = K.dark; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-29, tw); ctx.stroke();
+  ctx.fillStyle = K.mid; blob(-31, tw, 3.2, 2.6);
+  ctx.fillStyle = coat; blob(-2, 0, 20, 13);
+  ctx.fillStyle = K.mid; // the mane: a ragged ridge along the spine
+  ctx.beginPath(); ctx.moveTo(-16, 0);
+  for (let i = 0; i <= 8; i++) ctx.lineTo(-14 + i * 3.6, i % 2 ? -3.4 : -1.2);
+  for (let i = 8; i >= 0; i--) ctx.lineTo(-14 + i * 3.6, i % 2 ? 3.4 : 1.2);
+  ctx.fill();
+  const hx = 19 + b;
+  ctx.fillStyle = K.dark; blob(hx - 5, -8, 3.2, 2.2, -0.6); blob(hx - 5, 8, 3.2, 2.2, 0.6); // ears
+  ctx.fillStyle = K.coat; blob(hx + 2, 0, 11, 8.5); // head, long
+  ctx.fillStyle = K.mid; ctx.fillRect(hx + 8, -5, 7, 10); blob(hx + 15, 0, 3, 5); // snout, flat at the end
+  ctx.fillStyle = K.dark; blob(hx + 3, -6.5, 2, 1.6); blob(hx + 3, 6.5, 2, 1.6); // the warts
+  ctx.strokeStyle = K.tip; ctx.lineWidth = 2.6; // tusks, curling out and forward
+  ctx.beginPath(); ctx.moveTo(hx + 11, -5); ctx.quadraticCurveTo(hx + 14, -13, hx + 21, -10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx + 11, 5); ctx.quadraticCurveTo(hx + 14, 13, hx + 21, 10); ctx.stroke();
+  ctx.fillStyle = '#111'; blob(hx + 16.5, -2, 1.1, 1.1); blob(hx + 16.5, 2, 1.1, 1.1);
+}
+// a jaguar: long and low, the coat covered in dark rosettes, a long thin tail with dark rings, a broad round head
+function drawJaguar(w, K, st, b, coat) {
+  shadow(0, 6, 28, 9, 0.25);
+  ctx.translate(0, -6); ctx.rotate(w.a);
+  ctx.fillStyle = K.mid;
+  ctx.fillRect(-17 + st, -12, 7, 4.5); ctx.fillRect(-17 - st, 7.5, 7, 4.5); ctx.fillRect(9 - st, -12, 7, 4.5); ctx.fillRect(9 + st, 7.5, 7, 4.5);
+  const tw = Math.sin(w.walk * 0.5) * 6;
+  ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = K.coat;
+  ctx.beginPath(); ctx.moveTo(-22, 0); ctx.quadraticCurveTo(-34, tw, -44, tw * 1.6 - 4); ctx.stroke();
+  ctx.strokeStyle = K.dark; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-41, tw * 1.42 - 3.4); ctx.lineTo(-44, tw * 1.6 - 4); ctx.stroke();
+  ctx.fillStyle = coat; blob(-2, 0, 24, 9.5);
+  ctx.fillStyle = K.dark; // rosettes
+  for (let r = -1; r <= 1; r++) for (let x = -21 + (r ? 3 : 0); x <= 18; x += 6) if (((x + 2) / 24) ** 2 + (r * 5.2 / 9.5) ** 2 < 0.82) blob(x, r * 5.2, 2.1, 1.7, x);
+  const hx = 22 + b;
+  ctx.fillStyle = K.dark; blob(hx - 4, -7, 3.2, 3.2); blob(hx - 4, 7, 3.2, 3.2); // round ears
+  ctx.fillStyle = K.coat; blob(hx, 0, 9.5, 9);
+  ctx.fillStyle = K.tip; blob(hx + 7, 0, 5, 5.5); // muzzle
+  ctx.fillStyle = K.dark; blob(hx - 1, -3, 1.3, 1.1); blob(hx - 1, 3, 1.3, 1.1); blob(hx + 2, 0, 1.2, 1.1);
+  ctx.fillStyle = '#111'; blob(hx + 11, 0, 2, 1.8);
+  if (w.bite > 0.3) { ctx.fillStyle = '#fff'; ctx.fillRect(hx + 9, -4.5, 2.6, 2); ctx.fillRect(hx + 9, 2.5, 2.6, 2); }
+}
+// a moose: the biggest thing in the woods. Long legs, a dark hump over the shoulders, a long head with a heavy
+// muzzle, and wide flat antlers with points. Outlined, so the white one shows on snow.
+function drawMoose(w, K, st, b, coat) {
+  shadow(0, 8, 38, 14, 0.27);
+  ctx.translate(0, -8); ctx.rotate(w.a);
+  ctx.fillStyle = K.dark;
+  ctx.fillRect(-22 + st, -19, 7, 5); ctx.fillRect(-22 - st, 14, 7, 5); ctx.fillRect(11 - st, -19, 7, 5); ctx.fillRect(11 + st, 14, 7, 5);
+  ctx.strokeStyle = K.dark; ctx.lineWidth = 1.5;
+  ctx.fillStyle = coat; ctx.beginPath(); ctx.ellipse(-4, 0, 29, 15, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = K.mid; blob(9, 0, 13, 11); blob(-8, 0, 18, 4); // the hump and the back
+  ctx.fillStyle = K.dark; blob(-33, 0, 3.5, 3); // a stub of a tail
+  const hx = 30 + b;
+  ctx.fillStyle = K.tip; ctx.strokeStyle = K.dark; ctx.lineWidth = 1.2; // antlers: a flat palm each side, points along its front edge
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(hx - 3, s * 5);
+    ctx.lineTo(hx - 7, s * 15); ctx.lineTo(hx - 12, s * 27); ctx.lineTo(hx - 5, s * 23); ctx.lineTo(hx - 3, s * 31); ctx.lineTo(hx + 2, s * 24);
+    ctx.lineTo(hx + 6, s * 30); ctx.lineTo(hx + 8, s * 22); ctx.lineTo(hx + 13, s * 24); ctx.lineTo(hx + 9, s * 15); ctx.lineTo(hx + 2, s * 7);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = K.dark; blob(hx - 5, -7, 4, 2.4, -0.5); blob(hx - 5, 7, 4, 2.4, 0.5); // ears
+  ctx.fillStyle = K.coat; ctx.strokeStyle = K.dark; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(hx + 4, 0, 13, 7.5, 0, 0, 7); ctx.fill(); ctx.stroke(); // the long head
+  ctx.fillStyle = K.mid; blob(hx + 14, 0, 6.5, 6.5); // the heavy muzzle
+  ctx.fillStyle = '#111'; blob(hx + 18, -2.4, 1.3, 1.3); blob(hx + 18, 2.4, 1.3, 1.3); blob(hx + 1, -5, 1.2, 1.2); blob(hx + 1, 5, 1.2, 1.2);
+}
 function hitWolf(w, amt) {
   w.hp -= amt; w.hurt = 0.18;
   floatText(w.x, w.y - 30, '-' + fmt(amt), '#ffd0a0', 14);
@@ -2909,6 +3126,7 @@ function pickFoe(b, swat) {
     const ground = (f, kind) => { if (far(f) || idleFar(f, dist(f))) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, 0, d); };
     for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
     for (const n of snakes) ground(n, 'snake');
+    for (const n of wilds) ground(n, 'wild');
     for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
     for (const e of beasts) if (!e.leaving && !lurking(e)) ground(e, 'beast');
     for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260) && !idleFar(h, d)) see(h, 'hunter', 1, d); }
@@ -3024,7 +3242,7 @@ function warriorAI(b, dt) {
 // (never away from the family), then turns and shoots again.
 const ARCHER_BACK = 0.9, ARCHER_IN = 0.95, ARCHER_HELP = 90;
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
-const foeAlive = f => zombies.includes(f) || wolves.includes(f) || snakes.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
+const foeAlive = f => zombies.includes(f) || wolves.includes(f) || snakes.includes(f) || wilds.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
 function archerAI(b, dt) {
   const [foe] = noFight() ? [null] : pickFoe(b, true);
   b.following = !foe; b.foe = null;
@@ -3171,6 +3389,7 @@ function foesNear(x, y, r) {
   for (const z of zombies) if (z.rise >= 1 && Math.hypot(z.x - x, z.y - y) < r) out.push(z);
   for (const w of wolves) if (!w.leaving && Math.hypot(w.x - x, w.y - y) < r) out.push(w);
   for (const n of snakes) if (Math.hypot(n.x - x, n.y - y) < r) out.push(n);
+  for (const n of wilds) if (Math.hypot(n.x - x, n.y - y) < r) out.push(n);
   for (const h of hunters) if (Math.hypot(h.x - x, h.y - y) < r) out.push(h);
   for (const e of eagles) if (e.alt < 0.5 && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
   for (const e of beasts) if (!e.leaving && !lurking(e) && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
@@ -3206,6 +3425,7 @@ function hitFoe(f, amt, from, air) {
   if (zombies.includes(f)) hitZombie(f, amt);
   else if (wolves.includes(f)) hitWolf(f, amt);
   else if (snakes.includes(f)) hitSnake(f, amt);
+  else if (wilds.includes(f)) hitWild(f, amt);
   else if (hunters.includes(f)) hitHunter(f, amt, from || player);
   else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt);
   else if (beasts.includes(f)) hitBeast(f, amt);
@@ -4240,6 +4460,7 @@ function update(dt) {
   tickHomes(dt);
   updateEagles(dt);
   updateSnakes(dt);
+  updateWilds(dt);
   updateHunters(dt);
   updateMate(dt);
   updateNurseries(dt);
@@ -5228,6 +5449,7 @@ function draw() {
   for (const l of leavers) sprites.push({ y: l.y, f: () => { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - l.t / 4); drawBeaver(l, 0.85, '#a4683c'); ctx.restore(); } });
   for (const w of wolves) sprites.push({ y: w.y, f: () => drawWolf(w) });
   for (const n of snakes) if (Math.abs(n.x - player.x) < VW() / 2 + 80 && Math.abs(n.y - player.y) < VH() / 2 + 80) sprites.push({ y: n.y, f: () => drawSnake(n) });
+  for (const n of wilds) if (Math.abs(n.x - player.x) < VW() / 2 + 110 && Math.abs(n.y - player.y) < VH() / 2 + 110) sprites.push({ y: n.y, f: () => drawWild(n) });
   for (const z of zombies) if (Math.abs(z.x - player.x) < VW() / 2 + 60 && Math.abs(z.y - player.y) < VH() / 2 + 60) sprites.push({ y: z.y, f: () => drawZombie(z) });
   for (const w of wasps) sprites.push({ y: w.y + 30, f: () => drawWasp(w) });
   for (const e of beasts) if (Math.abs(e.x - player.x) < VW() / 2 + 80 && Math.abs(e.y - player.y) < VH() / 2 + 80) sprites.push({ y: lurking(e) ? e.y - 40 : e.y, f: () => drawBeast(e) });
@@ -5656,6 +5878,7 @@ window.__beaver = {
   // day and night
   DAY_LEN, NIGHT_LEN, CYCLE, sleepNight,
   // enemies
+  wilds, WILD, wildAt, wildHome, newWild, updateWilds, hitWild,
   snakes, SNAKE_KINDS, SNAKE_HP, SNAKE_DMG, snakeDen, snakeGroup, updateSnakes, hitSnake,
   wolves, WOLF_KINDS, wolfMix, kindShares, KIND_X, EAGLE_KINDS, EAGLE_HP, EAGLE_DMG, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
   hunters, camps, shots, huntCamp, campClearing, hitHunter, hitEagle, fireMusket, razeCamp,
