@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797389344;
+const BUILD = 1797389423;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -131,7 +131,7 @@ const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurserie
 // prices are flat: they never rise. Meanwhile the beavers are out of the family, in the lily pond of the dam where
 // it was bought, eating lilies with a countdown over them (the `growing` list). Every dam has a lily pond, a cove on
 // its bank; its lilies are scenery now (pondSize of them, always in flower).
-const GROW_WOOD = [1000, 5000];    // wood to raise a teen (from 4 kits), an adult (from 4 teens)
+const GROW_WOOD = [2000, 8000];    // wood to raise a teen (from 4 kits), an adult (from 4 teens); the owner's (1,000 and 5,000 at first)
 const GROW_T = 360;                // seconds in the pond: one day and night (CYCLE)
 const GROW_TXT = Math.floor(GROW_T / 60) + ':' + String(GROW_T % 60).padStart(2, '0'); // "6:00"
 const LILY_WOOD = 300;             // wood an old save gets back for each lily it held
@@ -1131,7 +1131,7 @@ function load() {
     state.day = s.dy | 0;
     state.kills = s.kk | 0; state.lost = s.kl | 0;
     // save v10: lilies and foragers are gone. Foragers (a sixth row of `fa`, or fam.forager) become free beavers, and
-    // lilies in hand come back as wood at LILY_WOOD each (a teen cost 3 lilies and costs 1,000 wood now)
+    // lilies in hand come back as wood at LILY_WOOD each (a teen cost 3 lilies; it was 1,000 wood when lilies went)
     if (v < 10) {
       const a = Array.isArray(s.fa) && Array.isArray(s.fa[5]) ? s.fa[5] : [fam.forager | 0, 0, 0];
       for (let k = 0; k < 3; k++) { const n = Math.max(0, a[k] | 0); famAge.idle[k] += n; state.fam.idle += n; }

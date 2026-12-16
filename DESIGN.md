@@ -77,7 +77,7 @@ Three basic maturity tiers, each with its own base stats:
 | **Teen** (adolescent) | mid |
 | **Adult** (mature) | high |
 
-Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. **Growing up also costs wood and time** (the owner's: 1,000 wood for a teen, 5,000 for an adult, flat, and 6 minutes, one day and night, in the dam's lily pond before the grown beaver is ready): maturity was the cheapest lever in the game, since an adult takes one place and cost nothing. It cost lilies for a while (3 and 12, picked by foragers); the owner didn't like foraging and took lilies and foragers out. Special tiers will come from augmentation (a Berserker Beaver, for example).
+Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. **Growing up also costs wood and time** (the owner's: 2,000 wood for a teen, 8,000 for an adult, flat, and 6 minutes, one day and night, in the dam's lily pond before the grown beaver is ready): maturity was the cheapest lever in the game, since an adult takes one place and cost nothing. It cost lilies for a while (3 and 12, picked by foragers); the owner didn't like foraging and took lilies and foragers out. Special tiers will come from augmentation (a Berserker Beaver, for example).
 
 Moving the whole family up the maturity tiers is the intended long game: as breeding gets faster, teens and adults get easier to make, and more tiers will be added above adult.
 
