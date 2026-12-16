@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797462564;
+const BUILD = 1797462710;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2548,10 +2548,36 @@ function eventPool(ph) {
   const fresh = pool.filter(e => e.id !== eventLast); // not the same event twice running, when there is another
   return fresh.length ? fresh : pool;
 }
+// An event presents itself with a banner across the screen (the owner's): its name, large, and a 5 to 10 word
+// objective (ev.hint) under it, gone BANNER_T seconds after it starts. Drawn in screen space by drawEventBanner.
+const BANNER_T = 3, BANNER_IN = 0.25, BANNER_OUT = 0.6;
+let eventBanner = null; // { ev, t0 }
+function drawEventBanner() {
+  const b = eventBanner; if (!b) return;
+  const t = now - b.t0;
+  if (t < 0 || t >= BANNER_T) { eventBanner = null; return; }
+  const a = Math.min(1, t / BANNER_IN, (BANNER_T - t) / BANNER_OUT), col = b.ev.col || '#ffe14a';
+  const big = Math.round(Math.min(40, W * 0.078)), small = Math.round(Math.min(19, W * 0.041)), h = big + small + 46, y = Math.round(H * 0.24);
+  ctx.save(); ctx.globalAlpha = a;
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, 'rgba(12,18,28,0)'); g.addColorStop(0.18, 'rgba(12,18,28,0.82)'); g.addColorStop(0.82, 'rgba(12,18,28,0.82)'); g.addColorStop(1, 'rgba(12,18,28,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, y, W, h);
+  const ln = ctx.createLinearGradient(0, 0, W, 0);
+  ln.addColorStop(0, 'rgba(255,255,255,0)'); ln.addColorStop(0.5, col); ln.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = ln; ctx.fillRect(0, y, W, 2); ctx.fillRect(0, y + h - 2, W, 2);
+  const slide = (1 - Math.min(1, t / BANNER_IN)) * 24; // the words slide in a little
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0c121c';
+  ctx.font = `900 ${big}px Trebuchet MS, sans-serif`; ctx.lineWidth = 5;
+  outText(`${b.ev.ic} ${b.ev.nm.toUpperCase()}`, W / 2 - slide, y + 20 + big, col);
+  ctx.font = `700 ${small}px Trebuchet MS, sans-serif`; ctx.lineWidth = 4;
+  outText(b.ev.hint, W / 2 + slide, y + 32 + big + small, '#fff3dc');
+  ctx.restore();
+}
 function startEvent(ev, ph = isNight() || state.cycle >= DAY_LEN - TWILIGHT ? 'night' : 'day') {
   if (typeof ev === 'string') ev = EVENTS.find(e => e.id === ev);
   if (!ev || event || !state.ventured || !ev.start()) return false;
   event = { ev, ph, begun: false }; eventLast = ev.id;
+  eventBanner = { ev, t0: now };
   save();
   return true;
 }
@@ -2639,8 +2665,6 @@ function rescueStart() {
     const a = Math.random() * 7;
     newWolf(k, sp.x + Math.cos(a) * 70, sp.y + Math.sin(a) * 70, a, rescue);
   }
-  floatText(player.x, player.y - 112, `🆘 Beavers are crying for help, ${RESCUE_M} m away!`, '#ffe14a', 20);
-  floatText(player.x, player.y - 86, 'Beat the wolves holding them before morning', '#fff3dc', 15);
   return true;
 }
 function rescueEnd(saved) {
@@ -2682,8 +2706,6 @@ function groveStart() {
   grove = { x: sp.x, y: sp.y };
   const th = threatAt(sp.x, sp.y), mix = wolfMix(PACK + Math.floor(THREAT.WOLF * th), th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) groveWolf(k);
-  floatText(player.x, player.y - 112, `✨ A grove glows in the moonlight, ${GROVE_M} m away!`, '#ffe08a', 20);
-  floatText(player.x, player.y - 86, `Trees felled there give ×${GROVE_X} wood until dawn, but wolves hold it`, '#fff3dc', 15);
   return true;
 }
 function groveWolf(k, hp) {
@@ -2738,8 +2760,6 @@ function veinStart() {
     const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
     if (!allDams().every(dm => Math.hypot(x - dm.x, y - dm.y) > dm.r + 300)) continue;
     vein = { cx, cy, x, y, t: 0 };
-    floatText(player.x, player.y - 112, `💎 An ore vein glints in a cliff, ${Math.round(Math.hypot(x - player.x, y - player.y) / CELL * M_PER_CELL)} m away!`, '#bfe6ff', 20);
-    floatText(player.x, player.y - 86, 'Every block blasted there drops ore until dawn', '#fff3dc', 15);
     return true;
   }
   return false;
@@ -2766,8 +2786,6 @@ const BLOOD_WOOD = 40, BLOOD_ORE = 0.1;
 let bloodMoon = false;
 function bloodStart() {
   bloodMoon = true;
-  floatText(player.x, player.y - 112, '🩸 A blood moon rises!', '#ff8a7a', 22);
-  floatText(player.x, player.y - 86, 'Every wolf killed tonight pays out', '#fff3dc', 15);
   return true;
 }
 function bloodEnd() { bloodMoon = false; floatText(player.x, player.y - 112, '🩸 The blood moon sets', '#c9d6ff', 18); }
@@ -2802,8 +2820,6 @@ function lostStart() {
   lostCamp(sp.x, sp.y);
   const th = threatAt(sp.x, sp.y), mix = wolfMix(snakeGroup(th), th); let i = 0;
   for (let k = 0; k < mix.length; k++) for (let j = 0; j < mix[k]; j++) lostSnake(k, 0, i++);
-  floatText(player.x, player.y - 112, `💕 A female is cornered by snakes, ${LOSTF_M} m away!`, '#ffb0d8', 20);
-  floatText(player.x, player.y - 86, 'Kill the snakes before morning', '#fff3dc', 15);
   return true;
 }
 function lostUpdate(dt) {
@@ -2860,8 +2876,6 @@ function alphaStart() {
   const th = threatAt(sp.x, sp.y), mix = wolfMix(PACK + Math.floor(THREAT.WOLF * th), th); let top = 0;
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) { top = k; alphaPack(k); }
   alphaWolf(top);
-  floatText(player.x, player.y - 112, `🐺 An alpha wolf prowls ${ALPHA_M} m away!`, '#ffd0a0', 22);
-  floatText(player.x, player.y - 86, 'Kill it before morning for a rich reward', '#fff3dc', 15);
   shake = Math.max(shake, 6);
   return true;
 }
@@ -2886,15 +2900,15 @@ function alphaRestore(d) {
 }
 
 const EVENTS = [
-  { id: 'rescue', nm: 'Stranded beavers', ic: '🆘', when: 'night', rarity: 'common', start: rescueStart, update: rescueUpdate, end: rescueEnd, save: rescueSave, restore: rescueRestore, mark: rescueMark },
-  { id: 'grove', nm: 'Moonlit grove', ic: '✨', when: 'night', rarity: 'common', start: groveStart, update() {}, end: groveEnd, save: () => ({ x: grove.x, y: grove.y, w: wolves.filter(w => w.guard === grove).map(w => [w.k, Math.ceil(w.hp)]) }), restore: d => { if (!d) return false; grove = { x: d.x, y: d.y }; for (const [k, hp] of d.w || []) groveWolf(k, hp); return true; },
+  { id: 'rescue', col: '#ffe14a', hint: 'Beat the wolves guarding them before dawn', nm: 'Stranded beavers', ic: '🆘', when: 'night', rarity: 'common', start: rescueStart, update: rescueUpdate, end: rescueEnd, save: rescueSave, restore: rescueRestore, mark: rescueMark },
+  { id: 'grove', col: '#ffe08a', hint: `Fell its trees for ×${GROVE_X} wood. Wolves guard it.`, nm: 'Moonlit grove', ic: '✨', when: 'night', rarity: 'common', start: groveStart, update() {}, end: groveEnd, save: () => ({ x: grove.x, y: grove.y, w: wolves.filter(w => w.guard === grove).map(w => [w.k, Math.ceil(w.hp)]) }), restore: d => { if (!d) return false; grove = { x: d.x, y: d.y }; for (const [k, hp] of d.w || []) groveWolf(k, hp); return true; },
     mark: () => grove && { x: grove.x, y: grove.y, ic: '✨', label: '✨ GROVE', col: '#ffe08a', r: GROVE_R + 40 }, ground: groveGround, over: groveOver },
-  { id: 'blood', nm: 'Blood moon', ic: '🩸', when: 'night', rarity: 'uncommon', start: bloodStart, update() {}, end: bloodEnd, save: () => 1, restore: () => (bloodMoon = true), sky: bloodSky },
-  { id: 'lostf', nm: 'The lost female', ic: '💕', when: 'night', rarity: 'uncommon', start: lostStart, update: lostUpdate, end: lostEnd, save: lostSave, restore: lostRestore,
+  { id: 'blood', col: '#ff8a7a', hint: 'Every wolf killed tonight pays out wood', nm: 'Blood moon', ic: '🩸', when: 'night', rarity: 'uncommon', start: bloodStart, update() {}, end: bloodEnd, save: () => 1, restore: () => (bloodMoon = true), sky: bloodSky },
+  { id: 'lostf', col: '#ffb0d8', hint: 'Kill the snakes around her before dawn', nm: 'The lost female', ic: '💕', when: 'night', rarity: 'uncommon', start: lostStart, update: lostUpdate, end: lostEnd, save: lostSave, restore: lostRestore,
     mark: () => lostF && { x: lostF.x, y: lostF.y, ic: '💕', label: '💕 HELP', col: '#ffb0d8', r: 150 }, sprites: lostSprites },
-  { id: 'vein', nm: 'Ore vein', ic: '💎', when: 'night', rarity: 'rare', start: veinStart, update: veinUpdate, end: veinEnd, save: () => ({ cx: vein.cx, cy: vein.cy }), restore: d => !!(d && veinBlocks(d.cx, d.cy) && (vein = { cx: d.cx, cy: d.cy, x: (d.cx + 0.5) * CELL, y: (d.cy + 0.5) * CELL, t: 0 })),
+  { id: 'vein', col: '#bfe6ff', hint: 'Blast its blocks: every one drops ore', nm: 'Ore vein', ic: '💎', when: 'night', rarity: 'rare', start: veinStart, update: veinUpdate, end: veinEnd, save: () => ({ cx: vein.cx, cy: vein.cy }), restore: d => !!(d && veinBlocks(d.cx, d.cy) && (vein = { cx: d.cx, cy: d.cy, x: (d.cx + 0.5) * CELL, y: (d.cy + 0.5) * CELL, t: 0 })),
     mark: () => vein && { x: vein.x, y: vein.y, ic: '💎', label: '💎 ORE', col: '#bfe6ff', r: (VEIN_R + 1.5) * CELL }, over: veinOver },
-  { id: 'alpha', nm: 'The alpha', ic: '🐺', when: 'night', rarity: 'rare', start: alphaStart, update: alphaUpdate, end: alphaEnd, save: alphaSave, restore: alphaRestore,
+  { id: 'alpha', col: '#ffd0a0', hint: 'Kill the alpha before dawn for a rich reward', nm: 'The alpha', ic: '🐺', when: 'night', rarity: 'rare', start: alphaStart, update: alphaUpdate, end: alphaEnd, save: alphaSave, restore: alphaRestore,
     mark: () => alphaEv && { x: alphaEv.x, y: alphaEv.y, ic: '🐺', label: '🐺 ALPHA', col: '#ffd0a0', r: 150 } },
 ];
 const eventMark = () => event && event.ev.mark ? event.ev.mark() : null;
@@ -6085,6 +6099,7 @@ function draw() {
     ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1b2b3b';
     outText(`${event.ev.ic} ${event.ev.nm}`, W / 2, 20, '#fff3dc');
   }
+  drawEventBanner();
 }
 // ---------- the fight glow ----------
 // Fighters that are fighting off screen show as a faint red glow on the edge of the screen, in their direction
@@ -6537,7 +6552,7 @@ window.__beaver = {
   // stranded beavers
   startRescue: () => startEvent('rescue'), endRescue: endEvent, get rescue() { return rescue; }, RESCUE_AGGRO,
   eventSpot, eventWood, get grove() { return grove; }, get vein() { return vein; }, get bloodMoon() { return bloodMoon; }, get lostF() { return lostF; }, get alphaEv() { return alphaEv; }, cliffLv,
-  EVENTS, RARITY, EVENT_NIGHT, EVENT_DAY, eventPool, rollEvent, startEvent, endEvent, get event() { return event; }, eventRolled,
+  EVENTS, RARITY, get eventBanner() { return eventBanner; }, EVENT_NIGHT, EVENT_DAY, eventPool, rollEvent, startEvent, endEvent, get event() { return event; }, eventRolled,
   // weather
   beasts, fires, strikes, topples, startStorm, endStorm, stormAt, stormCell, spawnBeast, windV,
   // the map and the screen

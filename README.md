@@ -146,6 +146,7 @@ A kit's bite does 1 damage about twice a second, so three kits take a Sapling do
 ## What's out there
 
 - 🎲 **Events.** Once you've ventured forth, every sunset there is a 40% chance that the night brings an event, and every dawn a 20% chance that the day does (no day events exist yet). Which event is a second roll among those that can happen where you stand, common ones coming up more than uncommon and rare ones (weights 6 / 3 / 1), never the same twice running when there's another. One event at a time; you have until that night (or day) ends, and sleeping till dawn gives a night event up. The running event is saved with your game.
+- An event announces itself with a banner across the screen: its name and a short line saying what to do, which fades after 3 seconds.
 - The night events (the running one is named at the top of the screen, a pulsing arrow points to its place and the map marks it):
   - ✨ **Moonlit grove** (common): a stand of trees about 100 m away glows gold and sparkles; trees felled inside it give **×4 wood** until dawn. A wolf pack holds it (as many, and of the same kinds, as a night pack there): they go for whoever comes near.
   - 🩸 **Blood moon** (uncommon): the night turns red and every wolf of the night's (ordinary) packs pays when it dies: 40 wood at threat 1, doubling each threat level, × the kind's strength, and 1 time in 10 an ore.
