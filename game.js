@@ -3621,6 +3621,7 @@ function updateLeavers(dt) {
 }
 
 function updateWolves(dt) {
+  if (!wolves.length) return;
   const targets = beaverTargets();
   for (let i = wolves.length - 1; i >= 0; i--) {
     const w = wolves[i];
@@ -3909,9 +3910,8 @@ function update(dt) {
   movePlayer(dt);
 
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
-  const atDam = inSafeZone(player.x, player.y);
   if (player.hp < MAX_HP) {
-    const rate = atDam ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0;
+    const rate = inSafeZone(player.x, player.y) ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0;
     player.hp = Math.min(MAX_HP, player.hp + rate * dt);
   }
   state.hp = player.hp;
