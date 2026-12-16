@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797461459;
+const BUILD = 1797461773;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2450,12 +2450,12 @@ function updateCycle(dt) {
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
   const quiet = !state.ventured; // the safe zone still stands: no pack, no horde. Venture forth at night and they come then
-  if (isNight() && !nightSpawned && !quiet) { if (state.cycle >= DAY_LEN + PACK_FIRST) { spawnPack(); packCd = packGap(); } } // the first pack, PACK_FIRST seconds into the night (the owner's) // (a horde rose at nightfall too, until the owner asked for one a night, at midnight)
+  if (isNight() && !nightSpawned && !quiet) { if (state.cycle >= DAY_LEN + PACK_FIRST) { spawnPack(); packCd = PACK_EVERY; } } // the first pack, PACK_FIRST seconds into the night (the owner's) // (a horde rose at nightfall too, until the owner asked for one a night, at midnight)
   // Packs keep coming all night (the owner's rule): one pack at a time, and a new one PACK_EVERY (60) seconds after
   // the last wolf of the pack before it is dead or gone. The clock only runs while no wolf is out.
   else if (isNight() && !quiet) {
-    if (wolves.some(w => !w.leaving && !w.guard)) packCd = packGap(); // (a blood moon halves the wait)
-    else if ((packCd -= dt) <= 0) { spawnPack(); packCd = packGap(); }
+    if (wolves.some(w => !w.leaving && !w.guard)) packCd = PACK_EVERY;
+    else if ((packCd -= dt) <= 0) { spawnPack(); packCd = PACK_EVERY; }
   }
   if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // the night's one horde, at exactly midnight (hordeTwo: it has come, or been slept through)
   if (wasNight && !isNight()) {
@@ -2482,9 +2482,7 @@ function spawnPack() {
   const th = threatHere();
   const n = PACK + Math.floor(THREAT.WOLF * th); // the farther out, the bigger the pack
   const mix = wolfMix(n, th); let top = 0;
-  if (bloodMoon) for (let k = mix.length - 2; k >= 0; k--) { mix[k + 1] += mix[k]; mix[k] = 0; } // a blood moon: every wolf one kind tougher
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
-    if (!mix[k]) continue;
     top = k;
     newWolf(k, cx + (Math.random() - .5) * 90, cy + (Math.random() - .5) * 90, Math.random() * 7);
   }
@@ -2642,7 +2640,9 @@ const rescueMark = () => rescue && { x: rescue.x, y: rescue.y, ic: '🆘', label
 // ---------- more night events ----------
 // (the owner picked these from a brainstorm; every number in them is mine until the owner tunes it)
 // Moonlit grove (common): a stand of trees GROVE_M metres off glows until dawn; a tree felled inside it gives GROVE_X
-// times its wood (in place of the night's 1.5). Nothing to win or lose: it ends with the night.
+// times its wood (in place of the night's 1.5). A wolf pack holds it (the owner's): a night pack for that place, as
+// guards (w.guard = the grove, the stranded beavers' rules), so they go for whoever comes to chop. Nothing to win or
+// lose: it ends with the night, and the wolves still alive leave.
 const GROVE_M = 100, GROVE_R = 4.5 * CELL, GROVE_X = 4; // (×4 and the golden sparkle are the owner's; it was ×3 and pale blue)
 let grove = null; // { x, y }
 const inGrove = (x, y) => grove && Math.hypot(x - grove.x, y - grove.y) < GROVE_R;
@@ -2650,11 +2650,18 @@ function groveStart() {
   const wooded = (cx, cy) => { let n = 0; for (let ox = -4; ox <= 4; ox++) for (let oy = -4; oy <= 4; oy++) if (ox * ox + oy * oy <= 16 && treeAt(cx + ox, cy + oy)) n++; return n >= 22; };
   const sp = eventSpot(GROVE_M, wooded); if (!sp) return false;
   grove = { x: sp.x, y: sp.y };
+  const th = threatAt(sp.x, sp.y), mix = wolfMix(PACK + Math.floor(THREAT.WOLF * th), th);
+  for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) groveWolf(k);
   floatText(player.x, player.y - 112, `✨ A grove glows in the moonlight, ${GROVE_M} m away!`, '#ffe08a', 20);
-  floatText(player.x, player.y - 86, `Trees felled there give ×${GROVE_X} wood until dawn`, '#fff3dc', 15);
+  floatText(player.x, player.y - 86, `Trees felled there give ×${GROVE_X} wood until dawn, but wolves hold it`, '#fff3dc', 15);
   return true;
 }
-function groveEnd() { grove = null; floatText(player.x, player.y - 112, '✨ The grove\'s glow fades with the night', '#c9d6ff', 18); }
+function groveWolf(k, hp) {
+  const a = Math.random() * 7;
+  newWolf(k, grove.x + Math.cos(a) * 90, grove.y + Math.sin(a) * 90, a, grove);
+  if (hp) wolves[wolves.length - 1].hp = hp;
+}
+function groveEnd() { const g = grove; for (const w of wolves) if (w.guard === g) { w.guard = null; w.leaving = true; } grove = null; floatText(player.x, player.y - 112, '✨ The grove\'s glow fades with the night', '#c9d6ff', 18); }
 function groveGround() {
   const g = grove, p = 0.5 + 0.5 * Math.sin(now * 1.6);
   const gr = ctx.createRadialGradient(g.x, g.y, GROVE_R * 0.2, g.x, g.y, GROVE_R);
@@ -2721,16 +2728,16 @@ function veinOver() { // twinkles on the blocks still standing
   }
 }
 
-// Blood moon (uncommon): until dawn the packs come twice as fast (BLOOD_GAP of the usual wait) and one kind tougher
-// (brown wolves come as gray, gray as white), and every wolf of those packs pays out when it dies: wood by threat
+// Blood moon (uncommon): until dawn the night is red and every wolf of the night's packs pays out when it dies. The
+// packs themselves are the ordinary ones (the owner's: "No special wolves for blood moon"; they came twice as fast
+// and one kind tougher at first). The pay: wood by threat
 // (BLOOD_WOOD at threat 1, × its kind's strength) and, BLOOD_ORE of the time, 1 ore. Nothing to win or lose.
-const BLOOD_GAP = 0.5, BLOOD_WOOD = 40, BLOOD_ORE = 0.1;
+const BLOOD_WOOD = 40, BLOOD_ORE = 0.1;
 let bloodMoon = false;
-const packGap = () => PACK_EVERY * (bloodMoon ? BLOOD_GAP : 1);
 function bloodStart() {
   bloodMoon = true;
   floatText(player.x, player.y - 112, '🩸 A blood moon rises!', '#ff8a7a', 22);
-  floatText(player.x, player.y - 86, 'Tougher packs, twice as often; every wolf killed pays out', '#fff3dc', 15);
+  floatText(player.x, player.y - 86, 'Every wolf killed tonight pays out', '#fff3dc', 15);
   return true;
 }
 function bloodEnd() { bloodMoon = false; floatText(player.x, player.y - 112, '🩸 The blood moon sets', '#c9d6ff', 18); }
@@ -2850,7 +2857,7 @@ function alphaRestore(d) {
 
 const EVENTS = [
   { id: 'rescue', nm: 'Stranded beavers', ic: '🆘', when: 'night', rarity: 'common', start: rescueStart, update: rescueUpdate, end: rescueEnd, save: rescueSave, restore: rescueRestore, mark: rescueMark },
-  { id: 'grove', nm: 'Moonlit grove', ic: '✨', when: 'night', rarity: 'common', start: groveStart, update() {}, end: groveEnd, save: () => ({ x: grove.x, y: grove.y }), restore: d => !!(d && (grove = { x: d.x, y: d.y })),
+  { id: 'grove', nm: 'Moonlit grove', ic: '✨', when: 'night', rarity: 'common', start: groveStart, update() {}, end: groveEnd, save: () => ({ x: grove.x, y: grove.y, w: wolves.filter(w => w.guard === grove).map(w => [w.k, Math.ceil(w.hp)]) }), restore: d => { if (!d) return false; grove = { x: d.x, y: d.y }; for (const [k, hp] of d.w || []) groveWolf(k, hp); return true; },
     mark: () => grove && { x: grove.x, y: grove.y, ic: '✨', label: '✨ GROVE', col: '#ffe08a', r: GROVE_R + 40 }, ground: groveGround, over: groveOver },
   { id: 'blood', nm: 'Blood moon', ic: '🩸', when: 'night', rarity: 'uncommon', start: bloodStart, update() {}, end: bloodEnd, save: () => 1, restore: () => (bloodMoon = true), sky: bloodSky },
   { id: 'lostf', nm: 'The lost female', ic: '💕', when: 'night', rarity: 'uncommon', start: lostStart, update: lostUpdate, end: lostEnd, save: lostSave, restore: lostRestore,
