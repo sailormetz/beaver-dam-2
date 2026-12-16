@@ -1345,7 +1345,7 @@ const damNameRow = document.createElement('div');
 damNameRow.className = 'damNm';
 damNameRow.innerHTML = `<label for="damNmIn">✏️ Name</label><input id="damNmIn" type="text" maxlength="${DAM_NAME_MAX}" autocomplete="off" enterkeyhint="done" aria-label="Name this dam"><button id="damNmOk" aria-label="Save the dam's name">Save</button>`;
 secDam.appendChild(damNameRow);
-const $damNmIn = damNameRow.querySelector('input');
+const $damNmIn = damNameRow.querySelector('input'), $damTitle = secDam.parentNode.querySelector('.secT');
 const keepDamName = () => { if (inSafeZone(player.x, player.y)) nameDam(curDam(), $damNmIn.value); };
 $damNmIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $damNmIn.blur(); } if (e.key === 'Escape') { $damNmIn.value = damNames.get(damKey(curDam())) || ''; $damNmIn.blur(); } });
 $damNmIn.addEventListener('blur', keepDamName);
@@ -1398,15 +1398,15 @@ secStats.appendChild(statsEl);
 // Family: who's in the family and what they do
 const famEl = document.createElement('div');
 famEl.className = 'fam';
-// One kit budget: every kit is free (resting at a dam), a worker, a warrior or an archer. + only ever uses free kits,
+// One kit budget: every kit is free (resting at a dam) or has one of the jobs below. + only ever uses free kits,
 // − always frees one, so the big "free" number is all you need to watch.
 const BAND_W = 5.25;
-const KJOBS = [
-  { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040' },
-  { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a' },
-  { j: 'archer', ic: '🏹', nm: 'Archers', key: 'R', col: '#4f9fd8' },
-  { j: 'demo', ic: '🧨', nm: 'Demolition', key: 'T', col: '#a070e0' },
-  { j: 'forager', ic: '🪷', nm: 'Foragers', key: 'Y', col: '#58b86a' },
+const KJOBS = [ // ds: what the row says while nobody has the job
+  { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040', ds: 'chop and haul near you' },
+  { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a', ds: 'tough: fight up close' },
+  { j: 'archer', ic: '🏹', nm: 'Archers', key: 'R', col: '#4f9fd8', ds: 'frail: shoot hard from range' },
+  { j: 'demo', ic: '🧨', nm: 'Demolition', key: 'T', col: '#a070e0', ds: 'blast the cliffs near you' },
+  { j: 'forager', ic: '🪷', nm: 'Foragers', key: 'Y', col: '#58b86a', ds: 'stay at this dam and pick its lilies' },
 ];
 // The three tabs pick which kind of beaver (kits, teens, adults) the + and − buttons and Grow up act on.
 famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge" data-a="${a}"><span class="kAgeIc" style="font-size:${[15, 21, 28][a]}px">🦫</span><span class="kAgeTx"><b>${g[2]}</b><small></small></span></button>`).join('')}</div>
@@ -1419,8 +1419,11 @@ famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge"
   <div class="famHint">You only lead: the beavers do all the work. Pick kits, teens or adults above; + takes a free one, − frees one.</div>
   <button class="kAll" id="kAll">🏠 Everyone rests (free every beaver)</button>
   <div class="famNote" id="famNote"></div>`;
+// the parts refreshKits writes to, found once (famEl's HTML is never rebuilt)
+const $kBudget = famEl.querySelector('.kBudget'), kAgeTabs = [...famEl.querySelectorAll('.kAge')].map(el => ({ el, $n: el.querySelector('small') }));
+const kRows = KJOBS.map(k => { const row = famEl.querySelector('#kr_' + k.j); return { k, row, $n: row.querySelector('.kN'), $ds: row.querySelector('.kDs'), $minus: row.querySelector('[data-d="-1"]'), $plus: row.querySelector('[data-d="1"]') }; });
 famEl.querySelectorAll('.kB').forEach(b => { b.onclick = () => assign(b.dataset.j, +b.dataset.d); });
-famEl.querySelectorAll('.kAge').forEach(b => { b.onclick = () => { selAge = +b.dataset.a; growArm = -1e9; refreshUI(); }; });
+for (const { el } of kAgeTabs) el.onclick = () => { selAge = +el.dataset.a; growArm = -1e9; refreshUI(); };
 // growing up can't be undone, so the button asks for a second tap
 let growArm = -1e9; // (not -9: performance.now() starts near 0, so the button looked armed for 4s after loading)
 famEl.querySelector('#kGrow').onclick = () => {
@@ -1446,9 +1449,11 @@ const trackCards = TRACKS.map(tr => {
   el.innerHTML = `<div class="tTop"><span class="tIc"></span><div class="tTx"><b class="tNm"></b><div class="tNow"></div></div><b class="tLv"></b></div>
     <div class="tLadder"></div><div class="tPips">${'<i></i>'.repeat(TIER_L)}</div>
     <button class="up tBuy"><span class="ic">⬆</span><span><div class="nm"></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(tr.id) + 1}]</div></span></button>`;
-  el.querySelector('.tBuy').onclick = () => buyTrack(tr.id);
+  const q = sel => el.querySelector(sel), $buy = q('.tBuy');
+  $buy.onclick = () => buyTrack(tr.id);
   ({ worker: secWork, warrior: secFight, archer: secArch, demo: secDemo })[tr.job].appendChild(el);
-  return el;
+  // the parts refreshTracks writes to, found once (the card's HTML is never rebuilt, only what is inside these)
+  return { tr, $ic: q('.tIc'), $nm: q('.tNm'), $now: q('.tNow'), $lv: q('.tLv'), $ladder: q('.tLadder'), pips: [...el.querySelectorAll('.tPips i')], $buy, $bNm: $buy.querySelector('.nm'), $bDs: $buy.querySelector('.ds'), $bCost: $buy.querySelector('.cost') };
 });
 function buyTrack(id) {
   const tr = TR[id], l = state.lv[id];
@@ -1465,69 +1470,61 @@ function buyTrack(id) {
   refreshUI(); save();
 }
 function refreshKits(fs, capN) {
-  const A = AGES[selAge], free = ageN('idle', selAge), nm = n => n === 1 ? A[0] : A[1];
+  const A = AGES[selAge], nm = n => n === 1 ? A[0] : A[1];
+  const all = AGES.map((g, a) => JOBS.reduce((n, j) => n + ageN(j, a), 0)), frees = AGES.map((g, a) => ageN('idle', a)), free = frees[selAge]; // by age: every beaver, and the free ones
   $('kFree').textContent = free;
   $('kFreeLb').textContent = `free ${nm(free)}`;
-  famEl.querySelector('.kBudget').classList.toggle('has', free > 0);
+  $kBudget.classList.toggle('has', free > 0);
   $('kTotal').textContent = `${fs} beaver${fs === 1 ? '' : 's'} in all · room for ${capN}`;
-  famEl.querySelectorAll('.kAge').forEach((el, a) => {
-    const all = JOBS.reduce((n, j) => n + ageN(j, a), 0), fr = ageN('idle', a);
+  kAgeTabs.forEach(({ el, $n }, a) => {
     el.classList.toggle('on', a === selAge);
-    el.querySelector('small').textContent = all + (fr ? ` · ${fr} free` : '');
+    $n.textContent = all[a] + (frees[a] ? ` · ${frees[a]} free` : '');
   });
   // the bar: one segment per job, free ones last (the whole family, every kind)
   const segs = KJOBS.map(k => [k.col, roleN(k.j), k.ic]).concat([['#d8c8a8', state.fam.idle, '🍼']]);
   $('kBar').innerHTML = fs ? segs.filter(x => x[1]).map(([c, n, ic]) => `<span style="flex:${n};background:${c}">${n / fs > 0.09 ? ic + n : ''}</span>`).join('') : '<span style="flex:1;background:#0003">no kits yet: lead a female ♀ to a dam</span>';
-  for (const k of KJOBS) {
-    const row = $('kr_' + k.j), n = ageN(k.j, selAge);
-    row.querySelector('.kN').textContent = n;
+  for (const { k, row, $n, $ds, $minus, $plus } of kRows) {
+    const n = ageN(k.j, selAge);
+    $n.textContent = n;
     row.classList.toggle('zero', !n);
     const mix = AGES.map((g, a) => [ageN(k.j, a), g]).filter(x => x[0]).map(([c, g]) => `${c} ${c === 1 ? g[0] : g[1]}`).join(' · ');
-    row.querySelector('.kDs').textContent = mix || (k.j === 'worker' ? 'chop and haul near you' : k.j === 'warrior' ? 'tough: fight up close' : k.j === 'demo' ? 'blast the cliffs near you' : k.j === 'forager' ? 'stay at this dam and pick its lilies' : 'frail: shoot hard from range');
-    row.querySelector('[data-d="-1"]').disabled = !n;
-    row.querySelector('[data-d="1"]').disabled = !free;
+    $ds.textContent = mix || k.ds;
+    $minus.disabled = !n;
+    $plus.disabled = !free;
   }
   // Grow up: four of the picked kind into one of the next
-  const gb = $('kGrow'), have = JOBS.reduce((n, j) => n + ageN(j, selAge), 0), armed = performance.now() - growArm < 4000;
+  const gb = $('kGrow'), have = all[selAge], armed = performance.now() - growArm < 4000;
   gb.style.display = selAge >= 2 ? 'none' : '';
   if (selAge < 2) {
-    const N = AGES[selAge + 1];
+    const N = AGES[selAge + 1], hpX = AGE_HP[selAge + 1] / AGE_HP[selAge], dmgX = AGE_X[selAge + 1] / AGE_X[selAge], spd = AGE_SPD[selAge + 1];
     const fc = GROW_LILY[selAge], short = state.lily < fc, an = selAge ? 'An' : 'A';
     gb.classList.toggle('arm', armed && have >= GROW_N && !short);
     gb.disabled = have < GROW_N || short;
     const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${fc} 🪷 → 1 ${N[0]}`;
-    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${AGE_HP[selAge + 1] / AGE_HP[selAge]} the health and ×${AGE_X[selAge + 1] / AGE_X[selAge]} the damage and load, and acts at ${AGE_SPD[selAge + 1]}× speed.</small>`
+    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${hpX} the health and ×${dmgX} the damage and load, and acts at ${spd}× speed.</small>`
       : short ? `${head}<small>You have ${Math.floor(state.lily)} of ${fc} lilies. ${state.fam.forager ? 'Your foragers are picking more.' : 'Make a beaver a 🪷 forager to pick them at a dam\'s pond.'}</small>`
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${fc} 🪷 become 1 ${N[0]}<small>This can't be undone.</small>`
-      : `${head}<small>×${AGE_HP[selAge + 1] / AGE_HP[selAge]} health · ×${AGE_X[selAge + 1] / AGE_X[selAge]} damage and load · ${AGE_SPD[selAge + 1]}× action speed · frees ${GROW_N - 1} places · can't be undone</small>`;
+      : `${head}<small>×${hpX} health · ×${dmgX} damage and load · ${spd}× action speed · frees ${GROW_N - 1} places · can't be undone</small>`;
   }
-  $('kAll').disabled = !(roleN('worker') || roleN('warrior') || roleN('archer') || roleN('demo') || roleN('forager'));
+  $('kAll').disabled = !KJOBS.some(k => roleN(k.j));
 }
 function refreshTracks(safeNow) {
-  TRACKS.forEach((tr, i) => {
-    const el = trackCards[i], id = tr.id, l = state.lv[id], T = tierOf(id), st = stepOf(id), maxed = l >= trackMax(id), c = trackCost(id, l), up = isTierUp(id, l);
-    const [ic, nm] = tr.tiers[T];
-    el.querySelector('.tIc').textContent = ic;
-    el.querySelector('.tNm').textContent = `${tr.nm} · ${nm}`;
-    el.querySelector('.tNow').textContent = trackDesc(id, l);
-    el.querySelector('.tLv').textContent = `${st}/${TIER_L}`;
-    el.querySelector('.tLadder').innerHTML = tr.tiers.map((t, k) => `<span class="${k >= WOOD_TIERS ? 'lock' : k < T ? 'done' : k === T ? 'cur' : ''}" title="${t[1]}">${k >= WOOD_TIERS ? '🔒' : t[0]}</span>`).join('');
-    el.querySelectorAll('.tPips i').forEach((p, k) => p.classList.toggle('on', k < st));
-    const ub = el.querySelector('.tBuy');
-    ub.classList.toggle('grow', up);
-    if (maxed) { const nx = tr.tiers[T + 1]; ub.querySelector('.nm').textContent = `${nm} · fully upgraded`; ub.querySelector('.ds').textContent = nx ? `🔒 ${nx[1]} needs a resource you haven't found` : 'MAXED'; ub.querySelector('.cost').textContent = '—'; }
-    else if (up) {
-      const [nic, nnm] = tr.tiers[T + 1];
-      ub.querySelector('.nm').textContent = `NEW TIER: ${nic} ${nnm}!`;
-      ub.querySelector('.ds').textContent = trackDesc(id, l + 1);
-      ub.querySelector('.cost').textContent = '🪵' + fmt(c);
-    } else {
-      ub.querySelector('.nm').innerHTML = `Upgrade ${nm} <span class="lv">${st} → ${st + 1}</span>`;
-      ub.querySelector('.ds').textContent = '→ ' + trackDesc(id, l + 1);
-      ub.querySelector('.cost').textContent = '🪵' + fmt(c);
-    }
-    ub.disabled = maxed || state.wood < c || !safeNow;
-  });
+  for (const c of trackCards) {
+    const tr = c.tr, id = tr.id, l = state.lv[id], T = tierOf(id), st = stepOf(id), maxed = l >= trackMax(id), price = trackCost(id, l), up = isTierUp(id, l);
+    const [ic, nm] = tr.tiers[T], nx = tr.tiers[T + 1]; // nx: the next tier's [icon, name], if there is one
+    c.$ic.textContent = ic;
+    c.$nm.textContent = `${tr.nm} · ${nm}`;
+    c.$now.textContent = trackDesc(id, l);
+    c.$lv.textContent = `${st}/${TIER_L}`;
+    c.$ladder.innerHTML = tr.tiers.map((t, k) => `<span class="${k >= WOOD_TIERS ? 'lock' : k < T ? 'done' : k === T ? 'cur' : ''}" title="${t[1]}">${k >= WOOD_TIERS ? '🔒' : t[0]}</span>`).join('');
+    c.pips.forEach((p, k) => p.classList.toggle('on', k < st));
+    c.$buy.classList.toggle('grow', up);
+    if (maxed) { c.$bNm.textContent = `${nm} · fully upgraded`; c.$bDs.textContent = nx ? `🔒 ${nx[1]} needs a resource you haven't found` : 'MAXED'; }
+    else if (up) { c.$bNm.textContent = `NEW TIER: ${nx[0]} ${nx[1]}!`; c.$bDs.textContent = trackDesc(id, l + 1); }
+    else { c.$bNm.innerHTML = `Upgrade ${nm} <span class="lv">${st} → ${st + 1}</span>`; c.$bDs.textContent = '→ ' + trackDesc(id, l + 1); }
+    c.$bCost.textContent = maxed ? '—' : '🪵' + fmt(price);
+    c.$buy.disabled = maxed || state.wood < price || !safeNow;
+  }
 }
 let lockNag = -9; // when nag() last spoke
 const btns = UPS.map(u => {
@@ -1536,7 +1533,7 @@ const btns = UPS.map(u => {
   b.innerHTML = `<span class="ic">${u.ic}</span><span><div class="nm">${u.nm} <span class="lv"></span></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(u.id) + 1}]</div></span>`;
   b.onclick = () => buy(u);
   (u.id === 'dam' ? secDam : secFam).appendChild(b);
-  return b;
+  return { u, b, $lv: b.querySelector('.lv'), $ds: b.querySelector('.ds'), $cost: b.querySelector('.cost') };
 });
 // The Family & Upgrades panel only opens inside a dam's safe ring (UPGRADES button under the dam, or U),
 // and closes itself as soon as you walk out.
@@ -1586,36 +1583,35 @@ const RING_C = 2 * Math.PI * 19;
 function refreshUI() {
   const safeNow = inSafeZone(player.x, player.y);
   if (!safeNow && panelOpen()) setPanel(true);
-  UPS.forEach((u, i) => {
-    const b = btns[i], l = lvOf(u), maxed = l >= u.max, c = cost(u, l);
-    b.querySelector('.lv').textContent = l ? `Lv${l}` : '';
-    b.querySelector('.ds').textContent = maxed ? 'MAXED' : u.ds(l);
-    b.querySelector('.cost').textContent = maxed ? '—' : '🪵' + fmt(c);
+  for (const { u, b, $lv, $ds, $cost } of btns) {
+    const l = lvOf(u), maxed = l >= u.max, c = cost(u, l);
+    $lv.textContent = l ? `Lv${l}` : '';
+    $ds.textContent = maxed ? 'MAXED' : u.ds(l);
+    $cost.textContent = maxed ? '—' : '🪵' + fmt(c);
     b.disabled = maxed || state.wood < c || !safeNow;
-  });
+  }
   refreshTracks(safeNow);
   refreshBuild();
-  $wood.textContent = '🪵 ' + fmt(state.wood); // (fmt rounds down itself)
+  const woodTx = '🪵 ' + fmt(state.wood), lilyN = Math.floor(state.lily), d = curDam(); // (fmt rounds down itself)
+  $wood.textContent = woodTx;
   const capN = popCap(), fs = famSize();
   $('famHud').textContent = `🦫 ${fs}/${capN}`;
   refreshKits(fs, capN);
-  // section badges: how many things you could buy right now
-  const canBuy = list => list.filter(b => !b.disabled).length;
   if (panelOpen()) refreshStats();
+  // section badges: how many things you could buy right now
   const badge = (id, n, extra = '') => { $('sb_' + id).textContent = (n ? `${n} ⬆` : '') + extra; };
-  const ub = id => btns[UPS.findIndex(u => u.id === id)];
-  const tb = job => trackCards.filter((el, i) => TRACKS[i].job === job).map(el => el.querySelector('.tBuy'));
+  const canBuy = job => trackCards.filter(c => c.tr.job === job && !c.$buy.disabled).length;
   badge('fam', 0, ` ${fs} / ${capN} 🦫`);
   $('famFree').textContent = state.fam.idle ? `${state.fam.idle} free` : '';
-  badge('work', canBuy(tb('worker')));
-  badge('fight', canBuy(tb('warrior')));
-  badge('arch', canBuy(tb('archer')));
-  badge('demo', canBuy(tb('demo')));
-  badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
-  { const d = curDam(); secDam.parentNode.querySelector('.secT').textContent = '🏗️ ' + damName(d);
-    $damNmIn.placeholder = damDefault(d); if (document.activeElement !== $damNmIn) $damNmIn.value = damNames.get(damKey(d)) || ''; }
-  $('pWood').textContent = '🪵 ' + fmt(state.wood) + ' · 🪷 ' + Math.floor(state.lily);
-  $fish.textContent = `🪷 ${Math.floor(state.lily)}`;
+  badge('work', canBuy('worker'));
+  badge('fight', canBuy('warrior'));
+  badge('arch', canBuy('archer'));
+  badge('demo', canBuy('demo'));
+  badge('dam', btns.filter(x => x.u.id === 'dam' && !x.b.disabled).length, ` Lv${d.lv}`);
+  $damTitle.textContent = '🏗️ ' + damName(d);
+  $damNmIn.placeholder = damDefault(d); if (document.activeElement !== $damNmIn) $damNmIn.value = damNames.get(damKey(d)) || '';
+  $('pWood').textContent = woodTx + ' · 🪷 ' + lilyN;
+  $fish.textContent = `🪷 ${lilyN}`;
   const fol = byState('follow').length, nests = byState('nest');
   const parts = [];
   if (nests.length) {
