@@ -348,8 +348,6 @@ const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 170,
 // FAN_LEASH: a worker stays on its tree until the tree is more than FAN_LEASH + the fan's radius from you, in any
 // direction: 448px = 24 m with one ring of workers (the owner's number). It was 340, and a walking player's crew also dropped any tree about 70px behind them (the "past" rule,
 // gone): the owner asked for it larger and more generous, since Natural is the stance for when nothing threatens.
-// FAN_RINGS draws a measured line from the player to each beaver (a test aid, like THREAT_RINGS): false hides them.
-const FAN_RINGS = true;
 let fanNow = null; // the fan as of this frame
 // How many workers can chop one tree at a time, by tree type (Sapling → Ancient): the bigger the tree, the more fit
 // round it. It was 2 for every tree; the owner asked for more. A worker still takes a tree nobody has first, and
@@ -950,26 +948,6 @@ function drawThreatRings() {
     const al = a0 + 110 / r, lx = Math.cos(al) * r, ly = Math.sin(al) * r - 16;   // a little along the ring, clear of the player
     ctx.fillStyle = `rgba(${RING_COL},0.7)`; ctx.fillText(ringName(n), lx, ly);
   });
-  ctx.restore();
-}
-// A line from the player to every beaver, with the distance between them written along it, in metres (M_PER_CELL,
-// the same metres as the HUD and the dam arrows). A test aid the owner asked for, to judge how far the family
-// ranges (a worker leaves its tree once the TREE is more than FAN_LEASH + the fan's radius from the player: 24 m
-// with one ring). It replaced circles round the player and the fan spots. Drawn over the sprites so trees don't hide it.
-function drawFanRings() {
-  if (!FAN_RINGS || !buddies.length) return;
-  ctx.save(); ctx.lineCap = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 13px Trebuchet MS, sans-serif';
-  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-  for (const b of buddies) { ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-  ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,30,20,0.75)'; ctx.fillStyle = '#fff';
-  for (const b of buddies) {
-    const dx = b.x - player.x, dy = b.y - player.y, d = Math.hypot(dx, dy);
-    if (d < 40) continue; // too close for a label to fit
-    let a = Math.atan2(dy, dx); if (a > Math.PI / 2 || a < -Math.PI / 2) a += Math.PI; // keep the text upright
-    const t = (d / CELL * M_PER_CELL).toFixed(1) + ' m';
-    ctx.save(); ctx.translate(player.x + dx * 0.6, player.y + dy * 0.6); ctx.rotate(a);
-    ctx.strokeText(t, 0, -9); ctx.fillText(t, 0, -9); ctx.restore();
-  }
   ctx.restore();
 }
 function refreshWhere() {
@@ -4789,7 +4767,6 @@ function draw() {
   if (!blink) sprites.push({ y: player.y, f: () => drawBeaver(player, 1, hurtFlash) });
   sprites.sort((a, b) => a.y - b.y);
   for (const s of sprites) s.f();
-  drawFanRings();
 
   for (const e of eagles) drawEagle(e);
   drawStormFx();
