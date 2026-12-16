@@ -3568,22 +3568,22 @@ function updateMate(dt) {
       }
       lead = m; k++;
       const home = damAt(m.x, m.y);
-      if (home && Math.hypot(m.x - home.x, m.y - home.y) < home.r - 10 && nestRoom() + NEST_OVER * LITTER < LITTER) {
-        // no spare population for her kit and NEST_OVER already waiting: she goes back to the wild (the owner's rule; for a
-        // moment they kept following instead). She walks off like a mother after a birth; a new wild one appears.
-        floatText(m.x, m.y - 40, '🦫 The dam is full: she heads back to the wild', '#ffd678', 14);
-        leavers.push({ x: m.x, y: m.y, a: Math.atan2(m.y - home.y, m.x - home.x), walk: 0, moving: true, chomp: 0, bow: true, t: 0 });
-        state.females.splice(state.females.indexOf(m), 1);
-        refreshUI(); save();
-        break; // the list changed: carry on next frame
-      } else if (home && Math.hypot(m.x - home.x, m.y - home.y) < home.r - 10) {
+      if (home && Math.hypot(m.x - home.x, m.y - home.y) < home.r - 10) {
+        if (nestRoom() + NEST_OVER * LITTER < LITTER) {
+          // no spare population for her kit and NEST_OVER already waiting: she goes back to the wild (the owner's rule; for a
+          // moment they kept following instead). She walks off like a mother after a birth; a new wild one appears.
+          floatText(m.x, m.y - 40, '🦫 The dam is full: she heads back to the wild', '#ffd678', 14);
+          walkOff(m, Math.atan2(m.y - home.y, m.x - home.x));
+          refreshUI(); save();
+          break; // the list changed: carry on next frame
+        }
         // her own nest spot: fan the nests out in an arc beside the dam
         const taken = byState('nest').filter(o => Math.hypot(o.nx - home.x, o.ny - home.y) < home.r + 60).length;
         const ang = -0.5 + taken * 0.55;
         m.st = 'nest'; m.t = 0; m.nx = home.x + Math.cos(ang) * 92; m.ny = home.y + 30 + Math.sin(ang) * 40;
-        const quick = home.main && state.quick < QUICK_KITS && nestHasRoom(m);
+        const room = nestHasRoom(m), quick = home.main && state.quick < QUICK_KITS && room;
         if (quick) { state.quick++; m.t = GESTATION; }
-        floatText(home.x, home.y - 60 - taken * 22, quick ? `🪺 She's nesting! A kit right away` : !nestHasRoom(m) ? `🪺 She'll wait: her kit starts when there's room` : taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
+        floatText(home.x, home.y - 60 - taken * 22, quick ? `🪺 She's nesting! A kit right away` : !room ? `🪺 She'll wait: her kit starts when there's room` : taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
         refreshUI(); save();
       }
     } else if (m.st === 'nest') {
@@ -3603,9 +3603,13 @@ function birth(m) {
   floatText(m.x, m.y - 26, LITTER > 1 ? 'give them jobs in the Family panel' : 'give it a job in the Family panel', '#fff3dc', 14);
   for (let i = 0; i < 16; i++) chip(m.x + (Math.random() - .5) * 30, m.y - 10, i % 2 ? '#ff9ecf' : '#ffe08a');
   shake = Math.max(shake, 4);
-  leavers.push({ x: m.x, y: m.y, a: Math.random() * 7, walk: 0, moving: true, chomp: 0, bow: true, t: 0 });
-  state.females.splice(state.females.indexOf(m), 1);
+  walkOff(m, Math.random() * 7);
   refreshUI(); save();
+}
+// she leaves the list of females and walks away from the dams, fading out (updateLeavers)
+function walkOff(m, a) {
+  leavers.push({ x: m.x, y: m.y, a, walk: 0, moving: true, chomp: 0, bow: true, t: 0 });
+  state.females.splice(state.females.indexOf(m), 1);
 }
 function updateLeavers(dt) {
   for (let i = leavers.length - 1; i >= 0; i--) {
