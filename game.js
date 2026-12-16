@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797462370;
+const BUILD = 1797462564;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3751,6 +3751,7 @@ function archerAI(b, dt) {
 // A stick does demoDmg() × its age; see blastAt for the spill. In Defensive and Retreat they hold their ranks and
 // blast nothing; in a dam they nap with everyone else. They have a worker's health (BUDDY_HP) and no way to fight.
 const DEMO_RANGE = 120, DEMO_CD = 4, DEMO_SEEK = 150, DEMO_FLY = 0.55; // DEMO_SEEK: a block is taken, and left, at 150px (8 m) from you, a third of the workers' 24 m leash (the owner's, so the crew is easy to steer; it was 190)
+const DEMO_LEAVE = 280; // the block being worked is kept until it is this far from you: 15 m (the owner's, so you can stray without pulling the crew off)
 const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the workers' leash (keep it above DEMO_SEEK)
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
@@ -3764,12 +3765,12 @@ let demoAim = null, demoAimT = -1; // { cx, cy, key, x, y }, and the frame it wa
 function demoFocus() {
   if (demoAimT === now) return demoAim;
   demoAimT = now;
-  const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL), cur = demoAim && demoAim.key;
+  const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_LEAVE / CELL), cur = demoAim && demoAim.key;
   let best = null, bs = 1e9;
   for (let cx = pcx - R; cx <= pcx + R; cx++) for (let cy = pcy - R; cy <= pcy + R; cy++) {
     if (!isCliff(cx, cy)) continue;
     const key = cx + ',' + cy, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, dp = Math.hypot(x - player.x, y - player.y);
-    if (dp > DEMO_SEEK || !inZone(x, y)) continue;                                         // (nor a block beyond the safe zone's edge)
+    if (dp > (key === cur ? DEMO_LEAVE : DEMO_SEEK) || !inZone(x, y)) continue;                                         // (nor a block beyond the safe zone's edge)
     if (!NEAR4.some(([dx, dy]) => !isCliff(cx + dx, cy + dy) && inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL))) continue; // buried inside the cliff
     const sc = dp - (key === cur ? DEMO_SWAP : 0);
     if (sc < bs) { bs = sc; best = { cx, cy, key, x, y }; }
@@ -6515,7 +6516,7 @@ window.__beaver = {
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
-  demoAI, demoFocus, demoPick, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
+  demoAI, demoFocus, demoPick, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEAVE, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
   spawnMate, mateFar, MATE_RESPAWN, get mateDebt() { return mateDebt; }, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries
