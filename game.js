@@ -1303,11 +1303,9 @@ window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 // Desktop: click & hold to walk toward the cursor.
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 document.body.classList.toggle('touch', IS_TOUCH);
-const NARROW = matchMedia('(max-width: 700px)');
 const buildEl = document.getElementById('build');
 const JOY_R = 60;
-let pointer = null; // { id, x, y, ox, oy }
-let mouseAt = null;
+let pointer = null; // { id, x, y, ox, oy, touch }: where it is, the joystick's base, and whether it steers as a joystick
 cv.addEventListener('pointerdown', e => {
   if (pointer) return;
   pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, touch: e.pointerType !== 'mouse' || IS_TOUCH };
@@ -1315,7 +1313,6 @@ cv.addEventListener('pointerdown', e => {
   e.preventDefault();
 });
 cv.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') { mouseAt = { x: e.clientX, y: e.clientY }; }
   if (!pointer || e.pointerId !== pointer.id) return;
   pointer.x = e.clientX; pointer.y = e.clientY;
   if (pointer.touch) {
@@ -1446,7 +1443,7 @@ function trackDesc(id, l) {
   if (id === 'blast') { const d = demoDmg(l), R = blastReach(l); return `${dmgStr(d)} dmg a stick · ${Math.ceil(CLIFF_HP / d)} to a block · spills ${R} block${R > 1 ? 's' : ''} out`; }
   return `archers have ${garbHp(l)} HP`;
 }
-const trackCards = TRACKS.map((tr, i) => {
+const trackCards = TRACKS.map(tr => {
   const el = document.createElement('div');
   el.className = 'tCard';
   el.innerHTML = `<div class="tTop"><span class="tIc"></span><div class="tTx"><b class="tNm"></b><div class="tNow"></div></div><b class="tLv"></b></div>
@@ -1536,7 +1533,7 @@ function refreshTracks(safeNow) {
   });
 }
 let lockNag = -9;
-const btns = UPS.map((u, i) => {
+const btns = UPS.map(u => {
   const b = document.createElement('button');
   b.className = 'up';
   b.innerHTML = `<span class="ic">${u.ic}</span><span><div class="nm">${u.nm} <span class="lv"></span></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(u.id) + 1}]</div></span>`;
@@ -2045,7 +2042,7 @@ function drawNursery(n, ghost) {
 }
 const BLAST_R = 100; // default explosion flash radius
 const booms = []; // explosion flashes
-const $digTag = document.getElementById('digTag'), $bCanal = document.getElementById('bCanal'), $bDam = document.getElementById('bDam'), $bNursery = document.getElementById('bNursery'), $bFishery = null;
+const $digTag = document.getElementById('digTag'), $bCanal = document.getElementById('bCanal'), $bDam = document.getElementById('bDam'), $bNursery = document.getElementById('bNursery');
 function setBuild(open) {
   buildEl.classList.toggle('open', open);
   // digging keeps running with the menu collapsed so you can see where you walk; the Build button shows it's on
