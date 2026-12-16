@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797458593;
+const BUILD = 1797459965;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -526,7 +526,7 @@ function openCliff(cx, cy) {
 // The ore goes to the beaver whose blast opened the block; if it is full, to the nearest demolition beaver with
 // room; with none, it is lost (as wood is when nobody can hold it).
 const ORE_CHANCE = { N: 0.08, W: 0.06, S: 0.04, E: 0.02 }, ORE_CAP = 3, ORE_IC = '🪨';
-function oreChance(cx, cy) { const d = biome(cx, cy).dir; let best = 'N'; for (const k of ['E', 'S', 'W']) if (d[k] > d[best]) best = k; return ORE_CHANCE[best]; }
+function oreChance(cx, cy) { if (inVein(cx, cy)) return 1; const d = biome(cx, cy).dir; let best = 'N'; for (const k of ['E', 'S', 'W']) if (d[k] > d[best]) best = k; return ORE_CHANCE[best]; }
 function dropOre(cx, cy, by) {
   if (Math.random() >= oreChance(cx, cy)) return;
   const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, room = b => b.job === 'demo' && (b.ore || 0) < ORE_CAP;
@@ -2446,12 +2446,12 @@ function updateCycle(dt) {
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
   }
   const quiet = !state.ventured; // the safe zone still stands: no pack, no horde. Venture forth at night and they come then
-  if (isNight() && !nightSpawned && !quiet) { spawnPack(); packCd = PACK_EVERY; } // (a horde rose at nightfall too, until the owner asked for one a night, at midnight)
+  if (isNight() && !nightSpawned && !quiet) { spawnPack(); packCd = packGap(); } // (a horde rose at nightfall too, until the owner asked for one a night, at midnight)
   // Packs keep coming all night (the owner's rule): one pack at a time, and a new one PACK_EVERY (60) seconds after
   // the last wolf of the pack before it is dead or gone. The clock only runs while no wolf is out.
   else if (isNight() && !quiet) {
-    if (wolves.some(w => !w.leaving && !w.guard)) packCd = PACK_EVERY;
-    else if ((packCd -= dt) <= 0) { spawnPack(); packCd = PACK_EVERY; }
+    if (wolves.some(w => !w.leaving && !w.guard)) packCd = packGap(); // (a blood moon halves the wait)
+    else if ((packCd -= dt) <= 0) { spawnPack(); packCd = packGap(); }
   }
   if (state.cycle >= DAY_LEN + NIGHT_LEN / 2 && !hordeTwo) { hordeTwo = true; if (!quiet) spawnHorde(); } // the night's one horde, at exactly midnight (hordeTwo: it has come, or been slept through)
   if (wasNight && !isNight()) {
@@ -2478,7 +2478,9 @@ function spawnPack() {
   const th = threatHere();
   const n = PACK + Math.floor(THREAT.WOLF * th); // the farther out, the bigger the pack
   const mix = wolfMix(n, th); let top = 0;
+  if (bloodMoon) for (let k = mix.length - 2; k >= 0; k--) { mix[k + 1] += mix[k]; mix[k] = 0; } // a blood moon: every wolf one kind tougher
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
+    if (!mix[k]) continue;
     top = k;
     newWolf(k, cx + (Math.random() - .5) * 90, cy + (Math.random() - .5) * 90, Math.random() * 7);
   }
@@ -2505,7 +2507,7 @@ function spawnPack() {
 //   end(won)         clean up and pay out; called on a win, a loss, or when time runs out (won false)
 //   save(), restore(d)   what a reload needs, and setting it up again from that (false: drop it)
 // Difficulty follows the threat rule: more enemies and tougher kinds further out, never stronger copies.
-const EVENT_NIGHT = 0.5, EVENT_DAY = 0.2;
+const EVENT_NIGHT = 0.4, EVENT_DAY = 0.2; // (the night's was 0.5 for a moment; 0.4 is the owner's)
 const RARITY = { common: 6, uncommon: 3, rare: 1 }; // weights: of 10 picks among one event of each, 6 / 3 / 1
 function eventPool(ph) {
   const th = threatHere(), bi = biome(Math.floor(player.x / CELL), Math.floor(player.y / CELL)).dir;
@@ -2576,24 +2578,29 @@ function loadEvent() {
 // Saved with the running event: the place, and each guard's kind and health.
 const RESCUE_M = 100, RESCUE_KITS = 2, RESCUE_AGGRO = 330, RESCUE_LEASH = 700;
 let rescue = null; // { x, y, kits: [{x, y, a, ...}], cryT }
-function rescueSpot() {
-  const dist = RESCUE_M / M_PER_CELL * CELL, a0 = Math.random() * Math.PI * 2;
+// A place for an event about m metres from the player, never near a dam: by default 3×3 cells clear of cliff and
+// water; ok(cx, cy), when given, decides instead. Null when the sweep finds none.
+const clear3 = (cx, cy) => { for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) if (isCliff(cx + ox, cy + oy) || isWater(cx + ox, cy + oy)) return false; return true; };
+function eventSpot(m, ok = clear3) {
+  const dist = m / M_PER_CELL * CELL, a0 = Math.random() * Math.PI * 2;
   for (let i = 0; i < 48; i++) { // sweep the compass from a random start, a little nearer or farther each lap
     const a = a0 + i * 2.4, d = dist * (1 + ((i / 12 | 0) % 2 ? -0.06 : 0.06) * (i / 12 | 0));
     const x = player.x + Math.cos(a) * d, y = player.y + Math.sin(a) * d, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-    let ok = true;
-    for (let ox = -1; ox <= 1 && ok; ox++) for (let oy = -1; oy <= 1; oy++) if (isCliff(cx + ox, cy + oy) || isWater(cx + ox, cy + oy)) { ok = false; break; }
-    if (ok && allDams().every(dm => Math.hypot(x - dm.x, y - dm.y) > dm.r + 500)) return { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+    if (ok(cx, cy) && allDams().every(dm => Math.hypot(x - dm.x, y - dm.y) > dm.r + 500)) return { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, cx, cy };
   }
   return null;
 }
+// an event's payout in wood: base at threat 1 and double for each threat level after (about how fast the forest's
+// own wood grows with distance), straight into the stash
+const eventWood = (base, th) => Math.round(base * Math.pow(2, Math.max(0, Math.floor(th) - 1)));
+function giveWood(n) { state.wood += n; state.total += n; }
 function rescueCamp(x, y) {
   rescue = { x, y, cryT: 0, kits: [] };
   for (let i = 0; i < RESCUE_KITS; i++) { const a = i / RESCUE_KITS * Math.PI * 2; rescue.kits.push({ job: 'idle', age: 0, x: x + Math.cos(a) * 15, y: y + Math.sin(a) * 15, a: a + Math.PI, walk: 0, moving: false, chomp: 0, jab: 0, carry: 0, logs: 0, down: false }); }
 }
 function rescueStart() {
   if (rescue) return false;
-  const sp = rescueSpot(); if (!sp) return false;
+  const sp = eventSpot(RESCUE_M); if (!sp) return false;
   rescueCamp(sp.x, sp.y);
   const th = threatAt(sp.x, sp.y), n = PACK + Math.floor(THREAT.WOLF * th), mix = wolfMix(n, th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
@@ -2626,9 +2633,206 @@ function rescueRestore(d) {
   for (const [k, hp] of d.w) { const a = Math.random() * 7; newWolf(k, d.x + Math.cos(a) * 70, d.y + Math.sin(a) * 70, a, rescue); wolves[wolves.length - 1].hp = hp; }
   return true;
 }
+const rescueMark = () => rescue && { x: rescue.x, y: rescue.y, ic: '🆘', label: '🆘 HELP', r: 150 };
+
+// ---------- more night events ----------
+// (the owner picked these from a brainstorm; every number in them is mine until the owner tunes it)
+// Moonlit grove (common): a stand of trees GROVE_M metres off glows until dawn; a tree felled inside it gives GROVE_X
+// times its wood (in place of the night's 1.5). Nothing to win or lose: it ends with the night.
+const GROVE_M = 100, GROVE_R = 4.5 * CELL, GROVE_X = 3;
+let grove = null; // { x, y }
+const inGrove = (x, y) => grove && Math.hypot(x - grove.x, y - grove.y) < GROVE_R;
+function groveStart() {
+  const wooded = (cx, cy) => { let n = 0; for (let ox = -4; ox <= 4; ox++) for (let oy = -4; oy <= 4; oy++) if (ox * ox + oy * oy <= 16 && treeAt(cx + ox, cy + oy)) n++; return n >= 22; };
+  const sp = eventSpot(GROVE_M, wooded); if (!sp) return false;
+  grove = { x: sp.x, y: sp.y };
+  floatText(player.x, player.y - 112, `✨ A grove glows in the moonlight, ${GROVE_M} m away!`, '#cfe8ff', 20);
+  floatText(player.x, player.y - 86, `Trees felled there give ×${GROVE_X} wood until dawn`, '#fff3dc', 15);
+  return true;
+}
+function groveEnd() { grove = null; floatText(player.x, player.y - 112, '✨ The grove\'s glow fades with the night', '#c9d6ff', 18); }
+function groveGround() {
+  const g = grove, p = 0.5 + 0.5 * Math.sin(now * 1.6);
+  const gr = ctx.createRadialGradient(g.x, g.y, GROVE_R * 0.2, g.x, g.y, GROVE_R);
+  gr.addColorStop(0, `rgba(190,225,255,${0.2 + 0.06 * p})`); gr.addColorStop(1, 'rgba(190,225,255,0)');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(g.x, g.y, GROVE_R, 0, 7); ctx.fill();
+  ctx.save(); ctx.strokeStyle = `rgba(215,238,255,${0.45 + 0.2 * p})`; ctx.lineWidth = 3; ctx.setLineDash([6, 12]); ctx.beginPath(); ctx.arc(g.x, g.y, GROVE_R, 0, 7); ctx.stroke(); ctx.restore();
+}
+
+// Ore vein (rare): a cliff face glows; every block opened within VEIN_R cells of its middle drops ore (chance 1 in
+// place of the biome's few percent) until dawn. Won when the whole face is mined out.
+const VEIN_R = 3, VEIN_MIN = 10;
+let vein = null; // { cx, cy, x, y, t }
+const inVein = (cx, cy) => vein && Math.hypot(cx - vein.cx, cy - vein.cy) <= VEIN_R;
+function veinBlocks(cx, cy) { let n = 0; for (let ox = -VEIN_R; ox <= VEIN_R; ox++) for (let oy = -VEIN_R; oy <= VEIN_R; oy++) if (Math.hypot(ox, oy) <= VEIN_R && isCliff(cx + ox, cy + oy)) n++; return n; }
+function veinStart() {
+  const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), a0 = Math.random() * 7;
+  for (let i = 0; i < 240; i++) { // look 60 to 170 m out, all round, for a thick piece of cliff
+    const a = a0 + i * 2.4, d = (20 + (i * 7) % 37), cx = pcx + Math.round(Math.cos(a) * d), cy = pcy + Math.round(Math.sin(a) * d);
+    if (!isCliff(cx, cy) || veinBlocks(cx, cy) < VEIN_MIN) continue;
+    const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
+    if (!allDams().every(dm => Math.hypot(x - dm.x, y - dm.y) > dm.r + 300)) continue;
+    vein = { cx, cy, x, y, t: 0 };
+    floatText(player.x, player.y - 112, `💎 An ore vein glints in a cliff, ${Math.round(Math.hypot(x - player.x, y - player.y) / CELL * M_PER_CELL)} m away!`, '#bfe6ff', 20);
+    floatText(player.x, player.y - 86, 'Every block blasted there drops ore until dawn', '#fff3dc', 15);
+    return true;
+  }
+  return false;
+}
+function veinUpdate(dt) { if ((vein.t -= dt) <= 0) { vein.t = 1; if (!veinBlocks(vein.cx, vein.cy)) return true; } }
+function veinEnd(won) { vein = null; floatText(player.x, player.y - 112, won ? '💎 The vein is mined out!' : '💎 The vein\'s glint is gone with the night', won ? '#7fffa0' : '#c9d6ff', 18); }
+function veinOver() { // twinkles on the blocks still standing
+  const v = vein;
+  for (let ox = -VEIN_R; ox <= VEIN_R; ox++) for (let oy = -VEIN_R; oy <= VEIN_R; oy++) {
+    const cx = v.cx + ox, cy = v.cy + oy;
+    if (Math.hypot(ox, oy) > VEIN_R || !isCliff(cx, cy)) continue;
+    const h = hash(cx, cy, 77), tw = Math.max(0, Math.sin(now * (2 + h * 2) + h * 40)), lift = (cliffLv(cx, cy) + 1) * CLIFF_H;
+    const x = (cx + 0.25 + h * 0.5) * CELL, y = (cy + 0.3 + hash(cx, cy, 78) * 0.4) * CELL - lift, r = 2 + 5 * tw;
+    ctx.fillStyle = `rgba(170,225,255,${0.35 + 0.6 * tw})`;
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.3, y - r * 0.3); ctx.lineTo(x + r, y); ctx.lineTo(x + r * 0.3, y + r * 0.3); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.3, y + r * 0.3); ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.3, y - r * 0.3); ctx.fill();
+  }
+}
+
+// Blood moon (uncommon): until dawn the packs come twice as fast (BLOOD_GAP of the usual wait) and one kind tougher
+// (brown wolves come as gray, gray as white), and every wolf of those packs pays out when it dies: wood by threat
+// (BLOOD_WOOD at threat 1, × its kind's strength) and, BLOOD_ORE of the time, 1 ore. Nothing to win or lose.
+const BLOOD_GAP = 0.5, BLOOD_WOOD = 40, BLOOD_ORE = 0.1;
+let bloodMoon = false;
+const packGap = () => PACK_EVERY * (bloodMoon ? BLOOD_GAP : 1);
+function bloodStart() {
+  bloodMoon = true;
+  floatText(player.x, player.y - 112, '🩸 A blood moon rises!', '#ff8a7a', 22);
+  floatText(player.x, player.y - 86, 'Tougher packs, twice as often; every wolf killed pays out', '#fff3dc', 15);
+  return true;
+}
+function bloodEnd() { bloodMoon = false; floatText(player.x, player.y - 112, '🩸 The blood moon sets', '#c9d6ff', 18); }
+function bloodKill(w) {
+  const n = Math.round(eventWood(BLOOD_WOOD, threatAt(w.x, w.y)) * WOLF_KINDS[w.k || 0].hp);
+  giveWood(n); let txt = `+${fmt(n)} 🪵`;
+  if (Math.random() < BLOOD_ORE) { state.ore++; txt += ` +1 ${ORE_IC}`; }
+  floatText(w.x, w.y - 64, txt, '#ffd0c0', 16); refreshUI();
+}
+function bloodSky() { // a red cast over the night
+  const dk = darkness(); if (dk <= 0) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = `rgba(170,14,26,${0.2 * dk})`; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+// The lost female (uncommon): a female is cornered LOSTF_M metres off by a group of snakes (as many and of the
+// same kinds as a den at that place). Kill them all before morning and she gives a kit on the spot (a free kit, past
+// the population limit like the stranded beavers: a reward), then goes her way.
+const LOSTF_M = 100;
+let lostF = null; // { x, y, den, f: what is drawn, cryT }
+function lostCamp(x, y) {
+  const den = { x: x + 34, y: y + 10, cx: Math.floor(x / CELL), cy: Math.floor(y / CELL), key: 'event', ev: true };
+  lostF = { x, y, den, cryT: 0, f: { job: 'idle', age: 2, st: 'event', x, y, a: Math.PI, walk: 0, moving: false, chomp: 0, jab: 0, carry: 0, logs: 0, down: false, bow: true } };
+}
+function lostSnake(k, hp, i) {
+  const D = lostF.den, a = i * 2.4, top = Math.round(SNAKE_HP * SNAKE_KINDS[k].hp);
+  snakes.push({ k, den: D, x: D.x + Math.cos(a) * 26, y: D.y + Math.sin(a) * 20, a, vx: 0, vy: 0, walk: Math.random() * 7, hp: hp || top, mhp: top, hurt: 0, biteCd: 0, bite: 0, target: null, ph: a });
+}
+function lostStart() {
+  const sp = eventSpot(LOSTF_M); if (!sp) return false;
+  lostCamp(sp.x, sp.y);
+  const th = threatAt(sp.x, sp.y), mix = wolfMix(snakeGroup(th), th); let i = 0;
+  for (let k = 0; k < mix.length; k++) for (let j = 0; j < mix[k]; j++) lostSnake(k, 0, i++);
+  floatText(player.x, player.y - 112, `💕 A female is cornered by snakes, ${LOSTF_M} m away!`, '#ffb0d8', 20);
+  floatText(player.x, player.y - 86, 'Kill the snakes before morning', '#fff3dc', 15);
+  return true;
+}
+function lostUpdate(dt) {
+  const L = lostF;
+  if (!snakes.some(s => s.den === L.den)) return true;
+  if ((L.cryT -= dt) <= 0 && onScreen(L.x, L.y, 0)) { L.cryT = 2.4; floatText(L.x, L.y - 34, 'Help!', '#ffb0d8', 14); }
+  L.f.a += Math.sin(now * 5) * dt * 2;
+}
+function lostEnd(won) {
+  const L = lostF; lostF = null;
+  for (let i = snakes.length - 1; i >= 0; i--) if (snakes[i].den === L.den) snakes.splice(i, 1);
+  if (won) {
+    newKit('idle', L.x, L.y); state.fam.idle++;
+    leavers.push({ x: L.x, y: L.y, a: Math.atan2(L.y - player.y, L.x - player.x), walk: 0, moving: true, chomp: 0, bow: true, t: 0 });
+    floatText(L.x, L.y - 56, '💕 FREED! She leaves you a kit', '#7fffa0', 22);
+    shake = Math.max(shake, 5); refreshUI();
+  } else floatText(player.x, player.y - 112, '💔 The cornered female is gone...', '#c9d6ff', 18);
+}
+const lostSave = () => ({ x: lostF.x, y: lostF.y, s: snakes.filter(s => s.den === lostF.den).map(s => [s.k, Math.ceil(s.hp)]) });
+function lostRestore(d) {
+  if (!d || !d.s || !d.s.length) return false;
+  lostCamp(d.x, d.y); d.s.forEach(([k, hp], i) => lostSnake(k, hp, i));
+  return true;
+}
+function lostSprites(sprites) {
+  const f = lostF.f;
+  sprites.push({ y: f.y, f: () => {
+    drawBeaver(f, 0.85, '#a4683c');
+    ctx.font = '900 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🆘', f.x, f.y - 30 - Math.abs(Math.sin(now * 4)) * 4);
+  } });
+}
+
+// The alpha (rare, at every threat): a huge black wolf and its pack hold a spot ALPHA_M metres off. The pack is a
+// night pack for that place; the alpha is a wolf of the pack's toughest kind with ALPHA_HP times its health and
+// ALPHA_DMG times its bite, half as big again and black, so it never looks like a wolf the player has beaten. Kill
+// the alpha before morning (the rest then slink off) for wood (ALPHA_WOOD at threat 1, doubling a threat level) and
+// ore (1 + the threat level). They are guards (w.guard), like the stranded beavers' wolves.
+const ALPHA_M = 110, ALPHA_HP = 5, ALPHA_DMG = 2, ALPHA_SC = 1.5, ALPHA_WOOD = 1000;
+const ALPHA_LOOK = { nm: 'Alpha', dark: '#101016', mid: '#1c1c26', coat: '#2c2c38', tip: '#8d8da0', hurt: '#ff8a7a' };
+let alphaEv = null; // { x, y } (the guards' camp)
+function alphaWolf(k, hp) {
+  const a = Math.random() * 7, top = Math.round(WOLF_HP * WOLF_KINDS[k].hp * ALPHA_HP);
+  newWolf(k, alphaEv.x + Math.cos(a) * 40, alphaEv.y + Math.sin(a) * 40, a, alphaEv);
+  const w = wolves[wolves.length - 1]; w.alpha = true; w.mhp = top; w.hp = hp || top;
+}
+function alphaPack(k, hp) {
+  const a = Math.random() * 7;
+  newWolf(k, alphaEv.x + Math.cos(a) * 80, alphaEv.y + Math.sin(a) * 80, a, alphaEv);
+  if (hp) wolves[wolves.length - 1].hp = hp;
+}
+function alphaStart() {
+  const sp = eventSpot(ALPHA_M); if (!sp) return false;
+  alphaEv = { x: sp.x, y: sp.y };
+  const th = threatAt(sp.x, sp.y), mix = wolfMix(PACK + Math.floor(THREAT.WOLF * th), th); let top = 0;
+  for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) { top = k; alphaPack(k); }
+  alphaWolf(top);
+  floatText(player.x, player.y - 112, `🐺 An alpha wolf prowls ${ALPHA_M} m away!`, '#ffd0a0', 22);
+  floatText(player.x, player.y - 86, 'Kill it before morning for a rich reward', '#fff3dc', 15);
+  shake = Math.max(shake, 6);
+  return true;
+}
+function alphaUpdate() { if (!wolves.some(w => w.alpha && w.guard === alphaEv)) return true; }
+function alphaEnd(won) {
+  const A = alphaEv; alphaEv = null;
+  for (const w of wolves) if (w.guard === A) { w.guard = null; w.leaving = true; }
+  if (won) {
+    const th = threatAt(A.x, A.y), wood = eventWood(ALPHA_WOOD, th), ore = 1 + Math.floor(th);
+    giveWood(wood); state.ore += ore;
+    floatText(player.x, player.y - 112, `👑 THE ALPHA IS DEAD! +${fmt(wood)} 🪵 +${ore} ${ORE_IC}`, '#7fffa0', 22);
+    shake = Math.max(shake, 10); refreshUI();
+  } else floatText(player.x, player.y - 112, '🐺 The alpha slips away with the dawn', '#c9d6ff', 18);
+}
+const alphaSave = () => { const g = wolves.filter(w => w.guard === alphaEv), a = g.find(w => w.alpha); return { x: alphaEv.x, y: alphaEv.y, a: a ? [a.k, Math.ceil(a.hp)] : 0, w: g.filter(w => !w.alpha).map(w => [w.k, Math.ceil(w.hp)]) }; };
+function alphaRestore(d) {
+  if (!d || !d.a) return false;
+  alphaEv = { x: d.x, y: d.y };
+  for (const [k, hp] of d.w || []) alphaPack(k, hp);
+  alphaWolf(d.a[0], d.a[1]);
+  return true;
+}
+
 const EVENTS = [
-  { id: 'rescue', nm: 'Stranded beavers', ic: '🆘', when: 'night', rarity: 'common', start: rescueStart, update: rescueUpdate, end: rescueEnd, save: rescueSave, restore: rescueRestore },
+  { id: 'rescue', nm: 'Stranded beavers', ic: '🆘', when: 'night', rarity: 'common', start: rescueStart, update: rescueUpdate, end: rescueEnd, save: rescueSave, restore: rescueRestore, mark: rescueMark },
+  { id: 'grove', nm: 'Moonlit grove', ic: '✨', when: 'night', rarity: 'common', start: groveStart, update() {}, end: groveEnd, save: () => ({ x: grove.x, y: grove.y }), restore: d => !!(d && (grove = { x: d.x, y: d.y })),
+    mark: () => grove && { x: grove.x, y: grove.y, ic: '✨', label: '✨ GROVE', col: '#cfe8ff', r: GROVE_R + 40 }, ground: groveGround },
+  { id: 'blood', nm: 'Blood moon', ic: '🩸', when: 'night', rarity: 'uncommon', start: bloodStart, update() {}, end: bloodEnd, save: () => 1, restore: () => (bloodMoon = true), sky: bloodSky },
+  { id: 'lostf', nm: 'The lost female', ic: '💕', when: 'night', rarity: 'uncommon', start: lostStart, update: lostUpdate, end: lostEnd, save: lostSave, restore: lostRestore,
+    mark: () => lostF && { x: lostF.x, y: lostF.y, ic: '💕', label: '💕 HELP', col: '#ffb0d8', r: 150 }, sprites: lostSprites },
+  { id: 'vein', nm: 'Ore vein', ic: '💎', when: 'night', rarity: 'rare', start: veinStart, update: veinUpdate, end: veinEnd, save: () => ({ cx: vein.cx, cy: vein.cy }), restore: d => !!(d && veinBlocks(d.cx, d.cy) && (vein = { cx: d.cx, cy: d.cy, x: (d.cx + 0.5) * CELL, y: (d.cy + 0.5) * CELL, t: 0 })),
+    mark: () => vein && { x: vein.x, y: vein.y, ic: '💎', label: '💎 ORE', col: '#bfe6ff', r: (VEIN_R + 1.5) * CELL }, over: veinOver },
+  { id: 'alpha', nm: 'The alpha', ic: '🐺', when: 'night', rarity: 'rare', start: alphaStart, update: alphaUpdate, end: alphaEnd, save: alphaSave, restore: alphaRestore,
+    mark: () => alphaEv && { x: alphaEv.x, y: alphaEv.y, ic: '🐺', label: '🐺 ALPHA', col: '#ffd0a0', r: 150 } },
 ];
+const eventMark = () => event && event.ev.mark ? event.ev.mark() : null;
 
 function beaverTargets() {
   const out = [];
@@ -2648,7 +2852,7 @@ function damWithin(x, y, pad) { return allDams().some(d => Math.hypot(d.x - x, d
 
 function biteBeaver(w, t) {
   w.biteCd = WOLF_BITE_CD; w.bite = 1;
-  hurtBeaver(t, Math.round(WOLF_DMG * WOLF_KINDS[w.k || 0].dmg), w);
+  hurtBeaver(t, Math.round(WOLF_DMG * WOLF_KINDS[w.k || 0].dmg * (w.alpha ? ALPHA_DMG : 1)), w);
 }
 // src: whoever did it, when the caller says (a bite or a club: it makes a hit archer give ground, see archerAI).
 // A hit beaver's tail blinks red for HIT_T seconds, and each new hit restarts the count (b.hitT). The owner's: with a
@@ -2811,7 +3015,7 @@ function updateSnakes(dt) {
         snakes.push({ k, den, x: den.x + Math.cos(a) * 26, y: den.y + Math.sin(a) * 20, a, vx: 0, vy: 0, walk: Math.random() * 7, hp, mhp: hp, hurt: 0, biteCd: 0, bite: 0, target: null, ph: a });
       }
     });
-    for (let i = snakes.length - 1; i >= 0; i--) if (Math.hypot(snakes[i].den.x - player.x, snakes[i].den.y - player.y) > HOME_OUT) snakes.splice(i, 1);
+    for (let i = snakes.length - 1; i >= 0; i--) if (!snakes[i].den.ev && Math.hypot(snakes[i].den.x - player.x, snakes[i].den.y - player.y) > HOME_OUT) snakes.splice(i, 1); // (an event's snakes stay)
   }
   if (!snakes.length) return;
   const targets = beaverTargets();
@@ -2855,7 +3059,7 @@ function hitSnake(s, amt) {
   for (let i = 0; i < 3; i++) chip(s.x, s.y - 4, SNAKE_KINDS[s.k].body);
   if (s.hp > 0) return;
   snakes.splice(snakes.indexOf(s), 1); tally();
-  if (!snakes.some(o => o.den === s.den)) homeCleared('snake', s.den.key, SNAKE_RESPAWN); // the den rests, then is back at another place in its home area
+  if (!s.den.ev && !snakes.some(o => o.den === s.den)) homeCleared('snake', s.den.key, SNAKE_RESPAWN); // the den rests, then is back at another place in its home area
   for (let i = 0; i < 12; i++) chip(s.x + (Math.random() - .5) * 26, s.y - Math.random() * 10, i % 2 ? SNAKE_KINDS[s.k].body : SNAKE_KINDS[s.k].belly);
   floatText(s.x, s.y - 40, '🐍 SNAKE DOWN!', '#ffe08a', 18);
   shake = Math.max(shake, 3);
@@ -3083,6 +3287,7 @@ function hitWolf(w, amt) {
   for (let i = 0; i < 3; i++) chip(w.x, w.y - 8, '#7a7e88');
   if (w.hp > 0) return;
   wolves.splice(wolves.indexOf(w), 1); tally();
+  if (bloodMoon && !w.guard) bloodKill(w);
   for (let i = 0; i < 14; i++) chip(w.x + (Math.random() - .5) * 30, w.y - Math.random() * 14, i % 2 ? '#7a7e88' : '#d8dae0');
   floatText(w.x, w.y - 44, '🐺 WOLF DOWN!', '#ffe08a', 20);
   shake = Math.max(shake, 5);
@@ -4388,7 +4593,7 @@ function fell(t, dir, chained, by) {
   const room = by ? Math.max(0, capOf(by) - by.carry) : 0;
   // The night's first reward (the owner's): a tree that comes down while it is night gives NIGHT_WOOD times its wood.
   // It is judged at this instant only, whenever the chopping was done: one felled a second after dawn gets nothing.
-  const night = isNight(), wood = T.wood * (night ? NIGHT_WOOD : 1);
+  const night = isNight(), wood = T.wood * (inGrove(t.x, t.y) ? GROVE_X : night ? NIGHT_WOOD : 1); // (a moonlit grove's trees give more still: see events)
   const gain = Math.min(room, wood);
   let spilled = wood - gain, shared = 0;
   if (by) by.carry += gain;
@@ -5038,7 +5243,7 @@ function drawSnake(s) {
 const WOLF_GO = 2.5, WOLF_FADE = 1; // a leaving wolf: seconds of walking away before it starts to fade, and the fade
 const wolfFade = w => w.leaving ? Math.max(0, Math.min(1, (WOLF_GO + WOLF_FADE - (w.leaveT || 0)) / WOLF_FADE)) : 1;
 function drawWolf(w) {
-  const K = WOLF_KINDS[w.k || 0];
+  const K0 = WOLF_KINDS[w.k || 0], K = w.alpha ? { ...K0, ...ALPHA_LOOK, sc: K0.sc * ALPHA_SC } : K0; // (the alpha: black, and half as big again)
   ctx.save();
   ctx.translate(w.x, w.y);
   ctx.scale(K.sc, K.sc);
@@ -5073,11 +5278,11 @@ function drawWolf(w) {
   ctx.beginPath(); ctx.moveTo(hx - 4, 5); ctx.lineTo(hx - 10, 12); ctx.lineTo(hx + 1, 8); ctx.fill();
   if (w.bite > 0.3) { ctx.fillStyle = '#fff'; ctx.fillRect(hx + 9, -3, 3, 2); ctx.fillRect(hx + 9, 1, 3, 2); }
   ctx.restore();
-  foeBar(w, w.y - 34, 32, 4, '#ffb347');
+  foeBar(w, w.y - 34 * (w.alpha ? ALPHA_SC : 1), w.alpha ? 56 : 32, w.alpha ? 5 : 4, w.alpha ? '#ff5a4a' : '#ffb347');
 }
 // glowing eyes, drawn over the night darkness
 function drawWolfEyes(w, alpha) {
-  const sc = WOLF_KINDS[w.k || 0].sc, hx = (19 + w.bite * 5) * sc, c = Math.cos(w.a), s = Math.sin(w.a);
+  const sc = WOLF_KINDS[w.k || 0].sc * (w.alpha ? ALPHA_SC : 1), hx = (19 + w.bite * 5) * sc, c = Math.cos(w.a), s = Math.sin(w.a);
   const eye = `rgba(255,230,80,${alpha})`, glow = `rgba(255,230,80,${alpha * 0.25})`;
   for (const side of [-3.5 * sc, 3.5 * sc]) {
     const ex = w.x + c * (hx + 3 * sc) - s * side, ey = w.y - 6 * sc + s * (hx + 3 * sc) + c * side;
@@ -5636,6 +5841,7 @@ function draw() {
   }
 
   drawThreatRings();
+  if (event && event.ev.ground) event.ev.ground();
   // y-sorted sprites
   const sprites = [];
   for (const c of camps) sprites.push({ y: c.y - 34, f: () => drawTent(c) });
@@ -5668,6 +5874,7 @@ function draw() {
   for (const d of nearDams) if (Math.abs(d.x - player.x) < VW() + 600 && Math.abs(d.y - player.y) < VH() + 600) lilySprites(d, sprites);
   buddies.forEach((b, i) => sprites.push({ y: b.y, f: () => drawKit(b, i) }));
   for (const m of state.females) sprites.push({ y: m.y, f: () => drawMate(m) });
+  if (event && event.ev.sprites) event.ev.sprites(sprites);
   if (rescue) for (const k of rescue.kits) sprites.push({ y: k.y, f: () => { // the stranded kits: huddled, calling
     drawBeaver(k, 0.8 * AGE_SC[0], AGE_FUR.worker[0]);
     ctx.font = '900 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🆘', k.x, k.y - 26 - Math.abs(Math.sin(now * 4 + k.x)) * 4);
@@ -5727,9 +5934,11 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
+  if (event && event.ev.over) event.ev.over();
   drawBuildGhost();
   drawTwilight();
   drawNight(camX, camY);
+  if (event && event.ev.sky) event.ev.sky(); // (over the dark, or it wouldn't show)
   drawHunterSight();
   drawStormSky();
 
@@ -5753,7 +5962,12 @@ function draw() {
   const wildF = byState('wild').filter(m => Math.abs(m.x - player.x) >= VW() / 2 || Math.abs(m.y - player.y) >= VH() / 2)
     .sort((p, q) => Math.hypot(p.x - player.x, p.y - player.y) - Math.hypot(q.x - player.x, q.y - player.y));
   wildF.forEach((m, i) => edgeArrow(m.x, m.y, '#ff6fb0', i ? null : '♀', false, 0.5, 0.55));
-  if (rescue) edgeArrow(rescue.x, rescue.y, '#ffe14a', '🆘 HELP', true, 0.8);
+  const mk = eventMark();
+  if (mk) edgeArrow(mk.x, mk.y, mk.col || '#ffe14a', mk.label, true, 0.8);
+  if (event) { // the running event's name, top centre
+    ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1b2b3b';
+    outText(`${event.ev.ic} ${event.ev.nm}`, W / 2, 20, '#fff3dc');
+  }
 }
 // ---------- the fight glow ----------
 // Fighters that are fighting off screen show as a faint red glow on the edge of the screen, in their direction
@@ -5911,6 +6125,7 @@ function drawNight(camX, camY) {
   for (const b of buddies) light(b.x, b.y, isFighter(b) ? 110 : 80);
   for (const m of state.females) if (m.st !== 'wild') light(m.x, m.y, 80);
   for (const d of allDams()) light(d.x, d.y, d.r + 60);
+  { const mk = eventMark(); if (mk) light(mk.x, mk.y, mk.r || 150); } // the running event's place shows in the dark
   for (const c of camps) if (c.hunters.length) light(c.x, c.y, 170 + Math.sin(now * 9) * 6); // campfire
   for (const h of hunters) light(h.x, h.y, 70); // lantern
   ctx.save();
@@ -6076,10 +6291,10 @@ function drawMap() {
     mctx.font = '900 12px Trebuchet MS, sans-serif'; mctx.textAlign = 'center'; mctx.lineWidth = 3; mctx.strokeStyle = '#3b2412'; mctx.fillStyle = '#fff3dc';
     mctx.strokeText(lbl, x, y - Math.max(rr, 9) - 5); mctx.fillText(lbl, x, y - Math.max(rr, 9) - 5);
   }
-  if (rescue) { // the stranded beavers
-    const [x, y] = mapToScreen(rescue.x, rescue.y, w, h);
-    mctx.font = '900 16px Trebuchet MS, sans-serif'; mctx.textAlign = 'center'; mctx.fillText('🆘', x, y + 5);
-  }
+  { const mk = eventMark(); if (mk) { // the running event's place
+    const [x, y] = mapToScreen(mk.x, mk.y, w, h);
+    mctx.font = '900 16px Trebuchet MS, sans-serif'; mctx.textAlign = 'center'; mctx.fillText(mk.ic, x, y + 5);
+  } }
   // you: a pulsing dot with a heading arrow (pinned to the edge if you're off the map view)
   let [px, py] = mapToScreen(player.x, player.y, w, h);
   px = Math.max(10, Math.min(w - 10, px)); py = Math.max(10, Math.min(h - 10, py));
@@ -6204,6 +6419,7 @@ window.__beaver = {
   hunters, camps, shots, huntCamp, campClearing, hitHunter, hitEagle, fireMusket, razeCamp,
   // stranded beavers
   startRescue: () => startEvent('rescue'), endRescue: endEvent, get rescue() { return rescue; }, RESCUE_AGGRO,
+  eventSpot, eventWood, get grove() { return grove; }, get vein() { return vein; }, get bloodMoon() { return bloodMoon; }, get lostF() { return lostF; }, get alphaEv() { return alphaEv; }, cliffLv,
   EVENTS, RARITY, EVENT_NIGHT, EVENT_DAY, eventPool, rollEvent, startEvent, endEvent, get event() { return event; }, eventRolled,
   // weather
   beasts, fires, strikes, topples, startStorm, endStorm, stormAt, stormCell, spawnBeast, windV,
