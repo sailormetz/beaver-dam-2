@@ -188,6 +188,8 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 
 **The safe zone** (the owner's rework): a circle 160 m across (80 m from the start to its edge). While it stands nothing hostile spawns anywhere, wild females keep to the inside of it, and neither the player nor the family can walk out (beavers only chop and blast what is inside it): at the edge a popup offers "Stay safe" or "Venture forth". Venturing forth is what ends the zone, for good.
 
+**Threat 1 is everything inside the first circle (200 m) and has no line; threat 2 is the band from there to the next circle, and so on** (the owner's, 2026-12-16). Enemies go by that number. Trees and cliffs keep the land's own curve, which is one lower at the same place, so the landscape stayed where it was when enemies were brought in a ring.
+
 | Knob | Does | Starting value |
 |---|---|---|
 | `SAFE` | The safe zone's radius, and where the land's threat starts. | 26.67 cells (80 m; it was 40 cells) |

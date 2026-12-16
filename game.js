@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797450171;
+const BUILD = 1797451015;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1083,21 +1083,28 @@ try {
   const q = new URLSearchParams(location.search);
   for (const k in THREAT) { const v = parseFloat(q.get(k.toLowerCase())); if (isFinite(v) && v >= 0 && (v > 0 || (k !== 'SPAN' && k !== 'CURVE' && k !== 'RAMP'))) THREAT[k] = v; }
 } catch (e) {}
-// landThreat is the land's own curve, a pure function of the place (trees grow by it). threatCell is what enemies
-// go by: the same, but never under 1 once the safe zone is gone (the owner's rule: that area becomes threat 1).
+// landThreat is the land's own curve, a pure function of the place: 0 out to the safe zone's edge, 1 at the first
+// circle (200 m), and on. TREES AND CLIFFS go by it and nothing else does. ENEMIES go by foeThreat, which is one
+// more (the owner's: threat 1 is the whole inside of the first circle and has no line of its own, threat 2 is the
+// band from that circle to the next, and so on; enemies used to go by landThreat held at 1, so everything "from
+// threat 2" began a ring too far out. The landscape was good, so it stayed put and only the enemies moved in).
+// threatCell is foeThreat once you have ventured forth (nothing hostile exists before that).
+const foeThreat = (cx, cy) => 1 + landThreat(cx, cy);
 const landThreat = (cx, cy) => { const d = Math.hypot(cx, cy) - THREAT.SAFE; return d <= 0 ? 0 : Math.pow(d / THREAT.SPAN, THREAT.CURVE); };
-const threatCell = (cx, cy) => state.ventured ? Math.max(1, landThreat(cx, cy)) : landThreat(cx, cy);
+const threatCell = (cx, cy) => state.ventured ? foeThreat(cx, cy) : 0;
 const threatAt = (x, y) => threatCell(x / CELL, y / CELL);                        // world px
 const threatHere = () => threatAt(player.x, player.y);
 const M_PER_CELL = 3;
 let whereTxt = '';
 // The threat levels drawn on the ground (the owner asked, to tune the safe zone by eye): one faint dotted circle
-// where the safe zone ends (threat 0, THREAT.SAFE cells from the start) and one at every whole threat level after,
-// all one colour, each named where it passes nearest the player. A test aid: THREAT_RINGS false hides them all.
+// where the safe zone ends (THREAT.SAFE cells from the start, while it stands) and one where each threat level
+// from 2 on begins (threat 1 is everything inside the threat 2 circle and has no line), all one colour, each named
+// where it passes nearest the player. A test aid: THREAT_RINGS false hides them all.
 const THREAT_RINGS = true, RING_COL = '255,255,255';
-const threatR = n => (THREAT.SAFE + THREAT.SPAN * Math.pow(n, 1 / THREAT.CURVE)) * CELL; // world px from the start
+const threatR = n => (THREAT.SAFE + THREAT.SPAN * Math.pow(Math.max(0, n - 1), 1 / THREAT.CURVE)) * CELL; // where threat n begins (0: the safe zone's edge), world px from the start
 function ringsNear(d, reach, f) { // f(n, r) for every ring whose radius is within `reach` px of distance d
-  for (let n = state.ventured ? 1 : 0; n < 400; n++) { // the safe zone's ring goes when the zone does
+  for (let n = state.ventured ? 2 : 0; n < 400; n++) { // the safe zone's ring goes when the zone does
+    if (n === 1) continue; // threat 1 has no line
     const r = threatR(n); if (r > d + reach) break; if (r > d - reach) f(n, r); }
 }
 const ringName = n => n ? 'threat ' + n : 'safe zone';
@@ -2418,7 +2425,7 @@ function spawnPack() {
   const a = Math.random() * Math.PI * 2, dist = 620;
   const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
   const th = threatHere();
-  const n = PACK + Math.round(THREAT.WOLF * th); // the farther out, the bigger the pack
+  const n = PACK + Math.floor(THREAT.WOLF * th); // the farther out, the bigger the pack
   const mix = wolfMix(n, th); let top = 0;
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     top = k;
@@ -2456,7 +2463,7 @@ function startRescue() {
   const sp = rescueSpot(); if (!sp) return false;
   rescue = { x: sp.x, y: sp.y, night: isNight(), cryT: 0, kits: [] };
   for (let i = 0; i < RESCUE_KITS; i++) { const a = i / RESCUE_KITS * Math.PI * 2; rescue.kits.push({ job: 'idle', age: 0, x: sp.x + Math.cos(a) * 15, y: sp.y + Math.sin(a) * 15, a: a + Math.PI, walk: 0, moving: false, chomp: 0, jab: 0, carry: 0, logs: 0, down: false }); }
-  const th = threatAt(sp.x, sp.y), n = PACK + Math.round(THREAT.WOLF * th), mix = wolfMix(n, th);
+  const th = threatAt(sp.x, sp.y), n = PACK + Math.floor(THREAT.WOLF * th), mix = wolfMix(n, th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     const a = Math.random() * 7;
     newWolf(k, sp.x + Math.cos(a) * 70, sp.y + Math.sin(a) * 70, a, rescue);
@@ -2544,7 +2551,7 @@ function eagleTerritory(kx, ky) {
   const t = homeSite('eagle', kx, ky, (cx, cy) => Math.hypot(cx, cy) >= PEACE_EAGLE);
   if (!t) return null;
   // its level, fixed for this home area: a roll against the levels' shares at the land's threat here
-  const sh = kindShares(landThreat(t.cx, t.cy)), roll = hash(kx, ky, 73);
+  const sh = kindShares(foeThreat(t.cx, t.cy)), roll = hash(kx, ky, 73);
   t.k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
   return t;
 }
@@ -2748,10 +2755,10 @@ const wilds = [];
 function wildAt(cx, cy) { const d = biome(cx, cy).dir; let best = 'N'; for (const k of ['E', 'S', 'W']) if (d[k] > d[best]) best = k; return WILD_OF[best]; }
 // home area (kx, ky)'s place, with its animal (sp) and, for one that lives alone, its level (k), or null
 function wildHome(kx, ky) {
-  const t = homeSite('wild', kx, ky, (cx, cy) => landThreat(cx, cy) >= THREAT.WILD && !isCliff(cx, cy) && !isWater(cx, cy));
+  const t = homeSite('wild', kx, ky, (cx, cy) => foeThreat(cx, cy) >= THREAT.WILD && !isCliff(cx, cy) && !isWater(cx, cy));
   if (!t) return null;
   t.sp = wildAt(t.cx, t.cy);
-  const sh = kindShares(landThreat(t.cx, t.cy)), roll = hash(kx, ky, 113);
+  const sh = kindShares(foeThreat(t.cx, t.cy)), roll = hash(kx, ky, 113);
   t.k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
   return t;
 }
@@ -2769,7 +2776,7 @@ function updateWilds(dt) {
       if (!h || wilds.some(w => w.home.key === h.key) || !homeReady('wild', h, HOME_IN) || damWithin(h.x, h.y, 260)) return;
       const S = WILD[h.sp];
       if (S.n === 1) { wilds.push(newWild(h.sp, h.k, h)); return; }
-      const mix = wolfMix(S.n, landThreat(h.cx, h.cy));
+      const mix = wolfMix(S.n, foeThreat(h.cx, h.cy));
       let i = 0;
       for (let k = 0; k < mix.length; k++) for (let j = 0; j < mix[k]; j++, i++) wilds.push(newWild(h.sp, k, h, i));
     });
@@ -2957,7 +2964,7 @@ const HUNTER_HP = 400, MUSKET_DMG = 40, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55; /
 // Aiming: a shot every AIM_T seconds; the last LOCK_T of each the aim is frozen, so that's your window to dodge.
 const AIM_T = 2, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
-const CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = Math.max(PEACE_HUNTER, THREAT.SAFE + THREAT.SPAN * Math.pow(THREAT.HUNTER, 1 / THREAT.CURVE) + 9); // cells: where threat reaches HUNTER, plus a hunter's sight
+const CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = Math.max(PEACE_HUNTER, THREAT.SAFE + THREAT.SPAN * Math.pow(Math.max(0, THREAT.HUNTER - 1), 1 / THREAT.CURVE) + 9); // cells: where threat reaches HUNTER, plus a hunter's sight
 const camps = [];   // { key, cx, cy, x, y, hunters: [] }
 const hunters = [];
 const shots = [];   // musket tracers
@@ -5887,7 +5894,7 @@ window.__beaver = {
   // lily ponds (where beavers grow up)
   ponds, pondOf, coveOf, inCove, lilyC, pondSize, updatePonds,
   // the safe zone and the threat curve
-  PEACE_R, zoneR, inZone, holdKit, holdInZone, ventureForth, THREAT, landThreat, threatAt, threatCell, threatHere,
+  PEACE_R, zoneR, inZone, holdKit, holdInZone, ventureForth, THREAT, landThreat, foeThreat, threatR, threatAt, threatCell, threatHere,
   // day and night
   DAY_LEN, NIGHT_LEN, CYCLE, sleepNight,
   // enemies
