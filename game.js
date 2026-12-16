@@ -1703,12 +1703,12 @@ function canalSpot() {
     cand.push([x, y]);
   }
   // keep the ones joined to water, through each other
-  const got = new Set();
+  const got = new Set(), wet = (x, y) => got.has(x + ',' + y) || isWater(x, y);
   for (let grew = true; grew;) {
     grew = false;
     for (const [x, y] of cand) {
       if (got.has(x + ',' + y)) continue;
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => got.has((x + dx) + ',' + (y + dy)) || isWater(x + dx, y + dy))) { got.add(x + ',' + y); spot.cells.push([x, y]); grew = true; }
+      if (wet(x + 1, y) || wet(x - 1, y) || wet(x, y + 1) || wet(x, y - 1)) { got.add(x + ',' + y); spot.cells.push([x, y]); grew = true; }
     }
   }
   if (!spot.cells.length) spot.why = cand.length ? 'Stand next to water' : isCliff(cx, cy) ? "Can't dig rock" : treeAt(cx, cy) ? 'Fell the tree here first' : 'Walk onto the bank';
@@ -1900,7 +1900,7 @@ function updatePonds(dt) {
 // A forager stays at its pond (b.pond, the dam it was assigned at), whatever the stance and whether or not you are
 // home: it swims to a lily, takes its place round it and picks at it once a second. With none left it treads water.
 function forageAI(b, dt) {
-  const dams = allDams(), d = dams.find(q => damKey(q) === b.pond) || nearestDam(b.x, b.y);
+  const d = allDams().find(q => damKey(q) === b.pond) || nearestDam(b.x, b.y);
   b.pond = damKey(d); b.foe = null; b.target = null;
   const c = lilyC(d), p = pondOf(d), R = lilyR(d.lv);
   if (Math.hypot(b.x - c.x, b.y - c.y) > R + 70) { b.lily = null; kitWalk(b, c.x, c.y, KIT_SPEED * 1.5, dt, R * 0.5); return; }
@@ -2046,7 +2046,7 @@ function refreshBuild() {
   buildEl.classList.toggle('digging', digging);
   $digTag.textContent = digging ? '🌊 Digging' : '';
   if (!buildEl.classList.contains('open')) return;
-  const c = canalSpot(), d = outpostSpot();
+  const c = digging ? canalSpot() : null, d = outpostSpot(); // the canal spot only matters while digging
   $bCanal.classList.toggle('on', digging);
   $bCanal.classList.toggle('no', !digging && state.wood < CANAL_COST);
   $bCanal.querySelector('.nm').textContent = digging ? 'Dig canal: ON' : 'Dig canal: OFF';
@@ -2061,9 +2061,8 @@ function refreshBuild() {
 function drawBuildGhost() {
   const open = buildEl.classList.contains('open');
   if (!open && !digging) return;
-  const c = canalSpot();
   if (digging) { // the brush: always shown while digging is on (cells are dug the moment it reaches them), red when wood is short
-    const short = c.why.startsWith('Need');
+    const short = canalSpot().why.startsWith('Need');
     ctx.strokeStyle = short ? 'rgba(255,138,107,0.9)' : 'rgba(127,211,255,0.75)'; ctx.fillStyle = short ? 'rgba(255,138,107,0.15)' : 'rgba(127,211,255,0.12)';
     ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
     ctx.beginPath(); ctx.arc(player.x, player.y, DIG_R * CELL, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); // the brush
