@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797463709;
+const BUILD = 1797464224;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3773,8 +3773,8 @@ function archerAI(b, dt) {
 // and are slower than you, so a block you walked past was dropped before anyone got in range: no throw at all.)
 // A stick does demoDmg() × its age; see blastAt for the spill. In Defensive and Retreat they hold their ranks and
 // blast nothing; in a dam they nap with everyone else. They have a worker's health (BUDDY_HP) and no way to fight.
-const DEMO_RANGE = 120, DEMO_CD = 4, DEMO_SEEK = 187, DEMO_FLY = 0.55; // DEMO_SEEK: the crew takes a block by itself within 187px (10 m) of you (the owner's; 8 m for a while, 190px before that)
-const DEMO_LEAVE = 373; // the block being worked is kept until it is this far from you: 20 m (the owner's; 15 m at first, so you can stray without pulling the crew off)
+const DEMO_RANGE = 187, DEMO_CD = 4, DEMO_SEEK = 280, DEMO_FLY = 0.55; // the owner's: the crew takes a block by itself within DEMO_SEEK 280px (15 m) of you, and throws from DEMO_RANGE 187px (10 m) off the block (120 before)
+const DEMO_LEAVE = 448; // the block being worked is kept until it is this far from you: 24 m, the workers' leash (the owner's: "just like it is for workers"; 15, then 20 m, so you can stray without pulling the crew off)
 const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the workers' leash (keep it above DEMO_SEEK)
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
@@ -3804,7 +3804,7 @@ function tapBlock(sx, sy) {
   if (!c) return false;
   const [cx, cy] = c, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
   if (!inZone(x, y)) return false;
-  if (Math.hypot(x - player.x, y - player.y) > DEMO_LEAVE) { nag('Too far: get within 20 m of that block'); return false; }
+  if (Math.hypot(x - player.x, y - player.y) > DEMO_LEAVE) { nag('Too far: get within 24 m of that block'); return false; }
   if (!canStandBy(cx, cy)) { nag('No way to reach that block: start from the edge'); return false; }
   demoPin = { cx, cy, key: cx + ',' + cy, x, y }; demoAimT = -1;
   return true;
@@ -3842,6 +3842,38 @@ function demoPick(b) {
   }
   return sd > 1e8 ? null : { ...f, sx, sy };
 }
+// THE THROWING FAN (the owner's: "make them fan appropriately while they are throwing", as the archers had to be kept
+// from stacking): the crew stands on an arc DEMO_RANGE − 12 from its block, on your side of it, DEMO_FAN_GAP apart
+// (for kits), centred on the line from the block to you; a second and third arc form nearer the block when the first
+// (±DEMO_FAN_HALF) is full. The fan's heading is set when the block is taken and only swings round once you are
+// more than DEMO_FAN_TURN from it, so the crew doesn't shuffle as you move about. A place in a cliff is pulled in
+// toward the block until it is clear (null: none, the beaver uses the open cell beside the block as before).
+const DEMO_FAN_GAP = 36, DEMO_FAN_HALF = 1.2, DEMO_FAN_TURN = 1.2;
+const demoFan = { key: '', a: 0 };
+function demoSlot(b, t) {
+  const pa = Math.atan2(player.y - t.y, player.x - t.x);
+  if (demoFan.key !== t.key || Math.abs(angTo(demoFan.a, pa)) > DEMO_FAN_TURN) { demoFan.key = t.key; demoFan.a = pa; }
+  let i = 0, n = 0, big = 0, seen = false;
+  for (const o of buddies) {
+    if (o.job !== 'demo' || !o.rockT || o.rockT.key !== t.key) continue;
+    if (o === b) seen = true; else if (!seen) i++;
+    n++; big = Math.max(big, o.age || 0);
+  }
+  const gap = DEMO_FAN_GAP * AGE_SC[big] / AGE_SC[0];
+  for (let j = 0, left = n; left > 0; j++) {
+    const r = Math.max(60, DEMO_RANGE - 12 - j * gap), m = Math.min(Math.max(1, Math.floor(2 * DEMO_FAN_HALF * r / gap) + 1), left);
+    if (i < m) {
+      const a = demoFan.a + (i - (m - 1) / 2) * gap / r;
+      for (let rr = r; rr >= 40; rr -= 24) {
+        const x = t.x + Math.cos(a) * rr, y = t.y + Math.sin(a) * rr;
+        if (!isCliff(Math.floor(x / CELL), Math.floor(y / CELL)) && inZone(x, y)) return [x, y];
+      }
+      return null;
+    }
+    i -= m; left -= m;
+  }
+  return null;
+}
 function demoAI(b, dt) {
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
   const held = herding();
@@ -3860,13 +3892,16 @@ function demoAI(b, dt) {
   b.following = !t;
   if (!t) holdRank(b, dt, far);
   else {
-    const d = Math.hypot(t.x - b.x, t.y - b.y);
-    if (d > DEMO_RANGE) {
+    const d = Math.hypot(t.x - b.x, t.y - b.y), sl = demoSlot(b, t), ds = sl ? Math.hypot(sl[0] - b.x, sl[1] - b.y) : 0;
+    if (sl && ds > (b.atSlot ? 18 : 6)) { // to its place in the throwing fan
+      b.atSlot = false;
+      if (!kitWalk(b, sl[0], sl[1], KIT_SPEED, dt, 5)) { (b.skip || (b.skip = new Set())).add(t.key); b.rockT = null; } // walled off
+    } else if (!sl && d > DEMO_RANGE) {
       // off to the open ground beside the block (each beaver a little apart, so a crew doesn't stand in one heap)
       const j = buddies.indexOf(b) * 2.4;
       if (!kitWalk(b, t.sx + Math.cos(j) * 14, t.sy + Math.sin(j) * 14, KIT_SPEED, dt, 8)) { (b.skip || (b.skip = new Set())).add(t.key); b.rockT = null; } // walled off
     } else {
-      b.moving = false;
+      b.moving = false; b.atSlot = !!sl;
       b.a += angTo(b.a, Math.atan2(t.y - b.y, t.x - b.x)) * Math.min(1, 12 * dt);
       if (b.jabCd <= 0 && !doomed(t.key)) { // (no throw at a block that what's in the air will already open)
         const dmg = demoDmg() * ageX(b);
@@ -6578,7 +6613,7 @@ window.__beaver = {
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
-  demoAI, demoFocus, demoPick, tapBlock, blockAt, get demoPin() { return demoPin; }, DEMO_LEAVE_M: 20, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEAVE, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
+  demoAI, demoFocus, demoPick, tapBlock, blockAt, demoSlot, demoFan, get demoPin() { return demoPin; }, DEMO_LEAVE_M: 20, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEAVE, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
   spawnMate, mateFar, MATE_RESPAWN, get mateDebt() { return mateDebt; }, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries
