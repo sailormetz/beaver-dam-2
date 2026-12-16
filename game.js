@@ -829,7 +829,7 @@ const jabDmg = () => spearDmg();
 // Eagles: always out, day and night. Each one owns a territory and circles over it; get too close
 // and it dive-bombs you (or any beaver). Tougher than wolves: more HP, bigger hits, and spears only
 // reach it when it swoops low.
-const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_EVERY = 2, EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240, EAGLE_CHUNK = 20;
+const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_EVERY = 3, /* seconds between dives; 2 until the owner asked for 3 */ EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240, EAGLE_CHUNK = 20;
 const eagles = [];
 const deadEagles = new Map(); // territory key -> time killed
 let nightSpawned = false, warned = false, hordeTwo = false, packCd = 0;
@@ -2314,7 +2314,7 @@ function updateEagles(dt) {
   const targets = beaverTargets();
   for (const e of eagles) {
     e.hurt = Math.max(0, e.hurt - dt); e.flap += dt; e.t += dt;
-    // ONE DIVE EVERY EAGLE_EVERY (2) SECONDS, no exceptions (the owner's rule): e.cd is the time until the next dive may
+    // ONE DIVE EVERY EAGLE_EVERY (3) SECONDS, no exceptions (the owner's rule): e.cd is the time until the next dive may
     // start. It is set when a dive lands or misses and runs down in every state, so a kill doesn't bring the next one sooner.
     e.cd -= dt;
     let gx, gy, sp = 170;
