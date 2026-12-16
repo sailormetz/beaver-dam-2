@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797449358;
+const BUILD = 1797449983;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -819,11 +819,11 @@ const HAUL = [8, 28, 90, 280, 800, 2200, 6000];
 // adds HAUL_LV1 (2) wood, so the cheek pouch goes 8, 10, 12, 14, 16, 18. Later tiers are 10% of the tier a level.
 const HAUL_LV1 = 2;
 const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(l < TIER_N ? HAUL[0] + HAUL_LV1 * l : HAUL[Math.floor(l / TIER_N)] * lvX(l)); };
-// The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_X × a
-// kit's pace, by age (kits, teens, adults), the same both ways. There is no slowdown for the load any
+// The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_SPEED,
+// by age (kits, teens, adults), the same both ways. There is no slowdown for the load any
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
 // wanted drop-offs and returns fast and equal, for more action).
-const HAUL_X = [1.5, 2, 2.5]; // the owner's numbers (they were 1.25 / 1.75 / 2.25)
+const HAUL_SPEED = [260, 350, 430]; // px/s by age, to the dam and back: what the old 1.5 / 2 / 2.5 x a kit's 173 gave, held when the base speeds were re-cut
 // Blast, per tier: cliff damage one stick of dynamite does (a low block has CLIFF_HP 100, higher ones 200 and 400), × the thrower's age; a level
 // adds LV_X of it, as on every ladder. A kit at level 0 does 20, so a block takes 5 throws. What a blast has left
 // over after its block spills into the cliff blocks around it, nearest first, as far as blastReach() blocks out
@@ -935,13 +935,17 @@ const MAX_HP = 100, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10;
 // meant to become the time for special rewards. It is also optional: inside a dam's ring the Sleep button (sleepNight)
 // skips to SLEEP_LEFT seconds before dawn.
 const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 5;
-// One fixed pace for the whole family: there is no speed upgrade. SPEED is how fast you walk (px/s); kits,
-// fighters, females and wasps keep their ratios to it, so tuning this one number retunes them all.
-// 214 is what the old Zoomies upgrade gave at level 3 (170 × 1.08³).
-const SPEED = 214;
-const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED * 0.94, WASP_PACE = SPEED / 196;
+// THREE BASE SPEEDS, shared by beavers and animals (the owner's rule: clearly apart, no ratios, no speeds of an
+// enemy's own): slow 150, medium 180, fast 200 px/s. A worker at work is slow (KIT_SPEED), a fighter in a fight
+// medium (FIGHTER_SPEED). You walk at SPEED 210, faster than everything, so you can always run (the owner's). Any
+// beaver FOLLOWING you (holding its place in the fan, the herd or the ranks, falling back to you, a led female)
+// moves at your SPEED, faster while it has ground to make up. Every enemy has one of the three (see each one);
+// the zombie's shamble (70) is the one exception, and the eagle flies. There is no speed upgrade.
+const SLOW_SP = 150, MED_SP = 180, FAST_SP = 200;
+const SPEED = 210;
+const KIT_SPEED = SLOW_SP, FIGHTER_SPEED = MED_SP, MATE_SPEED = SPEED;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 a point of threat: 5 in threat 1 (the owner's; it was 3 + 1)
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 a point of threat: 5 in threat 1 (the owner's; it was 3 + 1)
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant while RETREAT_HURT is off); at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
@@ -1583,7 +1587,7 @@ function refreshStats() {
       ['A swing every', A3(b => sec(c.cd / ageSpd(b)))],
       ['Chop a second', A3(b => n1(c.dmg * ageX(b) * ageSpd(b) / c.cd))],
       ['Load', A3(b => fmt(capOf(b)))],
-      ['Haul speed vs you', A3((b, a) => Math.round(KIT_SPEED * HAUL_X[a] / SPEED * 100) + '%')]]],
+      ['Haul speed vs you', A3((b, a) => Math.round(HAUL_SPEED[a] / SPEED * 100) + '%')]]],
     ['warrior', '🗡️ Warriors', `${TR.arms.tiers[tierOf('arms')][1]} ${stepOf('arms')}/${TIER_L} · ${TR.armor.tiers[tierOf('armor')][1]} ${stepOf('armor')}/${TIER_L}`, [
       ['Health', A3(b => fmt(Math.round(armorHp() * ageHp(b))))],
       ['Damage a jab', A3(b => n1(jabDmg() * ageX(b)))],
@@ -2329,7 +2333,7 @@ function popNest(t) {
   const nx = t.x + T.r * 0.5, ny = t.y - T.r * 0.9;
   const n = 3 + Math.floor(hash(t.cx, t.cy, 31) * 3);
   for (let i = 0; i < n; i++) {
-    wasps.push({ x: nx + (Math.random() - .5) * 20, y: ny + (Math.random() - .5) * 20, vx: 0, vy: 0, born: now, cd: 0.6 + Math.random() * 0.5, ph: Math.random() * 7, sp: 120 + Math.random() * 30 });
+    wasps.push({ x: nx + (Math.random() - .5) * 20, y: ny + (Math.random() - .5) * 20, vx: 0, vy: 0, born: now, cd: 0.6 + Math.random() * 0.5, ph: Math.random() * 7, sp: SLOW_SP });
   }
   floatText(nx, ny - 20, 'BZZZ! WASPS!', '#ffe14d', 20);
   shake = Math.max(shake, 5);
@@ -2628,7 +2632,7 @@ function hitEagle(e, amt) {
 // any beaver, so you can outrun them), letting go past SNAKE_LEASH from their den. Kill a den's last snake and it
 // rests for SNAKE_RESPAWN seconds and then is somewhere else in its home area; a den you leave half-killed fills up
 // again, where it was, once you're far away.
-const SNAKE_HP = 100, SNAKE_DMG = 10, SNAKE_BITE_CD = ATK_CD, SNAKE_SPEED = 120;
+const SNAKE_HP = 100, SNAKE_DMG = 10, SNAKE_BITE_CD = ATK_CD, SNAKE_SPEED = SLOW_SP;
 const SNAKE_AGGRO = 170, SNAKE_LEASH = 420, SNAKE_RESPAWN = 240, SNAKE_PER = 0.5;
 const snakeGroup = th => Math.round(1.5 + SNAKE_PER * th); // 2 in threat 1, +1 for every 2 points
 const SNAKE_KINDS = [
@@ -2720,13 +2724,13 @@ function hitSnake(s, amt) {
 const WILD_RESPAWN = 240;
 const wildKinds = rows => rows.map(([nm, sc, coat, mid, dark, tip, hurt], k) => ({ nm, sc, coat, mid, dark, tip, hurt, hp: kindX(k), dmg: kindX(k) }));
 const WILD = {
-  fox: { biome: 'W', n: 3, hp: 100, dmg: 30, speed: 170, aggro: 170, leash: 420, rad: 9, gap: 24, roam: 34, bar: [26, 26], icon: '🦊', nm: 'FOX', draw: drawFox,
+  fox: { biome: 'W', n: 3, hp: 100, dmg: 30, speed: MED_SP, aggro: 170, leash: 420, rad: 9, gap: 24, roam: 34, bar: [26, 26], icon: '🦊', nm: 'FOX', draw: drawFox,
     kinds: wildKinds([['Brown fox', 1, '#b8622a', '#96481c', '#3a2418', '#f4ead8', '#f0d8b8'], ['Gray fox', 1.12, '#858a94', '#646974', '#33363d', '#eceef2', '#e8e0d0'], ['White fox', 1.25, '#f3f5f8', '#d3d9e2', '#8f98a8', '#ffffff', '#ffb3a6']]) },
-  hog: { biome: 'E', n: 3, hp: 600, dmg: 10, speed: 140, aggro: 170, leash: 420, rad: 12, gap: 32, roam: 40, bar: [34, 32], icon: '🐗', nm: 'WARTHOG', draw: drawHog,
+  hog: { biome: 'E', n: 3, hp: 600, dmg: 10, speed: MED_SP, aggro: 170, leash: 420, rad: 12, gap: 32, roam: 40, bar: [34, 32], icon: '🐗', nm: 'WARTHOG', draw: drawHog,
     kinds: wildKinds([['Brown warthog', 1, '#7a5a40', '#4e3524', '#3a281c', '#f3ead2', '#e8d0b0'], ['Gray warthog', 1.12, '#7d7f86', '#4c4e56', '#36383f', '#f3ead2', '#e8e0d0'], ['White warthog', 1.25, '#eceae4', '#b9b6ae', '#8a8780', '#fffdf2', '#ffb3a6']]) },
-  jaguar: { biome: 'S', n: 1, hp: 450, dmg: 70, speed: 180, aggro: 260, leash: 420, rad: 12, gap: 30, roam: 30, bar: [38, 34], icon: '🐆', nm: 'JAGUAR', draw: drawJaguar,
+  jaguar: { biome: 'S', n: 1, hp: 450, dmg: 70, speed: FAST_SP, aggro: 260, leash: 420, rad: 12, gap: 30, roam: 30, bar: [38, 34], icon: '🐆', nm: 'JAGUAR', draw: drawJaguar,
     kinds: wildKinds([['Brown jaguar', 1, '#c98f3c', '#a8702a', '#2a1c10', '#f6e6c4', '#f4e0b8'], ['Gray jaguar', 1.12, '#8f939c', '#6f737c', '#22242a', '#e4e6ea', '#e8e0d0'], ['White jaguar', 1.25, '#f1f3f6', '#d2d7df', '#5a6170', '#ffffff', '#ffb3a6']]) },
-  moose: { biome: 'N', n: 1, hp: 900, dmg: 40, speed: 110, aggro: 140, leash: 300, rad: 16, gap: 40, roam: 30, bar: [48, 50], icon: '🦌', nm: 'MOOSE', draw: drawMoose,
+  moose: { biome: 'N', n: 1, hp: 900, dmg: 40, speed: SLOW_SP, aggro: 140, leash: 300, rad: 16, gap: 40, roam: 30, bar: [48, 50], icon: '🦌', nm: 'MOOSE', draw: drawMoose,
     kinds: wildKinds([['Brown moose', 1, '#6a4a30', '#4a3120', '#2e1e14', '#d9c39a', '#e8d0b0'], ['Gray moose', 1.12, '#767a84', '#555962', '#32353c', '#dcd6c6', '#e8e0d0'], ['White moose', 1.25, '#f0f2f5', '#c9cfd9', '#7c8494', '#e6d9b8', '#ffb3a6']]) },
 };
 const WILD_OF = { W: 'fox', E: 'hog', S: 'jaguar', N: 'moose' };
@@ -3070,7 +3074,7 @@ function updateHunters(dt) {
     if (T && !targets.includes(T) && shooting(h)) { h.target = null; h.st = 'search'; h.t = 0; }
     if (Math.hypot(h.x - h.camp.x, h.y - h.camp.y) > HUNTER_LEASH && h.st !== 'return') { h.st = 'return'; h.target = null; }
     if (h.st === 'watch') {
-      if (Math.hypot(h.post[0] - h.x, h.post[1] - h.y) > 8) { kitWalk(h, h.post[0], h.post[1], 70, dt); }
+      if (Math.hypot(h.post[0] - h.x, h.post[1] - h.y) > 8) { kitWalk(h, h.post[0], h.post[1], SLOW_SP * 0.5, dt); }
       else { h.moving = false; h.a = h.base + Math.sin(now * 0.7 + h.ph) * 1.1; }
       h.postT -= dt;
       if (h.postT <= 0) { // stroll somewhere near camp, or back to the fire
@@ -3090,11 +3094,11 @@ function updateHunters(dt) {
       if (h.t >= AIM_T) { fireMusket(h); h.t = 0; h.locked = false; } // and straight on to the next shot, while it can still see them
     } else if (h.st === 'search') {
       const d = Math.hypot(h.lx - h.x, h.ly - h.y);
-      if (d > 20) { kitWalk(h, h.lx, h.ly, 110, dt, 18); h.t = 0; }
+      if (d > 20) { kitWalk(h, h.lx, h.ly, SLOW_SP, dt, 18); h.t = 0; }
       else { h.moving = false; h.a += Math.sin(now * 2 + h.ph) * dt * 2.2; if (h.t > 5) { h.st = 'return'; } }
       const t = spot(h); if (t) alertCamp(h, t);
     } else if (h.st === 'return') {
-      kitWalk(h, h.post[0], h.post[1], 90, dt, 8);
+      kitWalk(h, h.post[0], h.post[1], SLOW_SP * 0.6, dt, 8);
       if (!h.moving) { h.st = 'watch'; h.t = 0; }
       const t = Math.hypot(h.x - h.camp.x, h.y - h.camp.y) < HUNTER_LEASH * 0.8 ? spot(h) : null; if (t) alertCamp(h, t);
     }
@@ -3206,7 +3210,7 @@ const heading = () => fanA === null ? player.a : fanA; // the way the family fac
 function holdRank(b, dt, far) {
   const [tx, ty, ha] = escortSpot(b);
   const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
-  kitWalk(b, tx, ty, FIGHTER_SPEED * far * (1 + 0.7 * lag), dt, 6);
+  kitWalk(b, tx, ty, SPEED * far * (1 + 0.7 * lag), dt, 6);
   if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
 }
 // a fighter or demolition beaver that has been left far behind turns up beside you
@@ -3220,7 +3224,7 @@ function warriorAI(b, dt) {
   // the owner had it removed: they hold their ranks until it swoops)
   if (!foe) holdRank(b, dt, far);
   else {
-    kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, wasp ? 30 : MELEE_STOP); // walk straight at it and stop in reach
+    kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, wasp ? 30 : MELEE_STOP); // walk straight at it and stop in reach
     if (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
     for (const o of buddies) { // fighting warriors shuffle apart a little, so they don't stand inside each other
       if (o === b || o.job !== 'warrior' || !o.foe) continue;
@@ -3257,8 +3261,8 @@ function archerAI(b, dt) {
     // until the foe is out of reach again (BOW_RANGE + 12, as far as a shot goes), so it doesn't dither at the edge.
     if (fd > BOW_RANGE + 12 || !los) b.closing = true; else if (fd < BOW_RANGE * ARCHER_IN) b.closing = false;
     b.backT = (b.backT || 0) - dt;
-    if (b.backT > 0) { kitWalk(b, player.x, player.y, FIGHTER_SPEED * 1.2, dt, 40); return; } // just been hit: fall back toward you
-    if (b.closing) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, 30); else b.moving = false;
+    if (b.backT > 0) { kitWalk(b, player.x, player.y, SPEED, dt, 40); return; } // just been hit: fall back toward you
+    if (b.closing) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, 30); else b.moving = false;
     if (!b.moving || fd < BOW_RANGE) b.a += angTo(b.a, Math.atan2(foe.y - b.y, foe.x - b.x)) * Math.min(1, 12 * dt);
     if (b.jabCd <= 0 && fd < BOW_RANGE + 12 && los) {
       b.jabCd = BOW_CD / ageSpd(b); b.jab = 1;
@@ -3323,7 +3327,7 @@ function demoAI(b, dt) {
     if (d > DEMO_RANGE) {
       // off to the open ground beside the block (each beaver a little apart, so a crew doesn't stand in one heap)
       const j = buddies.indexOf(b) * 2.4;
-      if (!kitWalk(b, t.sx + Math.cos(j) * 14, t.sy + Math.sin(j) * 14, FIGHTER_SPEED * far, dt, 8)) { (b.skip || (b.skip = new Set())).add(t.key); b.rockT = null; } // walled off
+      if (!kitWalk(b, t.sx + Math.cos(j) * 14, t.sy + Math.sin(j) * 14, KIT_SPEED, dt, 8)) { (b.skip || (b.skip = new Set())).add(t.key); b.rockT = null; } // walled off
     } else {
       b.moving = false;
       b.a += angTo(b.a, Math.atan2(t.y - b.y, t.x - b.x)) * Math.min(1, 12 * dt);
@@ -3548,10 +3552,10 @@ const STORMS = {
 };
 // storm foes, next to the regulars (brown wolf 150 HP / 20 bite, zombie 220 / 6, eagle 300 / 80, hunter 420 / 40):
 const BEAST = {
-  wolverine: { ic: '🦡', hp: 180, dmg: 8,  cd: ATK_CD, sp: 205, aggro: 600, r: 12, every: 35 }, // fast, relentless nibbles
-  bear:      { ic: '🐻', hp: 600, dmg: 35, cd: ATK_CD, sp: 115, aggro: 520, r: 22, every: 55 }, // the tankiest foe (no knockback any more)
-  gator:     { ic: '🐊', hp: 300, dmg: 30, cd: 4,   sp: 150, aggro: 420, r: 16, every: 12 }, // lurks underwater, grabs swimmers
-  raccoon:   { ic: '🦝', hp: 90,  dmg: 0,  cd: 0,   sp: 235, aggro: 900, r: 11, every: 30 }, // steals wood and runs
+  wolverine: { ic: '🦡', hp: 180, dmg: 8,  cd: ATK_CD, sp: FAST_SP, aggro: 600, r: 12, every: 35 }, // fast, relentless nibbles
+  bear:      { ic: '🐻', hp: 600, dmg: 35, cd: ATK_CD, sp: SLOW_SP, aggro: 520, r: 22, every: 55 }, // the tankiest foe (no knockback any more)
+  gator:     { ic: '🐊', hp: 300, dmg: 30, cd: 4,   sp: SLOW_SP, aggro: 420, r: 16, every: 12 }, // lurks underwater, grabs swimmers
+  raccoon:   { ic: '🦝', hp: 90,  dmg: 0,  cd: 0,   sp: FAST_SP, aggro: 900, r: 11, every: 30 }, // steals wood and runs
 };
 const beasts = [], strikes = [], fires = new Map(), topples = [];
 let stormSpawnCd = 4, stormNext = 3, windA = Math.random() * 7, windTo = windA, windCd = 0, flash = 0, stormHud = '';
@@ -4299,7 +4303,7 @@ function updateWasps(dt) {
     let tx = player.x + Math.cos(w.ph * 0.7) * 18, ty = player.y - 10 + Math.sin(w.ph) * 18;
     if (leaving) { tx = w.x + (w.x - player.x); ty = w.y - 300; }
     const dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy) || 1;
-    const sp = w.sp * WASP_PACE;
+    const sp = w.sp;
     w.vx += (dx / d * sp - w.vx) * Math.min(1, dt * 3);
     w.vy += (dy / d * sp - w.vy) * Math.min(1, dt * 3);
     w.x += w.vx * dt + Math.sin(w.ph * 2.3) * 0.8; w.y += w.vy * dt + Math.cos(w.ph * 1.9) * 0.8;
@@ -4325,13 +4329,13 @@ function workerAI(b, dt, fan) {
     b.target = null; b.hauling = false; b.back = false;
     if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
     const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
-    if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, KIT_SPEED * 1.6, dt, 50); else b.moving = false; }
-    else if (ds > 6) kitWalk(b, slot.x, slot.y, KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 70)), dt, 4);
+    if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, SPEED * 1.3, dt, 50); else b.moving = false; }
+    else if (ds > 6) kitWalk(b, slot.x, slot.y, SPEED * (1 + Math.min(1, ds / 70)), dt, 4);
     else { b.moving = false; b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); }
     return;
   }
   // full: waddle to the nearest dam and stash it there
-  const haulSp = KIT_SPEED * HAUL_X[b.age || 0]; // its pace to the dam and back, by age
+  const haulSp = HAUL_SPEED[b.age || 0]; // its pace to the dam and back, by age
   if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
     if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
     haulHome(b, haulSp, dt);
@@ -4340,7 +4344,7 @@ function workerAI(b, dt, fan) {
   b.hauling = false; b.routeT = 0;
   // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace.
   // Otherwise a kit's pace, faster once it has fallen behind (catching up takes real time, so hauls do too)
-  const wsp = b.back ? haulSp : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
+  const wsp = b.back ? haulSp : KIT_SPEED; // at work: the slow base speed, flat
   // left very far behind (you fainted, or ran off): it turns up near you
   if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; b.target = null; }
   // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
@@ -4375,7 +4379,7 @@ function workerAI(b, dt, fan) {
     if (b.treeSlot >= 0) { const sa = b.treeSlot / TREE_CREW[b.target.t] * Math.PI * 2, R = treeRing(b.target, b); gx += Math.cos(sa) * R; gy += Math.sin(sa) * R; want = 8; stop = 6; }
     const d = Math.hypot(gx - b.x, gy - b.y);
     if (d > want) {
-      if (!kitWalk(b, gx, gy, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, stop)) skipTree(b); // walled in by cliffs
+      if (!kitWalk(b, gx, gy, wsp, dt, stop)) skipTree(b); // walled in by cliffs
       // still stuck (path too long, squeezed by other kits)? give up on that tree
       b.stuck = (b.stuck || 0) + dt;
       if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) skipTree(b); b.stuck = 0; b.sx = b.x; b.sy = b.y; }
@@ -4394,8 +4398,8 @@ function workerAI(b, dt, fan) {
     // nothing to chop at its spot: keep formation. The farther it has fallen behind its spot, the faster it runs
     // (up to 2.5× a kit's pace, so it out-runs you and the fan closes up again)
     const scx = Math.floor(slot.x / CELL), scy = Math.floor(slot.y / CELL);
-    if (isCliff(scx, scy)) { if (fromP > 60) kitWalk(b, player.x, player.y, wsp * 1.3, dt, 60); } // its spot is inside a cliff: tuck in behind you
-    else if (ds > 8) kitWalk(b, slot.x, slot.y, b.back ? wsp : KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 120)), dt, 6);
+    if (isCliff(scx, scy)) { if (fromP > 60) kitWalk(b, player.x, player.y, b.back ? wsp : SPEED * 1.3, dt, 60); } // its spot is inside a cliff: tuck in behind you
+    else if (ds > 8) kitWalk(b, slot.x, slot.y, b.back ? wsp : SPEED * (1 + Math.min(1, ds / 120)), dt, 6);
     else b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); // in place: turn to face outward
   }
 }
@@ -4423,7 +4427,7 @@ function update(dt) {
     if (b.carry > 0 && dd) {
       const paid = b.carry * damMult(dd.lv);
       state.wood += paid; state.total += paid; b.carry = 0;
-      if (b.hauling) b.back = true; // dumped: now it runs back to the crew (HAUL_X)
+      if (b.hauling) b.back = true; // dumped: now it runs back to the crew (HAUL_SPEED)
       floatText(b.x, b.y - 36, '+' + fmt(Math.max(1, paid)) + ' 🪵', '#7fffa0', 15);
       for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
     }
@@ -4441,7 +4445,7 @@ function update(dt) {
       b.foe = null;
       const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
       b.target = null;
-      kitWalk(b, hx, hy, b.down ? 140 : 190, dt);
+      kitWalk(b, hx, hy, b.down ? 140 : SPEED, dt);
       continue;
     }
     if (b.job === 'warrior') { warriorAI(b, dt); continue; }
@@ -5848,7 +5852,7 @@ refreshStance();
 // Tests drive the game from the console through window.__beaver (see CLAUDE.md, Running and testing locally).
 window.__beaver = {
   // the game itself
-  state, player, buddies, field, update, save, SPEED, KIT_SPEED, VW, VH,
+  state, player, buddies, field, update, save, SPEED, KIT_SPEED, FIGHTER_SPEED, SLOW_SP, MED_SP, FAST_SP, HAUL_SPEED, VW, VH,
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; },
   // the world: trees, terrain, paths, wasp nests
