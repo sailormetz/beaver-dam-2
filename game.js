@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797402823;
+const BUILD = 1797403077;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2780,7 +2780,7 @@ function updateHunters(dt) {
 // Defensive: the fighters' fan in front of you. They stand FRONT_LOOSE times as far apart as in the ranks (the owner:
 // "fan out more"; only the workers behind are packed tight), the first arc FRONT_R0 of those gaps ahead of you, each
 // arc reaching FRONT_FAN radians to each side (it was 1 / 1.8 / 1.3: shoulder to shoulder, 75° each side).
-const FRONT_LOOSE = 1.6, FRONT_R0 = 3, FRONT_FAN = 1.75; // (FRONT_R0 was 1.7: the owner asked for the fan pushed out, as if preempting a fight)
+const FRONT_LOOSE = 1.6, FRONT_R0 = 1.7, FRONT_FAN = 1.75;
 const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: first rank this far behind you, ranks and files this far apart
 // How far past the edge of the screen a warrior will follow a foe (the owner's number). Archers stand and shoot,
 // so they have no such limit.
