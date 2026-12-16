@@ -1274,36 +1274,33 @@ function restAll() {
 
 
 // ---------- input ----------
+const $ = id => document.getElementById(id);
+const buildEl = $('build'), panelEl = $('panel'), panelOpen = () => !panelEl.classList.contains('hidden');
 const keys = {};
+// U and G open the panel on their page, or close it when it already shows that page
+const panelKey = fam => { if (!panelOpen() || panelEl.classList.contains('famMode') !== fam) openUpgrades(fam); else setPanel(true); };
+// what a key does, by its lower-case name (the number keys buy upgrades: HOTKEYS)
+const KEY_DO = {
+  u: () => panelKey(false), g: () => panelKey(true), z: sleepNight, b: toggleBuild, c: () => setDigging(!digging), v: placeOutpost, n: placeNursery,
+  q: () => assign('worker', 1), e: () => assign('warrior', 1), r: () => assign('archer', 1), t: () => assign('demo', 1), y: () => assign('forager', 1), f: cycleStance,
+};
 window.addEventListener('keydown', e => {
   if (e.target && e.target.matches && e.target.matches('input, textarea')) return; // typing a dam's name
-  if (e.key.toLowerCase() === 'm' || (e.key === 'Escape' && mapOpen)) { setMap(!mapOpen); return; }
+  const k = e.key.toLowerCase();
+  if (k === 'm' || (e.key === 'Escape' && mapOpen)) { setMap(!mapOpen); return; }
   if (mapOpen) return;
-  keys[e.key.toLowerCase()] = true;
-  const n = parseInt(e.key, 10);
-  const hk = HOTKEYS[n - 1];
+  keys[k] = true;
+  const hk = HOTKEYS[parseInt(e.key, 10) - 1];
   if (hk === 'dam') buy(UPS[0]); else if (hk) buyTrack(hk);
-  if (e.key === 'Escape' && !document.getElementById('panel').classList.contains('hidden')) { setPanel(true); return; }
-  if (e.key.toLowerCase() === 'u' || e.key.toLowerCase() === 'g') { const fam = e.key.toLowerCase() === 'g', el = document.getElementById('panel'); if (el.classList.contains('hidden') || el.classList.contains('famMode') !== fam) openUpgrades(fam); else setPanel(true); }
-  if (e.key.toLowerCase() === 'z') sleepNight();
-  if (e.key.toLowerCase() === 'b') toggleBuild();
-  if (e.key.toLowerCase() === 'c') setDigging(!digging);
-  if (e.key.toLowerCase() === 'v') placeOutpost();
-  if (e.key.toLowerCase() === 'n') placeNursery();
-  if (e.key.toLowerCase() === 'q') assign('worker', 1);
-  if (e.key.toLowerCase() === 'e') assign('warrior', 1);
-  if (e.key.toLowerCase() === 'r') assign('archer', 1);
-  if (e.key.toLowerCase() === 't') assign('demo', 1);
-  if (e.key.toLowerCase() === 'y') assign('forager', 1);
-  if (e.key.toLowerCase() === 'f') cycleStance();
-  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
+  if (e.key === 'Escape' && panelOpen()) { setPanel(true); return; }
+  if (KEY_DO.hasOwnProperty(k)) KEY_DO[k]();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 // Phones/tablets: touch & hold anywhere, drag in a direction to steer (floating joystick).
 // Desktop: click & hold to walk toward the cursor.
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 document.body.classList.toggle('touch', IS_TOUCH);
-const buildEl = document.getElementById('build');
 const JOY_R = 60;
 let pointer = null; // { id, x, y, ox, oy, touch }: where it is, the joystick's base, and whether it steers as a joystick
 cv.addEventListener('pointerdown', e => {
@@ -1545,7 +1542,7 @@ const btns = UPS.map(u => {
 // and closes itself as soon as you walk out.
 function setPanel(hidden) {
   if (!hidden && !inSafeZone(player.x, player.y)) hidden = true;
-  document.getElementById('panel').classList.toggle('hidden', hidden);
+  panelEl.classList.toggle('hidden', hidden);
   document.body.classList.toggle('panelOpen', !hidden);
   if (!hidden && buildEl.classList.contains('open')) setBuild(false); // full-screen panel: one thing at a time
 }
@@ -1557,7 +1554,7 @@ function openUpgrades(fam) {
     if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, fam ? '🔒 Walk into a dam ring to manage the family' : '🔒 Walk into a dam ring to upgrade', '#ffd678', 15); }
     return;
   }
-  document.getElementById('panel').classList.toggle('famMode', fam);
+  panelEl.classList.toggle('famMode', fam);
   document.getElementById('pTitle').textContent = fam ? '🦫 Family' : '🛠️ Upgrades';
   setPanel(false); refreshUI();
 }
@@ -1588,14 +1585,13 @@ function buy(u) {
   } else state.lv[u.id]++;
   refreshUI();
 }
-const $ = id => document.getElementById(id);
 const $fish = $('fishHud'), $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc');
 let carryTxt = '';
 const $carryN = $('carryN'), $hpFill = $('hpFill'), $carryFill = $('carryFill'), $carry = $('carry');
 const RING_C = 2 * Math.PI * 19;
 function refreshUI() {
   const safeNow = inSafeZone(player.x, player.y);
-  if (!safeNow && !document.getElementById('panel').classList.contains('hidden')) setPanel(true);
+  if (!safeNow && panelOpen()) setPanel(true);
   UPS.forEach((u, i) => {
     const b = btns[i], l = lvOf(u), maxed = l >= u.max, c = cost(u, l);
     b.querySelector('.lv').textContent = l ? `Lv${l}` : '';
@@ -1611,7 +1607,7 @@ function refreshUI() {
   refreshKits(fs, capN);
   // section badges: how many things you could buy right now
   const canBuy = list => list.filter(b => !b.disabled).length;
-  if (!document.getElementById('panel').classList.contains('hidden')) refreshStats();
+  if (panelOpen()) refreshStats();
   const badge = (id, n, extra = '') => { $('sb_' + id).textContent = (n ? `${n} ⬆` : '') + extra; };
   const ub = id => btns[UPS.findIndex(u => u.id === id)];
   const tb = job => trackCards.filter((el, i) => TRACKS[i].job === job).map(el => el.querySelector('.tBuy'));
@@ -2048,7 +2044,7 @@ function setBuild(open) {
   // digging keeps running with the menu collapsed so you can see where you walk; the Build button shows it's on
   setCookie('db2_build_open', open ? '1' : '0');
   // small screens: the build menu and the upgrades panel share the bottom, so only one is open at a time
-  if (open && !document.getElementById('panel').classList.contains('hidden')) setPanel(true);
+  if (open && panelOpen()) setPanel(true);
   refreshBuild();
 }
 function toggleBuild() { setBuild(!buildEl.classList.contains('open')); }
