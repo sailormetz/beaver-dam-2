@@ -13,7 +13,6 @@
   #top { display: flex; align-items: center; gap: 8px; }
   #storm { margin-top: 6px; display: inline-block; max-width: 260px; padding: 4px 9px; border-radius: 10px; background: #3b2412cc; color: #ffe08a; font: 900 12px Trebuchet MS, sans-serif; line-height: 1.25; }
   #storm.in { background: #8a2a1ccc; color: #fff3dc; }
-  #storm.hidden { display: none; }
   #ring { width: 46px; height: 46px; flex: none; filter: drop-shadow(0 2px 0 #3b2412); }
   #ring .bg { fill: #0005; stroke: #0006; stroke-width: 6; }
   #ring .arc { fill: none; stroke-width: 6; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke .6s; }
@@ -74,7 +73,6 @@
   .kTx { flex: 1; min-width: 0; }
   .kTx b { font-size: 14px; }
   .kTx b i { font-style: normal; font-size: 10px; opacity: .6; }
-  body.touch .kTx b i { display: none; }
   .kTx small { display: block; font-size: 11px; opacity: .85; line-height: 1.25; }
   .kN { font-size: 24px; min-width: 30px; text-align: center; color: #ffd98a; }
   .kRow.zero .kN { opacity: .45; }
@@ -82,7 +80,7 @@
   .kB.plus { background: #3f8f35; }
   .kB:disabled, .kAll:disabled { opacity: .35; cursor: default; }
   .kAll { width: 100%; min-height: 42px; margin-top: 8px; border: 2px solid #3b2412; border-radius: 10px; background: #6b4220; color: #fff3dc; font: 900 13px Trebuchet MS, sans-serif; cursor: pointer; }
-  .stCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
+  .stCard, .tCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
   .stHd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; }
   .stHd b { font-size: 16px; color: #ffd98a; }
   .stHd small { font-size: 11px; opacity: .8; }
@@ -92,7 +90,6 @@
   .stTb td:first-child { text-align: left; font-weight: 600; opacity: .9; }
   .stTb .stHave td { color: #9bffb0; }
   .stNote { font-size: 12px; opacity: .75; padding: 0 4px 2px; }
-  .tCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
   .tTop { display: flex; align-items: center; gap: 8px; }
   .tIc { font-size: 30px; width: 38px; text-align: center; flex: none; }
   .tTx { flex: 1; min-width: 0; }
@@ -117,7 +114,7 @@
   .up .nm { font-weight: 800; font-size: 14px; }
   .up .ds { font-size: 11px; opacity: .85; }
   .up .cost { font-weight: 900; font-size: 13px; color: #ffd98a; white-space: nowrap; }
-  .up .key { font-size: 10px; opacity: .6; }
+  .up .key, #buildBtn .key { font-size: 10px; opacity: .6; }
   .damNm { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
   .damNm label { font-weight: 800; font-size: 14px; white-space: nowrap; }
   .damNm input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 2px solid #3b2412; border-radius: 10px; background: #fff3dc; color: #3b2412; font: 800 16px Trebuchet MS, sans-serif; user-select: text; -webkit-user-select: text; }
@@ -126,7 +123,6 @@
   .famHint { font-size: 10px; opacity: .6; margin-top: 5px; text-align: center; }
   .famNote { font-size: 11px; color: #ffcfe6; margin-top: 4px; line-height: 1.3; }
   #helpBtn { position: fixed; right: 12px; bottom: 12px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #3b2412; background: #5b3a1ecc; color: #ffd98a; font: 900 20px Trebuchet MS, sans-serif; cursor: pointer; z-index: 6; box-shadow: 0 3px 0 #2a180b; }
-  body.panelOpen #helpBtn, body.panelOpen #mapBtn, body.panelOpen #stanceBtn { display: none; }
   /* the family's strategy: one button at the bottom centre, a tap cycles Natural → Defensive → Retreat */
   #stanceBtn { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 7; min-width: 128px; height: 46px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 7px;
     border: 3px solid #3b2412; border-radius: 14px; background: #3f7a3a; color: #fff8e6; font: inherit; cursor: pointer; box-shadow: 0 4px 0 #2a180b; text-align: left; }
@@ -141,7 +137,6 @@
   #stanceBtn.retreat { background: #b8452f; border-color: #ffd0c0; box-shadow: 0 4px 0 #2a180b, 0 0 12px #ff7a5aaa; }
   #mapBtn { position: fixed; right: 10px; bottom: 60px; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #3b2412; background: #5b3a1ecc; cursor: pointer; z-index: 6; box-shadow: 0 3px 0 #2a180b; display: grid; place-items: center; padding: 0; }
   #map { position: fixed; inset: 3vh 3vw; z-index: 20; display: flex; flex-direction: column; background: #5b3a1ef2; border: 3px solid #3b2412; border-radius: 16px; box-shadow: 0 8px 0 #2a180b; color: #fff3dc; overflow: hidden; }
-  #map.hidden { display: none; }
   #mapTop { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; font-size: 16px; color: #ffd98a; letter-spacing: 1px; }
   #mapCtl { display: flex; gap: 6px; }
   #mapCtl button { width: 42px; height: 42px; border-radius: 10px; border: 2px solid #3b2412; background: #8b5a2b; color: #fff3dc; font: 900 20px Trebuchet MS, sans-serif; cursor: pointer; }
@@ -149,7 +144,6 @@
   #mapKey { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px 8px; font-size: 12px; }
   #mapKey i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; border: 1px solid #0005; }
   #help { position: fixed; right: 12px; bottom: 62px; width: 320px; max-width: calc(100vw - 24px); max-height: calc(100vh - 90px); overflow-y: auto; background: #5b3a1ef2; border: 3px solid #3b2412; border-radius: 14px; padding: 10px 14px; color: #fff3dc; font-size: 13px; z-index: 7; box-shadow: 0 6px 0 #2a180b; }
-  #help.hidden { display: none; }
   #help h3 { margin: 0 0 6px; color: #ffd98a; font-size: 15px; text-transform: uppercase; letter-spacing: 2px; }
   #help ul { margin: 0; padding-left: 16px; }
   #help li { margin: 4px 0; line-height: 1.35; }
@@ -158,7 +152,6 @@
   #restart.armed { background: #c0392b; color: #fff; }
   #help .mob { display: none; }
   body.touch #help .mob { display: inline; }
-  body.touch #help .desk { display: none; }
   #build { position: fixed; left: 12px; bottom: 12px; width: 230px; }
   #buildMenu { display: none; background: #5b3a1ecc; border: 3px solid #3b2412; border-radius: 14px; padding: 8px 8px 2px; margin-bottom: 6px; color: #fff3dc; box-shadow: 0 6px 0 #2a180b; }
   #build.open #buildMenu { display: block; }
@@ -169,8 +162,7 @@
   #upBtn { display: none; margin-bottom: 8px; background: #3f8f35; color: #fff3dc; border: 3px solid #1f4a1b; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #173814, 0 0 12px #9bffb066; }
   #sleepBtn { display: none; margin-bottom: 8px; background: #3a4a8a; color: #e6ecff; border: 3px solid #1c2550; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #141a3a, 0 0 12px #9bb0ff66; }
   body.canSleep #sleepBtn { display: block; }
-  #sleepBtn .key { font-size: 10px; opacity: .7; }
-  #upBtn .key, #famBtn .key { font-size: 10px; opacity: .7; }
+  #sleepBtn .key, #upBtn .key, #famBtn .key { font-size: 10px; opacity: .7; }
   #famBtn { display: none; margin-bottom: 8px; background: #b8862b; color: #fff3dc; border: 3px solid #5a3f10; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #3d2a0a; }
   #famFree:not(:empty) { background: #3f8f35; border-radius: 9px; padding: 1px 7px; font-size: 12px; letter-spacing: 0; margin-left: 2px; }
   body.safe #upBtn, body.safe #famBtn { display: block; }
@@ -179,14 +171,11 @@
   #panel.famMode .sec_fam .secHead { display: none; }
   #panel.famMode .sec_fam .secBody { display: block; padding: 0; }
   #build.open #buildBtn { background: #d98a2b; color: #fff3dc; }
-  #buildBtn .key { font-size: 10px; opacity: .6; }
   #digTag { display: none; margin-left: 6px; font-size: 12px; letter-spacing: 0; }
   #build.digging:not(.open) #digTag { display: inline; }
   #build.digging:not(.open) #buildBtn { background: #2f7fb8; color: #fff; border-color: #bfefff; box-shadow: 0 4px 0 #1b3b52, 0 0 12px #7fd3ffaa; animation: digPulse 1.2s ease-in-out infinite; }
   @keyframes digPulse { 50% { box-shadow: 0 4px 0 #1b3b52, 0 0 20px #7fd3ff; } }
-  body.touch .key { display: none; }
   #toggle { width: 44px; height: 44px; border-radius: 10px; border: 2px solid #3b2412; background: #8b5a2b; color: #fff3dc; font: 900 20px Trebuchet MS, sans-serif; cursor: pointer; }
-  body.panelOpen #build, body.panelOpen #hud, body.panelOpen #where { display: none; }
   #venture { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); width: 330px; max-width: calc(100vw - 24px); z-index: 9; background: #5b3a1ef2; border: 3px solid #3b2412; border-radius: 14px; padding: 12px 14px; color: #fff3dc; font-size: 14px; text-align: center; box-shadow: 0 6px 0 #2a180b; }
   #venture b { font-size: 16px; color: #ffd98a; }
   #venture p { margin: 6px 0 10px; line-height: 1.35; }
@@ -194,9 +183,11 @@
   #venture button { flex: 1; min-height: 50px; border: 3px solid #3b2412; border-radius: 12px; font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; color: #fff; }
   #ventStay { background: #3f8f4f; box-shadow: 0 4px 0 #1f4a28; }
   #ventGo { background: #c0392b; box-shadow: 0 4px 0 #6b1d14; }
-  #venture.hidden, body.panelOpen #venture { display: none; }
   #where { position: fixed; top: 10px; right: 10px; text-align: right; white-space: pre; font: 600 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #fff8e6; opacity: .8; text-shadow: 0 1px 0 #3b2412, 0 0 4px #000a; pointer-events: none; }
-  #panel.hidden { display: none; }
+  /* what hides when: closed overlays, everything behind the full-screen panel, keyboard hints on touch screens */
+  #storm.hidden, #map.hidden, #help.hidden, #venture.hidden, #panel.hidden { display: none; }
+  body.panelOpen #hud, body.panelOpen #where, body.panelOpen #build, body.panelOpen #mapBtn, body.panelOpen #stanceBtn, body.panelOpen #helpBtn, body.panelOpen #venture { display: none; }
+  body.touch .key, body.touch .kTx b i, body.touch #help .desk { display: none; }
   @media (max-width: 700px) {
     #build { bottom: 12px; left: 8px; width: 210px; }
     #panel { inset: 6px; }
