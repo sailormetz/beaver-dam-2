@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797438630;
+const BUILD = 1797447151;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -220,30 +220,80 @@ function vnoise(x, y, sd) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 const T_NONE = 0, T_CLIFF = 1;
-const terrainMemo = new Map();
-function rawTerrain(cx, cy) {
-  const d = Math.hypot(cx, cy);
-  if (d < 10) return T_NONE;
-  if (Math.abs(cx - riverXf(cy)) < 3.5) return T_NONE; // keep river banks clear
-  const k = Math.min(1, (d - 10) / 110);
-  // cliffs: thin winding ridges of noise, broken up by a second noise so there are always ways around
-  const n = vnoise(cx / 11, cy / 11, 40);
-  const ridge = 1 - Math.abs(2 * n - 1);
-  const gap = vnoise(cx / 6, cy / 6, 41);
-  if (ridge > 0.98 - 0.075 * k && gap > 0.55 - 0.17 * k) return T_CLIFF;
-  return T_NONE;
+const terrainMemo = new Map(); // cell → 0 open ground, else the cliff block's height level + 1
+// ---------- cliffs by direction
+// Cliffs differ by direction past CLIFF_FROM cells from the start (inside it the world is as it always was, everywhere).
+// The owner's, settled on a design sheet (cliff-preview.html, with its own copy of these rules and of drawCliff):
+//   W  the old cliffs: thin ridges that wind and branch, short and long (about 1 cell in 10)
+//   N  the same, plus mountain ranges that grow in by CLIFF_FULL: thick massifs with passes, highest along the spine (16 in 100)
+//   E  mesas: separate flat-topped plateaus on open plain, each one height, and the odd pile of boulders (11 in 100)
+//   S  short rocks, never a wall: no piece longer than 8 cells (5 in 100)
+// A block has one of three heights (CLIFF_HP × 1, 2, 4), and higher ones come in slowly with the land's threat, as tree kinds do.
+const CLIFF_FROM = 200 / 3, CLIFF_FULL = 600 / 3;
+const CLIFF_RANGE = { size: 24, thick: 0.15, pass: 14, cut: 0.64 };            // north: the ranges' noise scale, how thick they get, the passes' scale and how often they cut
+const CLIFF_ROCKS = { dR: -0.17, dG: -0.09, tile: 10 };                        // south: looser cut-offs (the rocks keep little of it) and the square a rock lives in
+const CLIFF_MESA = { tile: 20, some: 0.85, min: 2.6, max: 5.6, pile: 0.5 };    // east: the square a mesa lives in, the share that have one, its half-width, the share of the rest with boulders
+const clamp01 = v => Math.max(0, Math.min(1, v));
+// how high the blocks stand, by the land's threat: the share at the second height or more, and the share at the third
+const CLIFF_HIGH = {
+  N: th => [Math.min(0.85, 0.25 * (th - 2)), Math.min(0.4, (th - 4) / 15)],     // half at threat 4, where the third height starts too
+  W: th => [Math.min(0.8, 0.5 * (th - 2) / 3), Math.min(0.2, 0.1 * (th - 8))],  // half at threat 5; the third only deep, from threat 8
+  E: th => [Math.min(0.75, 0.125 * (th - 2)), 0],                               // a whole mesa is one height, most of them tall by threat 8
+  S: th => [Math.min(0.3, 0.075 * (th - 4)), 0],                                // low: from threat 4, never past 3 in 10
+};
+// one uneven shape to a square of T cells, a cell clear of the square's edge, so shapes never join: is this cell in it?
+function tileShape(cx, cy, T, seed, rMin, rMax, pow) {
+  const tx = Math.floor(cx / T), ty = Math.floor(cy / T);
+  const rx = rMin + hash(tx, ty, seed + 2) * (rMax - rMin), ry = rMin + hash(tx, ty, seed + 3) * (rMax - rMin);
+  const fx = T - 2 - 2 * rx, fy = T - 2 - 2 * ry; // room to move the middle about
+  const ox = cx - tx * T + 0.5 - (1 + rx + hash(tx, ty, seed) * fx), oy = cy - ty * T + 0.5 - (1 + ry + hash(tx, ty, seed + 1) * fy);
+  return Math.abs(ox / rx) ** pow + Math.abs(oy / ry) ** pow < 0.65 + hash(cx, cy, seed + 4) * 0.35;
 }
+// the world's own cliffs, before water and blasting: -1 open ground, else the block's height level 0, 1 or 2
+function rawCliff(cx, cy) {
+  const d = Math.hypot(cx, cy);
+  if (d < 10) return -1;
+  if (Math.abs(cx - riverXf(cy)) < 3.5) return -1; // keep river banks clear
+  const far = d > CLIFF_FROM, w = far ? biome(cx, cy).dir : null;
+  let m; // how far up the heights this block comes: 0 the last to rise, 1 the first
+  if (far && w.E > 0.5) { // mesas
+    const T = CLIFF_MESA.tile, tx = Math.floor(cx / T), ty = Math.floor(cy / T), roll = hash(tx, ty, 60);
+    if (roll < CLIFF_MESA.some) { if (!tileShape(cx, cy, T, 61, CLIFF_MESA.min, CLIFF_MESA.max, 3)) return -1; m = hash(tx, ty, 43); }
+    else { if (roll > CLIFF_MESA.some + (1 - CLIFF_MESA.some) * CLIFF_MESA.pile || !tileShape(cx, cy, T, 66, 1, 1.9, 2)) return -1; m = 0; }
+  } else {
+    // thin winding ridges of noise, broken up by a second noise so there are always ways around
+    const k = Math.min(1, (d - 10) / 110), rocks = far && w.S > 0.5;
+    const R = 0.98 - 0.075 * k + (rocks ? CLIFF_ROCKS.dR : 0), G = 0.55 - 0.17 * k + (rocks ? CLIFF_ROCKS.dG : 0);
+    const n = vnoise(cx / 11, cy / 11, 40), ridge = 1 - Math.abs(2 * n - 1), gap = vnoise(cx / 6, cy / 6, 41);
+    m = -1;
+    if (ridge > R && gap > G && (!rocks || tileShape(cx, cy, CLIFF_ROCKS.tile, 46, 1.3, 3.5, 2))) m = (ridge - R) / (1 - R) * Math.min(1, (gap - G) / 0.05);
+    if (far && w.N > 0) { // the ranges, growing in with distance and with how northern the land is
+      let kb = clamp01((d - CLIFF_FROM) / (CLIFF_FULL - CLIFF_FROM)); kb = kb * kb * (3 - 2 * kb);
+      const R2 = 1 - CLIFF_RANGE.thick * kb * w.N, n2 = vnoise(cx / CLIFF_RANGE.size, cy / CLIFF_RANGE.size, 47), ridge2 = 1 - Math.abs(2 * n2 - 1);
+      if (ridge2 > R2 && vnoise(cx / CLIFF_RANGE.pass, cy / CLIFF_RANGE.pass, 48) > CLIFF_RANGE.cut) m = Math.max(m, (ridge2 - R2) / (1 - R2));
+    }
+    if (m < 0) return -1;
+  }
+  const th = landThreat(cx, cy);
+  if (th < 1) return 0; // inside threat 1 (and so inside CLIFF_FROM) every block is low
+  let s2 = 0, s3 = 0;
+  for (const b in CLIFF_HIGH) { const [a, c] = CLIFF_HIGH[b](th); s2 += w[b] * clamp01(a); s3 += w[b] * clamp01(c); }
+  return m > 1 - s3 ? 2 : m > 1 - s2 ? 1 : 0;
+}
+const rawTerrain = (cx, cy) => rawCliff(cx, cy) < 0 ? T_NONE : T_CLIFF;
 function terrain(cx, cy) {
   const key = cx * 100003 + cy;
   let t = terrainMemo.get(key);
   if (t === undefined) {
     if (terrainMemo.size > 60000) terrainMemo.clear();
-    t = rawTerrain(cx, cy); terrainMemo.set(key, t);
+    t = rawCliff(cx, cy) + 1; terrainMemo.set(key, t);
   }
-  if (t !== T_NONE && (isWater(cx, cy) || blasted.has(cx + ',' + cy))) return T_NONE;
-  return t;
+  if (t && (isWater(cx, cy) || blasted.has(cx + ',' + cy))) return T_NONE;
+  return t ? T_CLIFF : T_NONE;
 }
 const isCliff = (cx, cy) => terrain(cx, cy) === T_CLIFF;
+// a standing cliff block's height level (0, 1, 2), or -1 where there is none
+const cliffLv = (cx, cy) => isCliff(cx, cy) ? terrainMemo.get(cx * 100003 + cy) - 1 : -1;
 // push a circle (x, y, rad) out of any cliff cells it overlaps
 function cliffPush(e, rad) {
   const cx0 = Math.floor((e.x - rad) / CELL), cx1 = Math.floor((e.x + rad) / CELL);
@@ -458,12 +508,12 @@ function openCliff(cx, cy) {
   for (const k of buddies) k.nav = null; // re-plan routes: there's a new way through
   for (const h of hunters) h.nav = null;
 }
-// wear one cliff block down by amt (CLIFF_HP each); at 0 it turns to rubble for good
+// wear one cliff block down by amt (cliffHp() each); at 0 it turns to rubble for good
 function chewCliff(cx, cy, amt, quake = 9) {
   const k = cx + ',' + cy, d = (cliffDmg.get(k) || 0) + amt;
   const bx = (cx + 0.5) * CELL, by = (cy + 0.5) * CELL;
   if (Math.random() < 0.5) parts.push({ x: bx + (Math.random() - .5) * 40, y: by - 10, vx: (Math.random() - .5) * 220, vy: -80 - Math.random() * 160, life: 0.5, t: 0, c: Math.random() < 0.3 ? '#ffd23f' : Math.random() < 0.5 ? '#8d8d92' : '#a09c93', s: 2 + Math.random() * 4 });
-  if (d < CLIFF_HP) { cliffDmg.set(k, d); return; }
+  if (d < cliffHp(cx, cy)) { cliffDmg.set(k, d); return; }
   openCliff(cx, cy);
   for (let i = 0; i < 26; i++) { const a = Math.random() * 7, v = 80 + Math.random() * 200; parts.push({ x: bx, y: by - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, life: 0.6 + Math.random() * 0.5, t: 0, c: i % 3 ? '#8d8d92' : '#6e6e74', s: 3 + Math.random() * 6 }); }
   floatText(bx, by - 30, '💥 CRUNCH!', '#ffd23f', 18);
@@ -774,7 +824,7 @@ const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
 // wanted drop-offs and returns fast and equal, for more action).
 const HAUL_X = [1.5, 2, 2.5]; // the owner's numbers (they were 1.25 / 1.75 / 2.25)
-// Blast, per tier: cliff damage one stick of dynamite does (a block has CLIFF_HP 100), × the thrower's age; a level
+// Blast, per tier: cliff damage one stick of dynamite does (a low block has CLIFF_HP 100, higher ones 200 and 400), × the thrower's age; a level
 // adds LV_X of it, as on every ladder. A kit at level 0 does 20, so a block takes 5 throws. What a blast has left
 // over after its block spills into the cliff blocks around it, nearest first, as far as blastReach() blocks out
 // (1 at first, +1 a tier).
@@ -841,7 +891,8 @@ const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'arc
 // target, so nobody chases anybody. There is NO knockback anywhere, no lunge, and no ring of slots round a foe
 // (ringSlot is gone: it made fights wander). FOE_GUARD still caps jabs on one foe to about six a second.
 const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
-const CLIFF_HP = 100;                                        // a cliff block's HP (only a demolition beaver's dynamite takes it off)
+const CLIFF_HP = 100;                                        // a low cliff block's HP (only a demolition beaver's dynamite takes it off)
+const cliffHp = (cx, cy) => CLIFF_HP * 2 ** Math.max(0, cliffLv(cx, cy)); // each height level doubles it: 100, 200, 400
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (not saved: a half-eaten block heals on reload)
 // what the next Grow costs at dam d (an allDams() entry)
 // The home dam breaks the pattern on purpose (the owner's call): its Grows triple (HOME_G), since 1.5x made it
@@ -1547,7 +1598,7 @@ function refreshStats() {
       ['Health', A3(b => Math.round(BUDDY_HP * ageHp(b)))],
       ['Cliff damage a throw', A3(b => n1(demoDmg() * ageX(b)))],
       ['A throw every', A3(b => sec(DEMO_CD / ageSpd(b)))],
-      ['Throws to open a block', A3(b => Math.ceil(CLIFF_HP / (demoDmg() * ageX(b))))],
+      ['Throws to open a low block', A3(b => Math.ceil(CLIFF_HP / (demoDmg() * ageX(b))))],
       ['Spills out', A3(() => R + (R > 1 ? ' blocks' : ' block'))]]],
   ];
   statsEl.innerHTML = units.map(([job, title, tools, rows]) => `<div class="stCard"><div class="stHd"><b>${title}</b><small>${tools}</small></div><table class="stTb">
@@ -1601,7 +1652,7 @@ function trackDesc(id, l) {
   if (id === 'arms') return `jab ${spearDmg(l)} dmg`;
   if (id === 'armor') return `warriors have ${armorHp(l)} HP`;
   if (id === 'bow') return `${T ? 'arrow' : 'stone'} ${bowDmg(l)} dmg, from range`;
-  if (id === 'blast') { const d = demoDmg(l), R = blastReach(l); return `${dmgStr(d)} dmg a stick · ${Math.ceil(CLIFF_HP / d)} to a block · spills ${R} block${R > 1 ? 's' : ''} out`; }
+  if (id === 'blast') { const d = demoDmg(l), R = blastReach(l); return `${dmgStr(d)} dmg a stick · ${Math.ceil(CLIFF_HP / d)} to a low block · spills ${R} block${R > 1 ? 's' : ''} out`; }
   return `archers have ${garbHp(l)} HP`;
 }
 const trackCards = TRACKS.map(tr => {
@@ -3012,7 +3063,7 @@ const DEMO_RANGE = 120, DEMO_CD = 3, DEMO_SEEK = 190, DEMO_FLY = 0.55;
 const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the workers' leash (keep it above DEMO_SEEK)
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
-const doomed = key => (cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= CLIFF_HP; // as good as gone: the damage it has taken and what's in the air will open it
+const doomed = key => { const [x, y] = key.split(',').map(Number); return (cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= cliffHp(x, y); }; // as good as gone: the damage it has taken and what's in the air will open it
 function demoPick(b) {
   const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL);
   let best = null, bs = 1e9;
@@ -3079,7 +3130,7 @@ function blastAt(cx, cy, dmg) {
   cells.sort((p, q) => p[2] - q[2]);
   for (const [x, y] of cells) {
     if (dmg <= 0.01) break;
-    const use = Math.min(dmg, CLIFF_HP - (cliffDmg.get(x + ',' + y) || 0));
+    const use = Math.min(dmg, cliffHp(x, y) - (cliffDmg.get(x + ',' + y) || 0));
     chewCliff(x, y, use, 5); dmg -= use;
   }
 }
@@ -4379,48 +4430,130 @@ function drawTree(t, alpha, hitAgo) {
   }
 }
 
-const ROCK = ['#8d8a83', '#9a968e', '#85827c', '#a09c93'];
+// ---------- cliff looks
+// A block is drawn as a true raised box: its top is one whole cell long, shifted up the screen by its height (CLIFF_H px a
+// level, so 16, 32 or 48); its front is the drop to the ground, or to the top of a lower block standing south of it. One rule
+// for every block, whatever its neighbours: nothing is stretched or squashed. (The old drawing pulled edge blocks in 5 px and
+// started every top at the back of its cell, which broke as soon as blocks had different heights.) Top corners are rounded
+// unless a block at least as high joins there. Each direction dresses the rock (the owner's, from the design sheet): N cool
+// grey under snow with a lip of it over the edge and icicles, W warm grey with fallen leaves, S dark wet stone under a carpet
+// of moss that hangs over the edge, E red clay with bands across the face and dry grass. Colours and the snow, moss and clay
+// fade in with the biome's weight, so there are no seams.
+const CLIFF_H = 16;
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const CLIFF_LOOK = {
+  base: { rock: ['#8d8a83', '#9a968e', '#85827c', '#a09c93'], front: '#5f5b55', crack: '#4c4843' },
+  N: { rock: ['#8c97a2', '#98a3ad', '#848f9a', '#a1acb5'], front: '#56616c', crack: '#444e58' },
+  W: { rock: ['#93897a', '#9f9585', '#897f70', '#a79c8c'], front: '#5f574b', crack: '#4b443a' },
+  S: { rock: ['#55645e', '#5e6d67', '#4d5c56', '#65746d'], front: '#12322a', crack: '#0a211b' },
+  E: { rock: ['#b5553a', '#bf5f42', '#aa4c33', '#c7694a'], front: '#7e3323', crack: '#652619' },
+};
+for (const k in CLIFF_LOOK) { const L = CLIFF_LOOK[k]; L.rock = L.rock.map(hexRgb); L.front = hexRgb(L.front); L.crack = hexRgb(L.crack); }
+const CLIFF_MOSS = ['#3c8160', '#44896a', '#357658', '#4a9072'], CLIFF_STRATA = ['#964230', '#682a1c'], CLIFF_LEAF = ['#e8892b', '#d4452c', '#f0c23a', '#e0a040', '#c2552e'];
+const cliffLookMemo = new Map();
+// one cell's colours and dressing: a mix by the biome's weights, kept (the weights never change)
+function cliffLook(cx, cy) {
+  const key = cx * 100003 + cy;
+  let L = cliffLookMemo.get(key);
+  if (L) return L;
+  if (cliffLookMemo.size > 20000) cliffLookMemo.clear();
+  const b = biome(cx, cy), i = Math.floor(hash(cx, cy, 51) * 4), top = [0, 0, 0], front = [0, 0, 0], crack = [0, 0, 0];
+  for (const k in CLIFF_LOOK) {
+    const wt = b[k], C = CLIFF_LOOK[k];
+    for (let j = 0; j < 3; j++) { top[j] += C.rock[i][j] * wt; front[j] += C.front[j] * wt; crack[j] += C.crack[j] * wt; }
+  }
+  const rgb = c => `rgb(${c.map(Math.round)})`;
+  L = { top: rgb(top), front: rgb(front), crack: rgb(crack), shade: i, pick: pickBiome(cx, cy, 56),
+    snow: Math.min(1, b.N * 1.6), moss: Math.min(1, b.S * 1.6), clay: Math.min(1, b.E * 1.6) };
+  cliffLookMemo.set(key, L);
+  return L;
+}
+const cliffLift = (cx, cy) => cliffLv(cx, cy) * CLIFF_H; // px a block stands above a low one; negative where there is no block
 function drawCliff(cx, cy) {
-  const x = cx * CELL, y = cy * CELL, H = 16; // top face is raised H px; the front face shows below
-  const n = isCliff(cx, cy - 1), sB = isCliff(cx, cy + 1), w = isCliff(cx - 1, cy), e = isCliff(cx + 1, cy);
-  const inset = 5, l = w ? 0 : inset, r = e ? 0 : inset, t = n ? 0 : inset;
-  // front (south) face where the cliff drops off
-  if (!sB) {
-    ctx.fillStyle = '#5f5b55';
-    ctx.fillRect(x + l, y + CELL - H, CELL - l - r, H + 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillRect(x + l, y + CELL + 2, CELL - l - r, 6);
-    ctx.strokeStyle = '#4c4843'; ctx.lineWidth = 1.5;
-    for (let i = 1; i < 4; i++) { const sx = x + l + (CELL - l - r) * (i / 4) + (hash(cx, cy, 50 + i) - 0.5) * 8; ctx.beginPath(); ctx.moveTo(sx, y + CELL - H + 2); ctx.lineTo(sx + 2, y + CELL); ctx.stroke(); }
+  const x = cx * CELL, y = cy * CELL, H = CLIFF_H, L = cliffLook(cx, cy);
+  const E = cliffLift(cx, cy), Ls = cliffLift(cx, cy + 1);
+  const n = cliffLift(cx, cy - 1) >= E, w = cliffLift(cx - 1, cy) >= E, e = cliffLift(cx + 1, cy) >= E; // a neighbour at least as high joins on that side
+  const h = H + E, hs = Ls < 0 ? 0 : H + Ls, ty = y - h;
+  const front = hs < h, fy = y + CELL - h, fb = y + CELL - hs;
+  if (front) {
+    ctx.fillStyle = L.front; ctx.fillRect(x, fy, CELL, fb - fy + (Ls < 0 ? 2 : 0));
+    if (Ls < 0) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x, y + CELL + 2, CELL, 6); }
+    if (L.clay < 1) { // cracks down the face
+      ctx.globalAlpha = 1 - L.clay; ctx.strokeStyle = L.crack; ctx.lineWidth = 1.5;
+      for (let i = 1; i < 4; i++) { const sx = x + CELL * (i / 4) + (hash(cx, cy, 50 + i) - 0.5) * 8; ctx.beginPath(); ctx.moveTo(sx, fy + 2); ctx.lineTo(sx + 2 + (fb - fy > H ? 3 : 0), fb); ctx.stroke(); }
+    }
+    if (L.clay > 0.05) { // east: layered earth, bands across the face, repeated down a high one
+      ctx.globalAlpha = L.clay;
+      for (let by = fy; by < fb - 4; by += H) {
+        ctx.fillStyle = CLIFF_STRATA[0]; ctx.fillRect(x, by + 3, CELL, 3);
+        ctx.fillStyle = CLIFF_STRATA[1]; ctx.fillRect(x, by + 10, CELL, 2.5);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
   // top face
-  ctx.fillStyle = ROCK[Math.floor(hash(cx, cy, 51) * ROCK.length)];
-  const bot = sB ? CELL + 1 : CELL - H;
-  ctx.beginPath();
-  ctx.roundRect(x + l - (w ? 1 : 0), y + t - (n ? 1 : 0), CELL - l - r + (w ? 1 : 0) + (e ? 1 : 0), bot - t + (n ? 1 : 0), [n || w ? 0 : 8, n || e ? 0 : 8, 0, 0]);
-  ctx.fill();
-  const snowA = Math.min(1, biome(cx, cy).N * 1.6);
-  if (snowA > 0.05) {
-    ctx.fillStyle = `rgba(245,248,252,${snowA})`;
-    ctx.beginPath(); ctx.roundRect(x + l, y + t, CELL - l - r, (bot - t) * 0.65, [n || w ? 0 : 8, n || e ? 0 : 8, 6, 6]); ctx.fill();
-  }
-  // highlights / cracks for texture
-  ctx.fillStyle = 'rgba(255,255,255,0.13)';
-  ctx.beginPath(); ctx.ellipse(x + CELL * (0.25 + hash(cx, cy, 52) * 0.5), y + t + 8 + hash(cx, cy, 53) * 10, 9, 4, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = L.top;
+  const th = CELL + (front ? 0 : 1), rad = [n || w ? 0 : 8, n || e ? 0 : 8, 0, 0];
+  ctx.beginPath(); ctx.roundRect(x - (w ? 1 : 0), ty - (n ? 1 : 0), CELL + (w ? 1 : 0) + (e ? 1 : 0), th + (n ? 1 : 0), rad); ctx.fill();
+  if (E > 0) { ctx.fillStyle = `rgba(255,255,255,${0.09 * E / H})`; ctx.fill(); } // a higher block's top catches a little more light, evenly (the same path, so the rounded corners stay clear)
+  // texture: a highlight and sometimes a crack
+  ctx.fillStyle = 'rgba(255,255,255,0.13)'; blob(x + CELL * (0.25 + hash(cx, cy, 52) * 0.5), ty + 8 + hash(cx, cy, 53) * 10, 9, 4);
   if (hash(cx, cy, 54) < 0.5) {
     ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 1.5;
-    const sx = x + CELL * (0.2 + hash(cx, cy, 55) * 0.6), sy = y + t + 6;
+    const sx = x + CELL * (0.2 + hash(cx, cy, 55) * 0.6), sy = ty + 6;
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 6, sy + 9); ctx.lineTo(sx + 2, sy + 17); ctx.stroke();
   }
-  if (hash(cx, cy, 56) < 0.3) { // a bit of moss
-    ctx.fillStyle = 'rgba(90,140,60,0.55)';
-    ctx.beginPath(); ctx.ellipse(x + CELL * (0.3 + hash(cx, cy, 57) * 0.4), y + t + 4, 7, 3, 0, 0, 7); ctx.fill();
+  const P = L.pick;
+  if (P === 'W') { // fallen leaves caught on the rock
+    for (let k = 0; k < 4; k++) {
+      if (hash(cx, cy, 70 + k) < 0.35) continue;
+      ctx.fillStyle = CLIFF_LEAF[Math.floor(hash(cx, cy, 74 + k) * CLIFF_LEAF.length)];
+      blob(x + 6 + hash(cx, cy, 78 + k) * (CELL - 12), ty + 5 + hash(cx, cy, 82 + k) * (th - 10), 4, 2.2, hash(cx, cy, 86 + k) * 6);
+    }
   }
+  if ((P === 'base' || P === 'W') && hash(cx, cy, 56) < (P === 'W' ? 0.25 : 0.3)) { ctx.fillStyle = 'rgba(90,140,60,0.55)'; blob(x + CELL * (0.3 + hash(cx, cy, 57) * 0.4), ty + 4, 7, 3); } // a dab of moss
+  if (P === 'E') { // a tuft of dry grass or a pebble
+    const r = hash(cx, cy, 56), px = x + CELL * (0.3 + hash(cx, cy, 57) * 0.4), py = ty + 16 + hash(cx, cy, 58) * 8;
+    if (r < 0.4) {
+      ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+      for (let k = 0; k < 5; k++) { ctx.strokeStyle = k % 2 ? '#e6d17c' : '#b89a4c'; ctx.beginPath(); ctx.moveTo(px + (k - 2) * 3, py); ctx.lineTo(px + (k - 2) * 4.5, py - 7 - hash(cx, cy, 92 + k) * 5); ctx.stroke(); }
+      ctx.lineCap = 'butt';
+    } else if (r < 0.6) { ctx.fillStyle = '#8f4530'; blob(px, py, 4, 2.6, 0.3); }
+  }
+  if (L.moss > 0.05) { // south: a carpet of moss that hangs over the edge
+    ctx.globalAlpha = L.moss;
+    ctx.fillStyle = CLIFF_MOSS[L.shade];
+    ctx.beginPath(); ctx.roundRect(x, ty, CELL, th * (front ? 1 : 0.8), [rad[0], rad[1], front ? 0 : 7, front ? 0 : 7]); ctx.fill();
+    ctx.fillStyle = '#56a37c'; blob(x + CELL * (0.3 + hash(cx, cy, 57) * 0.4), ty + 9 + hash(cx, cy, 58) * 8, 10, 4.5);
+    ctx.fillStyle = '#2f6c50'; blob(x + CELL * (0.25 + hash(cx, cy, 59) * 0.5), ty + 22 + hash(cx, cy, 60) * 6, 8, 3.5);
+    if (front) { // hanging tufts: flat along the top, ragged underneath
+      const seg = CELL / 5;
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = i % 2 ? '#2f6c50' : '#3c8160';
+        ctx.beginPath(); ctx.ellipse(x + seg * (i + 0.5), fy - 0.5, seg * 0.6, Math.min(3 + hash(cx, cy, 90 + i) * 9, (fb - fy) * 0.6), 0, 0, Math.PI); ctx.fill();
+      }
+    }
+  }
+  if (L.snow > 0.05) { // north: snow lying on top, a lip of it over the edge, icicles on the face
+    ctx.globalAlpha = L.snow;
+    ctx.fillStyle = '#f5f8fc';
+    ctx.beginPath(); ctx.roundRect(x, ty, CELL, th * 0.65, [rad[0], rad[1], 6, 6]); ctx.fill();
+    if (front && L.snow > 0.5) {
+      ctx.beginPath(); ctx.roundRect(x - 1, fy - 4, CELL + 2, 7, 3.5); ctx.fill();
+      ctx.fillStyle = '#d5e6f3';
+      for (let i = 0; i < 4; i++) {
+        if (hash(cx, cy, 60 + i) < 0.3) continue;
+        const ix = x + CELL * (0.14 + i * 0.24) + (hash(cx, cy, 64 + i) - 0.5) * 6, len = (5 + hash(cx, cy, 68 + i) * 7) * (fb - fy > H ? 1.6 : 1);
+        ctx.beginPath(); ctx.moveTo(ix - 2.2, fy + 2); ctx.lineTo(ix + 2.2, fy + 2); ctx.lineTo(ix, fy + 2 + len); ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 // cracks and a little HP bar on a cliff block the demolition beavers are blasting
 function drawCliffDamage(cx, cy) {
   const d = cliffDmg.get(cx + ',' + cy); if (!d) return;
-  const f = Math.min(1, d / CLIFF_HP), x = cx * CELL, y = cy * CELL;
+  const f = Math.min(1, d / cliffHp(cx, cy)), x = cx * CELL, y = cy * CELL - CLIFF_H - cliffLift(cx, cy); // on the block's top face, which stands above its cell
   ctx.fillStyle = `rgba(30,25,20,${0.35 * f})`; ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
   ctx.strokeStyle = 'rgba(20,15,10,0.8)'; ctx.lineWidth = 2;
   for (let i = 0; i < Math.ceil(f * 5); i++) {
@@ -5317,13 +5450,15 @@ const MAP_MIN = 0.8, MAP_MAX = 12;
 let mapOpen = false, mapScale = 2, mapCx = 0, mapCy = 0; // CSS px per cell, view centre in cells
 let mapBufs = [];   // [{ cv, c, img, x0, y0, step, w, h, row }] newest last; older ones show under it while it fills
 const M_COL = {
-  water: [74, 159, 216], cliff: [141, 141, 146], open: [126, 178, 90], cleared: [220, 194, 140],
+  water: [74, 159, 216], cliff: [[141, 141, 146], [116, 116, 122], [92, 92, 100]], // by height level
+  open: [126, 178, 90], cleared: [220, 194, 140],
   tree: TYPES.map(T => { const h = T.leaf.slice(1); return [0, 2, 4].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.85)); }),
 };
 function mapCell(cx, cy) {
   if (isWater(cx, cy)) return M_COL.water;
   const k = cx + ',' + cy, bl = blasted.size && blasted.has(k);
-  if (!bl && rawTerrain(cx, cy) === T_CLIFF) return M_COL.cliff; // rawTerrain: skip the memo so a big map doesn't flush it
+  const lv = bl ? -1 : rawCliff(cx, cy); // the raw rule: skip the memo so a big map doesn't flush it
+  if (lv >= 0) return M_COL.cliff[lv];
   if ((Math.abs(cx - START_CX) <= 1 && Math.abs(cy) <= 1) || hash(cx, cy, 1) > TREE_DENSITY || campClearing(cx, cy)) return bl ? M_COL.cleared : M_COL.open;
   if (bl || state.felled.has(k)) return M_COL.cleared;
   return M_COL.tree[treeKind(cx, cy)];
@@ -5507,7 +5642,7 @@ window.__beaver = {
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
-  demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, chewCliff, cliffDmg, openCliff, blasted,
+  demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
   spawnMate, mateFar, MATE_RESPAWN, get mateDebt() { return mateDebt; }, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries

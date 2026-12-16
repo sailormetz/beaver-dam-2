@@ -278,7 +278,7 @@ Answers get written into the sections above, and the question is deleted.
 
 **World and distance**
 
-1. Tree kinds past the Ancient: the mix stops changing at threat 10 (2,020 m), and the world doesn't. Do cliffs follow the threat curve too?
+1. Tree kinds past the Ancient: the mix stops changing at threat 10 (2,020 m), and the world doesn't. (Cliffs follow the curve now: block heights of 100 / 200 / 400 health rise with threat, at a pace set per direction.)
 3. Fog of war: cleared for good, or does it close again behind the player? On the play view, the map, or both? Do dams, towers and beavers away from the player clear it?
 
 **Enemies**
