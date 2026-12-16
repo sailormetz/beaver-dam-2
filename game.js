@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797391073;
+const BUILD = 1797391586;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -650,7 +650,7 @@ const TRACKS = [
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
 // Rock track; Blast took its place (the key that breaks cliffs), so 9 is unused
-const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb'];
+const HOTKEYS = ['chop', 'haul', 'blast', 'arms', 'armor', 'dam', 'bow', 'garb', 'heart'];
 const TIER_R = 6; // each tier step costs this many times the one before (8 until the owner cut it)
 const TR = Object.fromEntries(TRACKS.map(t => [t.id, t]));
 const trackMax = id => Math.min(TR[id].tiers.length, WOOD_TIERS) * TIER_N - 1;  // the last level you can buy: tier 5 (WOOD_TIERS), 5/5
@@ -707,9 +707,16 @@ const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600];
 const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * lvX(l); };
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; // seconds as m:ss, rounded down (countdowns)
-// Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
+// Your own health (the owner's upgrade, the leader's only one): HEART_TIERS 5 tiers and no levels, the one you
+// start with included, so 4 to buy. Each doubles your health (100, 200, 400, 800, 1,600) and costs 3× the last
+// (2,000, 6,000, 18,000, 54,000). state.lv.heart = tiers bought (0 to 4), saved with the other levels.
+const HEART_TIERS = 5, HEART_X = 2, HEART_COST = 2000, HEART_G = 3;
+const maxHp = (l = state.lv.heart) => MAX_HP * Math.pow(HEART_X, l); // your top health
+const heartCost = l => HEART_COST * Math.pow(HEART_G, l);
+// Upgrades that aren't a kit track: the dam you stand in, and your own health (the old Zoomies speed upgrade is gone, see SPEED)
 const UPS = [
   { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}`, max: 9999 }, // its price: damGrowCost
+  { id: 'heart',  ic: '❤️', nm: 'Your Health',   ds: l => `${fmt(maxHp(l))} HP → ${fmt(maxHp(l + 1))} HP`, max: HEART_TIERS - 1 },
 ];
 const dmgStr = d => d < 100 ? d.toFixed(1) : fmt(d);
 const damMult = l => 1 + l * 0.1; // +10% wood on deposits a level (it was 20%; the owner's number)
@@ -766,11 +773,11 @@ const cliffDmg = new Map();                                 // 'cx,cy' → damag
 // far too cheap for too long; every built dam's rise GROW_G (1.5).
 const HOME_G = 3;
 const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(GROW_G, d.lv - 1));
-const cost = () => damGrowCost(curDam()); // the only non-track upgrade is the dam you're standing in
+const cost = u => u.id === 'dam' ? damGrowCost(curDam()) : heartCost(state.lv.heart); // the dam you're standing in, or your next tier of health
 
 const state = {
   wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
-  lv: { chop: 0, haul: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0 }, // track levels (TRACKS) plus the home dam
+  lv: { chop: 0, haul: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0, heart: 0 }, // track levels (TRACKS) plus the home dam and your health's tier
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
   // Weather is switched off for now (the owner asked: disabled, not deleted). Set WEATHER_ON to true to bring storms
@@ -1139,6 +1146,7 @@ function load() {
     }
     for (const t of TRACKS) state.lv[t.id] = Math.max(0, Math.min(trackMax(t.id), lv[t.id] | 0));
     state.lv.dam = Math.max(0, lv.dam | 0);
+    state.lv.heart = Math.max(0, Math.min(HEART_TIERS - 1, lv.heart | 0)); // (a save from before the health upgrade has none)
     const fam = s.fam || {};
     // fa: a row per job, in JOBS order, of [kits, teens, adults]. A save without it (before growing up) is all
     // kits, and one from before archers, demolition beavers or foragers has no row for them (none of that kind).
@@ -1171,7 +1179,7 @@ function load() {
     // a save from before v6 kept time on a 120s day + 60s night: keep its place in the day or the night
     if (v < 6 && typeof s.cycle === 'number') { const c = s.cycle % 180; s.cycle = c < 120 ? c * 1.5 : DAY_LEN + (c - 120) * 3; }
     state.cycle = typeof s.cycle === 'number' ? s.cycle % CYCLE : 0;
-    state.hp = typeof s.hp === 'number' && s.hp > 0 ? s.hp : 100; state.wood = (s.wood || 0) + fisheryRefund; fisheryRefund = 0;
+    state.hp = typeof s.hp === 'number' && s.hp > 0 ? Math.min(s.hp, maxHp()) : maxHp(); state.wood = (s.wood || 0) + fisheryRefund; fisheryRefund = 0;
     // The workers' Rock track was removed (only demolition beavers break cliffs now): a save that bought levels of
     // it gets that wood back at today's prices, once (lv.rock isn't saved again)
     for (let l = 0, n = Math.min(49, lv.rock | 0), RC = [60, 300, 1500, 5000, 14000]; l < n; l++) state.wood += oldCost(RC, l, 1.25);
@@ -1306,7 +1314,8 @@ window.addEventListener('keydown', e => {
   if (mapOpen) return;
   keys[k] = true;
   const hk = HOTKEYS[parseInt(e.key, 10) - 1];
-  if (hk === 'dam') buy(UPS[0]); else if (hk) buyTrack(hk);
+  const hu = hk && UPS.find(u => u.id === hk);
+  if (hu) buy(hu); else if (hk) buyTrack(hk);
   if (e.key === 'Escape' && panelOpen()) { setPanel(true); return; }
   if (KEY_DO.hasOwnProperty(k)) KEY_DO[k]();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
@@ -1354,7 +1363,7 @@ function section(id, title, openByDefault) {
   return el.querySelector('.secBody');
 }
 const secFam = section('fam', '🦫 Family', true), secStats = section('stats', '📊 Stats', false), secWork = section('work', '🪓 Workers', true), secFight = section('fight', '🗡️ Warriors', true), secArch = section('arch', '🏹 Archers', true), secDemo = section('demo', '🧨 Demolition', true),
-  secDam = section('dam', '🏗️ This Dam', false);
+  secYou = section('you', '👑 You', true), secDam = section('dam', '🏗️ This Dam', false);
 // the dam's name, first in its section: type and press Enter (or tap away) to keep it; empty brings back the old name
 const damNameRow = document.createElement('div');
 damNameRow.className = 'damNm';
@@ -1540,7 +1549,7 @@ const btns = UPS.map(u => {
   b.className = 'up';
   b.innerHTML = `<span class="ic">${u.ic}</span><span><div class="nm">${u.nm} <span class="lv"></span></div><div class="ds"></div></span><span><div class="cost"></div><div class="key">[${HOTKEYS.indexOf(u.id) + 1}]</div></span>`;
   b.onclick = () => buy(u);
-  (u.id === 'dam' ? secDam : secFam).appendChild(b);
+  (u.id === 'dam' ? secDam : secYou).appendChild(b);
   return { u, b, $lv: b.querySelector('.lv'), $ds: b.querySelector('.ds'), $cost: b.querySelector('.cost') };
 });
 // The Family & Upgrades panel only opens inside a dam's safe ring (the Family and Upgrades buttons, or G / U),
@@ -1572,7 +1581,7 @@ function buy(u) {
   const l = lvOf(u);
   if (l >= u.max) return;
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Upgrades only in a safe zone');
-  const c = cost();
+  const c = cost(u);
   if (state.wood < c) return;
   state.wood -= c;
   if (u.id === 'dam') {
@@ -1581,7 +1590,10 @@ function buy(u) {
     floatText(d.x, d.y - 20, 'DAM GROWS!', '#7fd3ff', 26);
     floatText(d.x, d.y + 6, `🦫 Room for ${popCap()} beavers`, '#bfefff', 15);
     shake = Math.max(shake, 6);
-  } else state.lv[u.id]++;
+  } else {
+    state.lv.heart++; player.hp = maxHp(); // your health: the new tier comes full
+    floatText(player.x, player.y - 70, `❤️ ${fmt(maxHp())} health!`, '#ff9eb0', 22);
+  }
   refreshUI();
 }
 const $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc'); // #fishHud stays in the page, hidden and unused (an older game.js wrote to it)
@@ -1592,9 +1604,9 @@ function refreshUI() {
   const safeNow = inSafeZone(player.x, player.y);
   if (!safeNow && panelOpen()) setPanel(true);
   for (const { u, b, $lv, $ds, $cost } of btns) {
-    const l = lvOf(u), maxed = l >= u.max, c = cost();
-    $lv.textContent = l ? `Lv${l}` : '';
-    $ds.textContent = maxed ? 'MAXED' : u.ds(l);
+    const l = lvOf(u), maxed = l >= u.max, c = cost(u);
+    $lv.textContent = u.id === 'heart' ? `Tier ${l + 1}/${HEART_TIERS}` : l ? `Lv${l}` : '';
+    $ds.textContent = !maxed ? u.ds(l) : u.id === 'heart' ? `${fmt(maxHp())} HP · MAXED` : 'MAXED';
     $cost.textContent = maxed ? '—' : '🪵' + fmt(c);
     b.disabled = maxed || state.wood < c || !safeNow;
   }
@@ -1615,6 +1627,7 @@ function refreshUI() {
   badge('fight', canBuy('warrior'));
   badge('arch', canBuy('archer'));
   badge('demo', canBuy('demo'));
+  badge('you', btns.filter(x => x.u.id === 'heart' && !x.b.disabled).length);
   badge('dam', btns.filter(x => x.u.id === 'dam' && !x.b.disabled).length, ` Lv${d.lv}`);
   $damTitle.textContent = '🏗️ ' + damName(d);
   $damNmIn.placeholder = damDefault(d); if (document.activeElement !== $damNmIn) $damNmIn.value = damNames.get(damKey(d)) || '';
@@ -1645,7 +1658,7 @@ function refreshUI() {
   $ringIc.textContent = night ? '🌙' : '☀️';
   $ring.classList.toggle('dusk', !night && phaseLeft <= 10);
   $ring.setAttribute('aria-label', night ? `Night, ${Math.ceil(phaseLeft)}s to dawn` : `Day, ${Math.ceil(phaseLeft)}s to night`);
-  const hpF = Math.max(0, player.hp) / MAX_HP;
+  const hpF = Math.max(0, player.hp) / maxHp();
   $hpFill.style.width = (hpF * 100) + '%';
   $hpFill.style.background = hpF > 0.5 ? '#ff6b8a' : hpF > 0.25 ? '#ff8a3d' : '#ff3d3d';
   // the 🧺 bar: everything the family is carrying right now against what it can carry
@@ -2140,7 +2153,7 @@ function faint() {
   const home = nearestDam(player.x, player.y);
   if (home.main) { player.x = (START_CX + 0.5) * CELL; player.y = 0.5 * CELL; }
   else { player.x = home.x + 40; player.y = home.y + 50; }
-  player.hp = MAX_HP;
+  player.hp = maxHp();
   invulnUntil = now + 2.5;
   for (const b of buddies) { b.x = player.x + (Math.random() - .5) * 80; b.y = player.y + (Math.random() - .5) * 80; b.target = null; }
   for (const w of wolves) w.target = null;
@@ -3883,9 +3896,11 @@ function update(dt) {
   movePlayer(dt);
 
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
-  if (player.hp < MAX_HP) {
-    const rate = inSafeZone(player.x, player.y) ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0;
-    player.hp = Math.min(MAX_HP, player.hp + rate * dt);
+  // (the rates are for 100 health and grow with your health upgrade, so a full heal takes as long at every tier)
+  const top = maxHp();
+  if (player.hp < top) {
+    const rate = (inSafeZone(player.x, player.y) ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0) * top / MAX_HP;
+    player.hp = Math.min(top, player.hp + rate * dt);
   }
   state.hp = player.hp;
 
@@ -4785,7 +4800,7 @@ function draw() {
 
   // hurt vignette
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const hurtA = Math.max(0, 0.45 - (now - hurtT) * 1.2) + (player.hp < 30 ? 0.12 + Math.sin(now * 6) * 0.06 : 0);
+  const hurtA = Math.max(0, 0.45 - (now - hurtT) * 1.2) + (player.hp < 0.3 * maxHp() ? 0.12 + Math.sin(now * 6) * 0.06 : 0);
   if (hurtA > 0) {
     const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
     vg.addColorStop(0, 'rgba(200,30,20,0)'); vg.addColorStop(1, `rgba(200,30,20,${hurtA})`);
@@ -5129,7 +5144,7 @@ window.__beaver = {
   // the world: trees, terrain, paths, wasp nests
   TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, wasps,
   // upgrades
-  TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
+  HEART_TIERS, maxHp, heartCost, TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
   chopHand, kitCap, kitDmg, capOf, maxHpOf,
   // the family: jobs, growing up, the fan, the nap, strategy
   newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); },

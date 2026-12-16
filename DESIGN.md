@@ -27,7 +27,7 @@ The big idea: a rich exploration game built from a few sound, simple mechanics. 
 
 ## The player
 
-The player's beaver is a **pure leader**. It doesn't chop, carry or fight, and has no upgrade ladder. Passive buffs to the family may come later.
+The player's beaver is a **pure leader**. It doesn't chop, carry or fight, and has no upgrade ladder like the units'. **It has one upgrade of its own, its health** (the owner's): 5 tiers with no levels, doubling each time (100 to 1,600), the four bought ones costing 2,000 wood and three times as much each time. Passive buffs to the family may come later.
 
 **Dying should cost something.** Not settled; the leaning is that the player loses half the beavers that were with them and everything not yet deposited (following females, later loot).
 
