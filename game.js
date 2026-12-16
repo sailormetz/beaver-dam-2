@@ -56,23 +56,23 @@ function hash(x, y, s) {
 }
 
 // Tree kinds, smallest first. Each has fixed life and wood (any tool cuts any tree; the life alone makes the wrong
-// tool a bad idea: the owner refused a "this tree wants that tool" rule). Past the Pine each kind has about 3.8x the
-// life of the one before and 3x the wood, so a bigger tree pays more in total and less per bite. Which kind grows
-// where is treeKind() below.
+// tool a bad idea: the owner refused a "this tree wants that tool" rule). Past the Pine each kind has about 3.5x the
+// life of the one before and 3.8x the wood, so a bigger tree pays more per bite as well as in total (the owner's
+// rule: going further must pay better). Which kind grows where is treeKind() below.
 // Cedar is the seventh kind, added between Oak and Redwood. The owner's rule for fitting it in: Sapling and Ancient
 // keep their stats, and the kinds between are re-read off the same curve the six made (in log scale, at sixths
 // instead of fifths). Before it: life 10 / 30 / 150 / 750 / 3,750 / 19,000, wood 2 / 6 / 22 / 80 / 300 / 1,080.
 const TYPES = [
   { name: 'Sapling', hp: 10,    wood: 2,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
   { name: 'Pine',    hp: 35,    wood: 13,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
-  { name: 'Birch',   hp: 125,   wood: 45,    r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
+  { name: 'Birch',   hp: 125,   wood: 45,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
   { name: 'Oak',     hp: 440,   wood: 170,  r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
   { name: 'Cedar',   hp: 1500,  wood: 630,  r: 29, leaf: '#4c9488', dark: '#34706a', shape: 'pine', bark: '#6e5a48' },
   { name: 'Redwood', hp: 5400,  wood: 2500, r: 33, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
   { name: 'Ancient', hp: 19000, wood: 9500, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
 
-// Where each kind grows follows the threat curve (threatCell). The kinds are spread evenly from the home dam to
+// Where each kind grows follows the threat curve (landThreat). The kinds are spread evenly from the home dam to
 // TREE_TOP (threat 10), where the Ancient is TREE_FULL (half) of the forest: with seven kinds that is a kind every
 // TREE_STEP = 1.67 points (Pine 1.67, Birch 3.33, Oak 5, Cedar 6.67, Redwood 8.33, Ancient 10). A kind grows toward
 // its half steadily over the TREE_RAMP points before (1.5 steps), so the next kind is already creeping in while
@@ -103,7 +103,7 @@ const riverXf = (cy) => Math.sin(cy * 0.08) * 4 + Math.sin(cy * 0.023) * 9;
 const DAM_X = 0.5 * CELL, DAM_Y = 0.5 * CELL;
 // Every dam (home or built) works the same way; these take a dam level (default: the home dam's).
 const damWidth = (lv = state.lv.dam) => (3 + Math.min(lv, 12) * 0.35) * CELL;
-// A dam's circle: its pond and its safe zone are the same ring, 10% of the starting size bigger per level.
+// A dam's circle: its pond and its safe zone are the same ring.
 const DAM_R0 = 150;
 const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.15 * lv); // +15% of the starting ring a level (it was 10%; the owner's number)
 // Player-built water: canal cells dug off the river, and new dams placed on those canals.
@@ -114,12 +114,11 @@ let campDebt = [];                 // seconds until each razed camp is replaced 
 let campsDirty = false;
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
 const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
-// Dam prices (the owner's): a new dam costs DAM_BASE (2,000), doubling with each one built (it was 3,000, and 2,000 and +80% before that).
-// Growing a built dam costs half of what that dam cost to build, doubling each level; the home dam's first Grow is
-// HOME_GROW (200), doubling (it tripled). See damGrowCost.
-// Grows rise GROW_G (1.5) a level at every dam, and the home dam's first is 100 (they doubled, from 200, until the
-// owner found the first dam slow to get going).
-const DAM_BASE = 2000, HOME_GROW = 50, GROW_G = 1.5; // the home dam's first Grow: 50 (the owner's; it was 100, and 200 before)
+// Dam prices (the owner's): a new dam costs DAM_BASE (2,000), doubling with each one built (it was 3,000, and 2,000
+// and +80% before that). A built dam's first Grow costs half of what that dam cost to build, and each one after it
+// GROW_G (1.5x) the last. The home dam's first Grow is HOME_GROW (50; it was 100, and 200 before) and its Grows
+// triple (HOME_G, beside damGrowCost, which has the reason).
+const DAM_BASE = 2000, HOME_GROW = 50, GROW_G = 1.5;
 const damBuildCost = i => DAM_BASE * Math.pow(2, i);        // the i-th dam you build (0-based)
 const outpostCost = () => damBuildCost(outposts.length);
 let buildDirty = false;
@@ -189,7 +188,8 @@ function isWater(cx, cy) {
   for (const o of outposts) if (inPond(cx, cy, o.cx, o.cy, o.lv) || inCoveCell(cx, cy, o)) return true;
   return false;
 }
-// where a built dam's pond goes: along the canal, on the side away from the river (else north, like home)
+// which way a built dam faces (`pd`: it turns the logs; the pond itself is the whole ring): out along a canal that
+// runs east-west, on the side away from the river; else north, like home
 function pondDir(cx, cy) {
   const horiz = canals.has((cx - 1) + ',' + cy) || canals.has((cx + 1) + ',' + cy);
   const vert = canals.has(cx + ',' + (cy - 1)) || canals.has(cx + ',' + (cy + 1));
@@ -198,8 +198,7 @@ function pondDir(cx, cy) {
 }
 
 // ---------- terrain: cliffs (impassable) ----------
-// Both get denser the farther you are from the dam, ramping up alongside the tree tiers
-// (nothing within 10 cells of the dam, full density by ~120 cells where ancient trees live).
+// Cliffs get denser the farther you are from the home dam: none within 10 cells of it, full density by 120 cells.
 function vnoise(x, y, sd) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
@@ -248,7 +247,6 @@ function cliffPush(e, rad) {
   }
 }
 
-let playerIdle = 0; // seconds you've been standing still
 // ---------- water routes ----------
 // Hauling workers swim home when that's quicker (the owner asked for them to follow canals). waterDist() is a map
 // of every water cell joined to a dam (ponds, canals, the river) -> how many cells of swimming it is from the
@@ -308,13 +306,6 @@ function haulHome(b, sp, dt) {
   return kitWalk(b, (nx + 0.5) * CELL, (ny + 0.5) * CELL, sp, dt, 0);
 }
 
-// ---------- the work fan ----------
-// Workers on foot hold a fan of spots in front of you: arcs FAN_RING apart, spots FAN_GAP apart along them, ring
-// after ring as the crew grows. Each worker chops the trees around its own spot, so the crew sweeps a swath
-// ahead of you as you walk and follows wherever you turn. The fan never changes shape: it only moves with you
-// and swings to your heading, so when you stand still every spot stays put and the crew settles. Standing,
-// each worker reaches a bit farther from its spot (FAN_REACH_IDLE), so the ground in front of you gets cleared.
-// Fighters form up behind you on the same heading (warriorAI).
 // ---------- strategy ----------
 // How the family behaves. One button at the bottom centre of the screen (or F) cycles through these on a tap:
 //   natural:   workers forage in the fan, fighters fight whatever turns up (the game as it was)
@@ -348,6 +339,14 @@ function refreshStance() {
   el.querySelector('.sIc').textContent = m.ic; el.querySelector('.sNm').textContent = m.nm; el.querySelector('.sDs').textContent = m.ds;
   el.setAttribute('aria-label', `Strategy: ${m.nm} (${m.ds}). Tap to change`);
 }
+
+// ---------- the work fan ----------
+// Workers on foot hold a fan of spots in front of you: arcs FAN_RING apart, spots FAN_GAP apart along them, ring
+// after ring as the crew grows. Each worker chops the trees around its own spot, so the crew sweeps a swath
+// ahead of you as you walk and follows wherever you turn. The fan never changes shape: it only moves with you
+// and swings to your heading, so when you stand still every spot stays put and the crew settles. Standing,
+// each worker reaches a bit farther from its spot (FAN_REACH_IDLE), so the ground in front of you gets cleared.
+// Fighters form up behind you on the same heading (escortSpot).
 // Reach: how far from its spot a worker looks for a tree. It was 72 walking / 130 standing, and standing workers
 // ignored anything more than ~60px behind you: trees right beside you were left standing while the crew idled, so
 // the owner asked for more. FAN_BACK is how far behind you a standing crew will now reach. FAN_LEASH must stay
@@ -379,7 +378,8 @@ function treeSlot(b, t) {
   }
   return best;
 }
-let fanA = null;
+let fanA = null;    // the fan's heading: it swings toward the player's
+let playerIdle = 0; // seconds you've been standing still
 const angTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // shortest turn from a to b
 function workFan(dt) {
   // the fan swings round to your heading rather than snapping
