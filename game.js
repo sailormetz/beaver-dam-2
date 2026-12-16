@@ -3975,6 +3975,15 @@ function update(dt) {
 }
 
 // ---------- drawing ----------
+// Shapes that many sprites share. A soft shadow on the ground:
+function shadow(x, y, rx, ry, a) { ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); }
+// a health bar: a dark back w wide with `fill` px of it in col over it
+function hpBar(x, y, w, h, fill, col, back = '#0008') { ctx.fillStyle = back; ctx.fillRect(x, y, w, h); ctx.fillStyle = col; ctx.fillRect(x, y, fill, h); }
+// a foe's health bar, w wide and centred on it with its top at y; hidden until the foe is hurt
+function foeBar(f, y, w, h, col) { if (f.hp < f.mhp) hpBar(f.x - w / 2, y, w, h, w * Math.max(0, f.hp) / f.mhp, col); }
+// outlined text in col (set the font, lineWidth and strokeStyle first)
+function outText(s, x, y, col) { ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y); }
+
 function drawTree(t, x, y, alpha, hitAgo) {
   const T = treeLook(t), r = T.r;
   let wob = 0;
@@ -4053,9 +4062,7 @@ function drawTree(t, x, y, alpha, hitAgo) {
   // hp bar
   if (left !== undefined && alpha === 1) {
     const bw = Math.max(26, r * 1.2), frac = left / T.hp;
-    ctx.fillStyle = '#0008'; ctx.fillRect(x - bw / 2, y - th - r * 2.2 - 6, bw, 5);
-    ctx.fillStyle = frac > 0.5 ? '#9be35a' : frac > 0.25 ? '#ffd23f' : '#ff6b3d';
-    ctx.fillRect(x - bw / 2, y - th - r * 2.2 - 6, bw * frac, 5);
+    hpBar(x - bw / 2, y - th - r * 2.2 - 6, bw, 5, bw * frac, frac > 0.5 ? '#9be35a' : frac > 0.25 ? '#ffd23f' : '#ff6b3d');
   }
 }
 
@@ -4102,8 +4109,7 @@ function drawWolf(w) {
   ctx.save();
   ctx.translate(w.x, w.y);
   ctx.scale(K.sc, K.sc);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(0, 6, 24, 9, 0, 0, 7); ctx.fill();
+  shadow(0, 6, 24, 9, 0.25);
   ctx.translate(0, -6);
   ctx.rotate(w.a);
   const st = Math.sin(w.walk) * 5;
@@ -4135,6 +4141,7 @@ function drawWolf(w) {
   ctx.beginPath(); ctx.moveTo(hx - 4, 5); ctx.lineTo(hx - 10, 12); ctx.lineTo(hx + 1, 8); ctx.fill();
   if (w.bite > 0.3) { ctx.fillStyle = '#fff'; ctx.fillRect(hx + 9, -3, 3, 2); ctx.fillRect(hx + 9, 1, 3, 2); }
   ctx.restore();
+  foeBar(w, w.y - 34, 32, 4, '#ffb347');
 }
 // glowing eyes, drawn over the night darkness
 function drawWolfEyes(w, alpha) {
@@ -4175,10 +4182,7 @@ function drawEagle(e) {
   ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.moveTo(15, -2.5); ctx.lineTo(22, 0.5); ctx.lineTo(15, 2.5); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(13, -2.2, 1.1, 0, 7); ctx.arc(13, 2.2, 1.1, 0, 7); ctx.fill();
   ctx.restore();
-  if (e.hp < e.mhp) {
-    ctx.fillStyle = '#0008'; ctx.fillRect(e.x - 18, e.y - lift - 38, 36, 4);
-    ctx.fillStyle = '#ffb347'; ctx.fillRect(e.x - 18, e.y - lift - 38, 36 * Math.max(0, e.hp) / e.mhp, 4);
-  }
+  foeBar(e, e.y - lift - 38, 36, 4, '#ffb347');
 }
 
 function drawWasp(w) {
@@ -4187,8 +4191,7 @@ function drawWasp(w) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, fade);
   ctx.translate(w.x, w.y);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath(); ctx.ellipse(0, 26, 5, 2, 0, 0, 7); ctx.fill();
+  shadow(0, 26, 5, 2, 0.18);
   ctx.rotate(Math.atan2(w.vy, w.vx));
   // wings
   const flap = Math.sin(now * 60 + w.ph) * 0.5 + 0.5;
@@ -4226,7 +4229,7 @@ function drawCampGround(c) {
 }
 function drawTent(c) {
   const x = c.x - 6, y = c.y - 58;
-  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(x + 6, y + 26, 44, 12, 0, 0, 7); ctx.fill();
+  shadow(x + 6, y + 26, 44, 12, 0.2);
   ctx.fillStyle = '#c9b183'; ctx.beginPath(); ctx.moveTo(x - 40, y + 24); ctx.lineTo(x, y - 22); ctx.lineTo(x + 2, y + 24); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#e2cfa3'; ctx.beginPath(); ctx.moveTo(x + 2, y + 24); ctx.lineTo(x, y - 22); ctx.lineTo(x + 42, y + 24); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#3b2a1a'; ctx.beginPath(); ctx.moveTo(x - 9, y + 24); ctx.lineTo(x + 1, y); ctx.lineTo(x + 11, y + 24); ctx.closePath(); ctx.fill();
@@ -4235,7 +4238,7 @@ function drawTent(c) {
 function drawHunter(h) {
   ctx.save();
   ctx.translate(h.x, h.y);
-  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(0, 8, 22, 10, 0, 0, 7); ctx.fill();
+  shadow(0, 8, 22, 10, 0.28);
   ctx.translate(0, -6);
   ctx.rotate(h.a);
   ctx.scale(1.35, 1.35); // people are bigger than beavers
@@ -4255,10 +4258,7 @@ function drawHunter(h) {
   ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.ellipse(1, 0, 10, 11, 0, 0, 7); ctx.fill();         // hat brim
   ctx.fillStyle = '#e07a1f'; ctx.beginPath(); ctx.arc(1, 0, 6.5, 0, 7); ctx.fill();                   // orange crown
   ctx.restore();
-  if (h.hp < h.mhp) {
-    ctx.fillStyle = '#0008'; ctx.fillRect(h.x - 18, h.y - 52, 36, 5);
-    ctx.fillStyle = '#ffb347'; ctx.fillRect(h.x - 18, h.y - 52, 36 * Math.max(0, h.hp) / h.mhp, 5);
-  }
+  foeBar(h, h.y - 52, 36, 5, '#ffb347');
   if (h.st === 'search') { ctx.font = '900 18px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText('?', h.x, h.y - 50); }
 }
 // The shot telegraph. While tracking, a red lane narrows from wide onto the target and a reticle
@@ -4322,15 +4322,12 @@ function drawCliffDamage(cx, cy) {
     const sx = x + CELL * (0.15 + hash(cx, cy, 60 + i) * 0.7), sy = y + CELL * (0.15 + hash(cx, cy, 70 + i) * 0.5);
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (hash(cx, cy, 80 + i) - 0.5) * 22, sy + 10); ctx.lineTo(sx + (hash(cx, cy, 85 + i) - 0.5) * 18, sy + 22); ctx.stroke();
   }
-  ctx.fillStyle = '#0009'; ctx.fillRect(x + 8, y - 8, CELL - 16, 5);
-  ctx.fillStyle = '#ffb347'; ctx.fillRect(x + 8, y - 8, (CELL - 16) * (1 - f), 5);
+  hpBar(x + 8, y - 8, CELL - 16, 5, (CELL - 16) * (1 - f), '#ffb347', '#0009');
 }
 function drawBeaver(b, scale, tint) {
   ctx.save();
   ctx.translate(b.x, b.y);
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(0, 6, 20 * scale, 9 * scale, 0, 0, 7); ctx.fill();
+  shadow(0, 6, 20 * scale, 9 * scale, 0.25);
   const bob = b.moving ? Math.sin(b.walk) * 1.5 : b.job === 'forager' ? Math.sin(now * 3 + b.x * 0.05) * 1.6 : 0; // a forager bobs in the water
   ctx.translate(0, bob - 4);
   ctx.rotate(b.a);
@@ -4535,10 +4532,7 @@ function drawZombie(z) {
   ctx.moveTo(-10, -4); ctx.lineTo(2, -4); ctx.stroke();
   ctx.restore();
   ctx.restore();
-  if (z.hp < z.mhp && !z.dust) {
-    ctx.fillStyle = '#0008'; ctx.fillRect(z.x - 16, z.y - 34, 32, 4);
-    ctx.fillStyle = '#9be36a'; ctx.fillRect(z.x - 16, z.y - 34, 32 * Math.max(0, z.hp) / z.mhp, 4);
-  }
+  if (!z.dust) foeBar(z, z.y - 34, 32, 4, '#9be36a');
 }
 function drawMate(m) {
   drawBeaver(m, 0.85, '#a4683c');
@@ -4561,6 +4555,15 @@ function drawMate(m) {
     ctx.font = '13px sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
     ctx.fillText(room ? '🍼' : '🦫', m.x, m.y - 39); ctx.textBaseline = 'alphabetic';
   }
+}
+
+// The colour of the water (pass 1) or of the sandy bank round it (pass 0) in biome blend bi: icy up north, murky down south.
+const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+function waterCol(pass, bi) {
+  let col = pass ? [61, 143, 196] : [201, 178, 122];
+  col = mixRgb(col, pass ? [150, 200, 228] : [232, 238, 244], bi.N);
+  col = mixRgb(col, pass ? [70, 112, 104] : [112, 104, 72], bi.S);
+  return `rgb(${col.join(',')})`;
 }
 
 // Camera zoom (< 1 = zoomed out). The world viewport is the screen size divided by ZOOM.
@@ -4622,16 +4625,11 @@ function draw() {
     }
   }
 
-  // river (smooth band), icy up north and murky down south
+  // river (smooth band): the bank first, then the water over it
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const mix = (a, b2, t) => a.map((v, i) => Math.round(v + (b2[i] - v) * t));
   for (const pass of [0, 1]) {
     for (let cy = c0y - 1; cy <= c1y + 1; cy += 1) {
-      const bi = biome(Math.round(riverXf(cy)), cy);
-      let col = pass ? [61, 143, 196] : [201, 178, 122];
-      col = mix(col, pass ? [150, 200, 228] : [232, 238, 244], bi.N);
-      col = mix(col, pass ? [70, 112, 104] : [112, 104, 72], bi.S);
-      ctx.strokeStyle = `rgb(${col.join(',')})`; ctx.lineWidth = pass ? CELL * 3 : CELL * 3 + 14;
+      ctx.strokeStyle = waterCol(pass, biome(Math.round(riverXf(cy)), cy)); ctx.lineWidth = pass ? CELL * 3 : CELL * 3 + 14;
       ctx.beginPath();
       ctx.moveTo((riverXf(cy) + 0.5) * CELL, (cy + 0.5) * CELL);
       ctx.lineTo((riverXf(cy + 0.5) + 0.5) * CELL, (cy + 1) * CELL);
@@ -4643,13 +4641,7 @@ function draw() {
       const art = canalArt(c0x, c0y, c1x, c1y), mx = (c0x + c1x + 1) / 2, my = (c0y + c1y + 1) / 2, md = Math.hypot(mx, my) || 1;
       const ux = md > 1 ? mx / md : 1, uy = md > 1 ? my / md : 0, L = Math.hypot(c1x - c0x, c1y - c0y) / 2 + 3;
       const grad = ctx.createLinearGradient((mx - ux * L) * CELL, (my - uy * L) * CELL, (mx + ux * L) * CELL, (my + uy * L) * CELL);
-      for (const t of [0, 0.5, 1]) {
-        const bi = biome(Math.round(mx + ux * L * (2 * t - 1)), Math.round(my + uy * L * (2 * t - 1)));
-        let col = pass ? [61, 143, 196] : [201, 178, 122];
-        col = mix(col, pass ? [150, 200, 228] : [232, 238, 244], bi.N);
-        col = mix(col, pass ? [70, 112, 104] : [112, 104, 72], bi.S);
-        grad.addColorStop(t, `rgb(${col.join(',')})`);
-      }
+      for (const t of [0, 0.5, 1]) grad.addColorStop(t, waterCol(pass, biome(Math.round(mx + ux * L * (2 * t - 1)), Math.round(my + uy * L * (2 * t - 1)))));
       ctx.strokeStyle = ctx.fillStyle = grad;
       if (pass) ctx.fill(art.path); else { ctx.lineWidth = 14; ctx.stroke(art.path); } // the sandy bank is 7px round the water
     }
@@ -4708,10 +4700,8 @@ function draw() {
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
     const t = treeAt(cx, cy);
     if (t) sprites.push({ y: t.y, f: () => {
-      // shadow
       const R = TYPES[t.t].r;
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.beginPath(); ctx.ellipse(t.x + 4, t.y, R * 0.8, R * 0.35, 0, 0, 7); ctx.fill();
+      shadow(t.x + 4, t.y, R * 0.8, R * 0.35, 0.18);
       drawTree(t, t.x, t.y, 1, hitT.has(t.key) ? now - hitT.get(t.key) : 9);
     } });
   }
@@ -4744,8 +4734,7 @@ function draw() {
       ctx.fillText(b.down && !inSafeZone(b.x, b.y) ? '🩹' : 'z z z', b.x, b.y - 24 * sc / 0.8 - Math.sin(now * 3 + buddies.indexOf(b)) * 3);
     } else if (b.hp < maxHpOf(b)) {
       const w = 24 * AGE_SC[age], y = b.y - 6 - 30 * sc;
-      ctx.fillStyle = '#0008'; ctx.fillRect(b.x - w / 2, y, w, 4);
-      ctx.fillStyle = '#ff6b8a'; ctx.fillRect(b.x - w / 2, y, w * b.hp / maxHpOf(b), 4);
+      hpBar(b.x - w / 2, y, w, 4, w * b.hp / maxHpOf(b), '#ff6b8a');
     }
   } });
   for (const m of state.females) sprites.push({ y: m.y, f: () => drawMate(m) });
@@ -4754,19 +4743,13 @@ function draw() {
     ctx.font = '900 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🆘', k.x, k.y - 26 - Math.abs(Math.sin(now * 4 + k.x)) * 4);
   } });
   for (const l of leavers) sprites.push({ y: l.y, f: () => { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - l.t / 4); drawBeaver(l, 0.85, '#a4683c'); ctx.restore(); } });
-  for (const w of wolves) sprites.push({ y: w.y, f: () => {
-    drawWolf(w);
-    if (w.hp < w.mhp) {
-      ctx.fillStyle = '#0008'; ctx.fillRect(w.x - 16, w.y - 34, 32, 4);
-      ctx.fillStyle = '#ffb347'; ctx.fillRect(w.x - 16, w.y - 34, 32 * Math.max(0, w.hp) / w.mhp, 4);
-    }
-  } });
+  for (const w of wolves) sprites.push({ y: w.y, f: () => drawWolf(w) });
   for (const z of zombies) if (Math.abs(z.x - player.x) < VW() / 2 + 60 && Math.abs(z.y - player.y) < VH() / 2 + 60) sprites.push({ y: z.y, f: () => drawZombie(z) });
   for (const w of wasps) sprites.push({ y: w.y + 30, f: () => drawWasp(w) });
   for (const e of beasts) if (Math.abs(e.x - player.x) < VW() / 2 + 80 && Math.abs(e.y - player.y) < VH() / 2 + 80) sprites.push({ y: e.kind === 'gator' && e.st === 'lurk' ? e.y - 40 : e.y, f: () => drawBeast(e) });
   for (const e of eagles) {
-    const sh = 0.35 - e.alt * 0.2, sw = 22 + e.alt * 10;
-    ctx.fillStyle = `rgba(0,0,0,${sh})`; ctx.beginPath(); ctx.ellipse(e.x, e.y, sw, sw * 0.35, 0, 0, 7); ctx.fill();
+    const sw = 22 + e.alt * 10;
+    shadow(e.x, e.y, sw, sw * 0.35, 0.35 - e.alt * 0.2);
   }
   const hurtFlash = now - hurtT < 0.15 ? '#d0453a' : null;
   const blink = now < invulnUntil && Math.floor(now * 12) % 2 === 0;
@@ -4808,7 +4791,7 @@ function draw() {
     ctx.font = `900 ${t.size}px Trebuchet MS, sans-serif`;
     ctx.lineWidth = 4; ctx.strokeStyle = '#3b2412';
     const y = t.y - t.t * 50;
-    ctx.strokeText(t.s, t.x, y); ctx.fillStyle = t.c; ctx.fillText(t.s, t.x, y);
+    outText(t.s, t.x, y, t.c);
   }
   ctx.globalAlpha = 1;
 
@@ -4853,8 +4836,8 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
   if (name) {
     const fs = size < 0.7 ? 10 : 12, off = size < 0.7 ? 20 : 30;
     ctx.font = `900 ${fs}px Trebuchet MS, sans-serif`; ctx.textAlign = 'center';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#1b2b3b'; const lbl = `${name} ${fmt(dd / CELL * 3)}m`;
-    ctx.strokeText(lbl, ax, ay + off); ctx.fillStyle = col; ctx.fillText(lbl, ax, ay + off);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#1b2b3b';
+    outText(`${name} ${fmt(dd / CELL * 3)}m`, ax, ay + off, col);
   }
   ctx.restore();
 }
