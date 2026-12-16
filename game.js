@@ -3764,10 +3764,8 @@ function moveCollide(e, nx, ny, rad) {
   cliffPush(e, rad);
 }
 
-const skipTree = b => { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; }; // a worker gives up on its tree, and won't pick it again
-function update(dt) {
-  now += dt;
-  // movement
+// your own beaver: keys, a held mouse or the touch joystick. It only leads: no chopping, carrying or fighting.
+function movePlayer(dt) {
   let mx = 0, my = 0;
   if (keys['w'] || keys['arrowup']) my -= 1;
   if (keys['s'] || keys['arrowdown']) my += 1;
@@ -3795,16 +3793,9 @@ function update(dt) {
   }
   holdInZone();
   state.px = player.x; state.py = player.y;
-
-  // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
-  const atDam = inSafeZone(player.x, player.y);
-  if (player.hp < MAX_HP) {
-    const rate = atDam ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0;
-    player.hp = Math.min(MAX_HP, player.hp + rate * dt);
-  }
-  state.hp = player.hp;
-
-  // wasps chase the beaver
+}
+// wasps chase the beaver
+function updateWasps(dt) {
   for (let i = wasps.length - 1; i >= 0; i--) {
     const w = wasps[i], age = now - w.born;
     if (age > WASP_LIFE) { wasps.splice(i, 1); continue; }
@@ -3826,6 +3817,106 @@ function update(dt) {
       w.vx = -w.vx * 1.5; w.vy = -w.vy * 1.5; // bounce off after stinging
     }
   }
+}
+const skipTree = b => { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; }; // a worker gives up on its tree, and won't pick it again
+// One worker's frame (the kit loop in update() sends it here, as it sends the other jobs to warriorAI, archerAI,
+// demoAI and forageAI). `fan` is this frame's work fan (workFan): the worker's spot, and the trees already claimed.
+function workerAI(b, dt, fan) {
+  const fromP = Math.hypot(b.x - player.x, b.y - player.y);
+  const kcap = capOf(b);
+  if (herding()) {
+    // Defensive / Retreat: no chopping or hauling. Hold its place in the herd behind you; the farther it is from
+    // its place the faster it runs (up to 2.5× a kit's pace). A load is kept, and stashed if you walk through a dam.
+    b.target = null; b.hauling = false; b.back = false;
+    if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
+    const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
+    if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, KIT_SPEED * 1.6, dt, 50); else b.moving = false; }
+    else if (ds > 6) kitWalk(b, slot.x, slot.y, KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 70)), dt, 4);
+    else { b.moving = false; b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); }
+    return;
+  }
+  // full: waddle to the nearest dam and stash it there
+  const haulSp = KIT_SPEED * HAUL_X[b.age || 0]; // its pace to the dam and back, by age
+  if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
+    if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
+    haulHome(b, haulSp, dt);
+    return;
+  }
+  b.hauling = false; b.routeT = 0;
+  // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace.
+  // Otherwise a kit's pace, faster once it has fallen behind (catching up takes real time, so hauls do too)
+  const wsp = b.back ? haulSp : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
+  // left very far behind (you fainted, or ran off): it turns up near you
+  if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; b.target = null; }
+  // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
+  const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
+  if (b.back && ds < 90) b.back = false; // back with the crew: the return run is over
+  if (b.target) {
+    // drop a tree that's felled or that you've left far behind, and any tree while its tail still blinks from a hit (HIT_T)
+    const tx = b.target.x - player.x, ty = b.target.y - player.y;
+    if (state.felled.has(b.target.key) || b.hitT > 0 || Math.hypot(tx, ty) > FAN_LEASH + fan.r) { b.target = null; b.pickT = 0; } // look for the next one at once, no step back first
+  }
+  // (while you walk, a worker that's well out of place gets back to its spot before it starts another tree)
+  if (!b.target && !(b.hitT > 0) && !(player.moving && ds > 90) && (b.pickT = (b.pickT || 0) - dt) <= 0) {
+    b.pickT = 0.2 + Math.random() * 0.15;
+    if (b.skip && b.skip.size > 40) b.skip.clear();
+    // the nearest tree to its spot that nobody has yet; failing that, lend a tooth on a neighbour's
+    let best = null, bs = 1e9;
+    const ca = Math.cos(fan.a), sa = Math.sin(fan.a), behind = player.moving ? 0 : -0.33 * fan.r - FAN_BACK; // walking: only what's ahead. Standing: beside and a little behind you too
+    for (const t of nearbyTrees(slot.x, slot.y, fan.idle ? FAN_REACH_IDLE : FAN_REACH)) {
+      if ((b.skip && b.skip.has(t.key)) || !inZone(t.x, t.y)) continue; // (while the safe zone stands, only trees inside it)
+      if ((t.x - player.x) * ca + (t.y - player.y) * sa < behind) continue;
+      const n = fan.claim.get(t.key) || 0;
+      if (n >= TREE_CREW[t.t]) continue;
+      const sc = t.d + n * 1000;
+      if (sc < bs) { bs = sc; best = t; }
+    }
+    if (best) { b.target = best; b.treeSlot = treeSlot(b, best); fan.claim.set(best.key, (fan.claim.get(best.key) || 0) + 1); }
+  }
+  b.moving = false;
+  if (b.target) {
+    // it stands at its own place round the trunk (treeSlot), or just walks up to the trunk when it has none
+    let gx = b.target.x, gy = b.target.y, want = TYPES[b.target.t].r * 0.4 + 18, stop = want;
+    if (b.treeSlot >= 0) { const sa = b.treeSlot / TREE_CREW[b.target.t] * Math.PI * 2, R = treeRing(b.target, b); gx += Math.cos(sa) * R; gy += Math.sin(sa) * R; want = 8; stop = 6; }
+    const d = Math.hypot(gx - b.x, gy - b.y);
+    if (d > want) {
+      if (!kitWalk(b, gx, gy, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, stop)) skipTree(b); // walled in by cliffs
+      // still stuck (path too long, squeezed by other kits)? give up on that tree
+      b.stuck = (b.stuck || 0) + dt;
+      if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) skipTree(b); b.stuck = 0; b.sx = b.x; b.sy = b.y; }
+    } else {
+      b.back = false; b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x);
+      b.chompT -= dt;
+      if (b.chompT <= 0) {
+        // a swing of the tool (one with n > 1 would cut the trees next to it too; no tier has that now)
+        const c = chopHand(), tg = b.target, dmg = c.dmg * ageX(b);
+        b.chompT = c.cd / ageSpd(b); b.chomp = 1;
+        damage(tg, dmg, b.x, b);
+        if (c.n > 1) for (const tr of nearbyTrees(b.x, b.y, 54).filter(o => o.key !== tg.key).slice(0, c.n - 1)) damage(tr, dmg, b.x, b);
+      }
+    }
+  } else {
+    // nothing to chop at its spot: keep formation. The farther it has fallen behind its spot, the faster it runs
+    // (up to 2.5× a kit's pace, so it out-runs you and the fan closes up again)
+    const scx = Math.floor(slot.x / CELL), scy = Math.floor(slot.y / CELL);
+    if (isCliff(scx, scy)) { if (fromP > 60) kitWalk(b, player.x, player.y, wsp * 1.3, dt, 60); } // its spot is inside a cliff: tuck in behind you
+    else if (ds > 8) kitWalk(b, slot.x, slot.y, b.back ? wsp : KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 120)), dt, 6);
+    else b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); // in place: turn to face outward
+  }
+}
+function update(dt) {
+  now += dt;
+  movePlayer(dt);
+
+  // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
+  const atDam = inSafeZone(player.x, player.y);
+  if (player.hp < MAX_HP) {
+    const rate = atDam ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0;
+    player.hp = Math.min(MAX_HP, player.hp + rate * dt);
+  }
+  state.hp = player.hp;
+
+  updateWasps(dt);
 
   // family: kits rest at home, workers chop and haul, warriors and archers fight, demolition beavers blast cliffs. You only lead.
   updateNap();
@@ -3861,87 +3952,7 @@ function update(dt) {
     if (b.job === 'warrior') { warriorAI(b, dt); continue; }
     if (b.job === 'archer') { archerAI(b, dt); continue; }
     if (b.job === 'demo') { demoAI(b, dt); continue; }
-    const fromP = Math.hypot(b.x - player.x, b.y - player.y);
-    const kcap = capOf(b);
-    if (herding()) {
-      // Defensive / Retreat: no chopping or hauling. Hold its place in the herd behind you; the farther it is from
-      // its place the faster it runs (up to 2.5× a kit's pace). A load is kept, and stashed if you walk through a dam.
-      b.target = null; b.hauling = false; b.back = false;
-      if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
-      const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
-      if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, KIT_SPEED * 1.6, dt, 50); else b.moving = false; }
-      else if (ds > 6) kitWalk(b, slot.x, slot.y, KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 70)), dt, 4);
-      else { b.moving = false; b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); }
-      continue;
-    }
-    // full: waddle to the nearest dam and stash it there
-    const haulSp = KIT_SPEED * HAUL_X[b.age || 0]; // its pace to the dam and back, by age
-    if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
-      if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
-      haulHome(b, haulSp, dt);
-      continue;
-    }
-    b.hauling = false; b.routeT = 0;
-    // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace.
-    // Otherwise a kit's pace, faster once it has fallen behind (catching up takes real time, so hauls do too)
-    const wsp = b.back ? haulSp : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
-    // left very far behind (you fainted, or ran off): it turns up near you
-    if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; b.target = null; }
-    // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
-    const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
-    if (b.back && ds < 90) b.back = false; // back with the crew: the return run is over
-    if (b.target) {
-      // drop a tree that's felled or that you've left far behind, and any tree while its tail still blinks from a hit (HIT_T)
-      const tx = b.target.x - player.x, ty = b.target.y - player.y;
-      if (state.felled.has(b.target.key) || b.hitT > 0 || Math.hypot(tx, ty) > FAN_LEASH + fan.r) { b.target = null; b.pickT = 0; } // look for the next one at once, no step back first
-    }
-    // (while you walk, a worker that's well out of place gets back to its spot before it starts another tree)
-    if (!b.target && !(b.hitT > 0) && !(player.moving && ds > 90) && (b.pickT = (b.pickT || 0) - dt) <= 0) {
-      b.pickT = 0.2 + Math.random() * 0.15;
-      if (b.skip && b.skip.size > 40) b.skip.clear();
-      // the nearest tree to its spot that nobody has yet; failing that, lend a tooth on a neighbour's
-      let best = null, bs = 1e9;
-      const ca = Math.cos(fan.a), sa = Math.sin(fan.a), behind = player.moving ? 0 : -0.33 * fan.r - FAN_BACK; // walking: only what's ahead. Standing: beside and a little behind you too
-      for (const t of nearbyTrees(slot.x, slot.y, fan.idle ? FAN_REACH_IDLE : FAN_REACH)) {
-        if ((b.skip && b.skip.has(t.key)) || !inZone(t.x, t.y)) continue; // (while the safe zone stands, only trees inside it)
-        if ((t.x - player.x) * ca + (t.y - player.y) * sa < behind) continue;
-        const n = fan.claim.get(t.key) || 0;
-        if (n >= TREE_CREW[t.t]) continue;
-        const sc = t.d + n * 1000;
-        if (sc < bs) { bs = sc; best = t; }
-      }
-      if (best) { b.target = best; b.treeSlot = treeSlot(b, best); fan.claim.set(best.key, (fan.claim.get(best.key) || 0) + 1); }
-    }
-    b.moving = false;
-    if (b.target) {
-      // it stands at its own place round the trunk (treeSlot), or just walks up to the trunk when it has none
-      let gx = b.target.x, gy = b.target.y, want = TYPES[b.target.t].r * 0.4 + 18, stop = want;
-      if (b.treeSlot >= 0) { const sa = b.treeSlot / TREE_CREW[b.target.t] * Math.PI * 2, R = treeRing(b.target, b); gx += Math.cos(sa) * R; gy += Math.sin(sa) * R; want = 8; stop = 6; }
-      const d = Math.hypot(gx - b.x, gy - b.y);
-      if (d > want) {
-        if (!kitWalk(b, gx, gy, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, stop)) skipTree(b); // walled in by cliffs
-        // still stuck (path too long, squeezed by other kits)? give up on that tree
-        b.stuck = (b.stuck || 0) + dt;
-        if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) skipTree(b); b.stuck = 0; b.sx = b.x; b.sy = b.y; }
-      } else {
-        b.back = false; b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x);
-        b.chompT -= dt;
-        if (b.chompT <= 0) {
-          // a swing of the tool (one with n > 1 would cut the trees next to it too; no tier has that now)
-          const c = chopHand(), tg = b.target, dmg = c.dmg * ageX(b);
-          b.chompT = c.cd / ageSpd(b); b.chomp = 1;
-          damage(tg, dmg, b.x, b);
-          if (c.n > 1) for (const tr of nearbyTrees(b.x, b.y, 54).filter(o => o.key !== tg.key).slice(0, c.n - 1)) damage(tr, dmg, b.x, b);
-        }
-      }
-    } else {
-      // nothing to chop at its spot: keep formation. The farther it has fallen behind its spot, the faster it runs
-      // (up to 2.5× a kit's pace, so it out-runs you and the fan closes up again)
-      const scx = Math.floor(slot.x / CELL), scy = Math.floor(slot.y / CELL);
-      if (isCliff(scx, scy)) { if (fromP > 60) kitWalk(b, player.x, player.y, wsp * 1.3, dt, 60); } // its spot is inside a cliff: tuck in behind you
-      else if (ds > 8) kitWalk(b, slot.x, slot.y, b.back ? wsp : KIT_SPEED * (1 + 1.5 * Math.min(1, ds / 120)), dt, 6);
-      else b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); // in place: turn to face outward
-    }
+    workerAI(b, dt, fan);
   }
   if (!state.ventured) for (const b of buddies) holdKit(b); // nobody ends a frame beyond the safe zone (catch-up jumps, paths round cliffs)
 
