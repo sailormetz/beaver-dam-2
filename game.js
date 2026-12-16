@@ -749,6 +749,8 @@ const ATK_CD = 1;
 const BOW_RANGE = 230, BOW_CD = ATK_CD, ARROW_SPEED = 640;
 const isFighter = b => b.job === 'warrior' || b.job === 'archer';
 const JOBS = ['idle', 'worker', 'warrior', 'archer', 'demo', 'forager']; // the order jobs are saved in (new ones go on the end)
+const JOBS_FIRST = JOBS.slice(1).concat('idle'); // free kits last: the order the family is rebuilt in on load, and how growUp breaks a tie
+const perJob = f => Object.fromEntries(JOBS.map(j => [j, f(j)])); // { idle: f('idle'), worker: f('worker'), ... }
 const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'archer', demo: 'blaster', forager: 'forager' };
 // Combat is kept plain on purpose (the owner's call: simplify, then build up only what works smoothly). Warriors
 // and melee foes walk straight at each other, stop when in reach and trade blows. MELEE is the one reach for all
@@ -774,7 +776,7 @@ const state = {
   // back; nothing else was removed. `__beaver.startStorm()` still starts one by hand for testing.
   day: 0,      // days survived (storms come every STORM_EVERY)
   storm: null, // { k: 'N'|'E'|'S'|'W', t: seconds left }
-  fam: { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0, forager: 0 }, // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
+  fam: perJob(() => 0), // kits by job; a new game starts with nobody: the first thing to do is find a female (it began with 2 workers)
   mates: 0,      // females found so far (each one is farther out)
   ventured: false, // true once the player chose Venture forth at the safe zone's edge: the zone is gone for good
   quick: 0,      // how many of the game's first QUICK_KITS females have nested (they give their kit at once)
@@ -812,7 +814,7 @@ const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it di
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
 const WOLF_HP = 150, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
-const famSize = () => state.fam.idle + state.fam.worker + state.fam.warrior + state.fam.archer + state.fam.demo + state.fam.forager;
+const famSize = () => { let n = 0; for (const j of JOBS) n += state.fam[j]; return n; };
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good. A grown beaver has AGE_X times a
 // kit's health, damage (chop, jab, blast) and load, so four-into-one gives up a quarter of the raw output and
 // frees three places in the population. b.age: 0 kit, 1 teen, 2 adult.
@@ -1033,7 +1035,7 @@ function decodeFelled(str) {
 
 // This is the reworked game, published beside the original on the same site. Cookies (path=/) and localStorage are
 // shared across the whole origin, so every key here is 'db2_…': the two games never read or overwrite each other.
-const famAge = { idle: [0, 0, 0], worker: [0, 0, 0], warrior: [0, 0, 0], archer: [0, 0, 0], demo: [0, 0, 0], forager: [0, 0, 0] }; // per job: kits, teens, adults (only used to build the family on load)
+const famAge = perJob(() => [0, 0, 0]); // per job: kits, teens, adults (only used to build the family on load)
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
@@ -1155,7 +1157,7 @@ function save() {
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
     v: 9, vf: state.ventured ? 1 : 0, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
-    fam: { idle: state.fam.idle, worker: state.fam.worker, warrior: state.fam.warrior, archer: state.fam.archer, demo: state.fam.demo, forager: state.fam.forager }, fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
+    fam: perJob(j => state.fam[j]), fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.lily), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
@@ -1201,7 +1203,7 @@ function newKit(job, x, y, age = 0) {
 // Build the family from the saved job counts.
 function syncBuddies() {
   buddies.length = 0;
-  for (const job of ['worker', 'warrior', 'archer', 'demo', 'forager', 'idle']) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
+  for (const job of JOBS_FIRST) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
     newKit(job, DAM_X + (Math.random() - .5) * 80, DAM_Y + (Math.random() - .5) * 40, age);
   }
   // foragers go back to the ponds they were at (the save keeps a count per pond); any left over take the home pond
@@ -1239,15 +1241,15 @@ function assign(job, dir, age = selAge) {
 // warriors, then archers; the grown one takes the job most of them had (a tie: worker, then warrior, then archer), keeps their wood, and steps out beside you at full health.
 function growUp(age = selAge) {
   if (age >= 2) return;
-  const pool = [...onFoot('idle', age), ...onFoot('worker', age), ...onFoot('warrior', age), ...onFoot('archer', age), ...onFoot('demo', age), ...onFoot('forager', age)];
+  const pool = JOBS.flatMap(j => onFoot(j, age));
   if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
   if (state.lily < GROW_LILY[age]) return nag(`🪷 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} takes ${GROW_LILY[age]} lilies (you have ${Math.floor(state.lily)}): foragers pick them at a dam's pond`);
   state.lily -= GROW_LILY[age];
-  const gone = pool.slice(0, GROW_N), n = { idle: 0, worker: 0, warrior: 0, archer: 0, demo: 0, forager: 0 };
+  const gone = pool.slice(0, GROW_N), n = perJob(() => 0);
   let carry = 0;
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
-  const job = ['warrior', 'archer', 'demo', 'forager', 'idle'].reduce((p, j) => n[j] > n[p] ? j : p, 'worker'); // a tie goes to worker, then warrior, then archer, then demolition
+  const job = JOBS_FIRST.reduce((p, j) => n[j] > n[p] ? j : p); // a tie goes to worker, then warrior, then archer, then demolition
   const b = newKit(job, player.x + (Math.random() - .5) * 40, player.y + 26, age + 1);
   state.fam[job]++; b.carry = Math.min(carry, capOf(b));
   floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} grew into ${age ? 'an' : 'a'} ${AGES[age + 1][0]}!`, '#9bffb0', 19);
