@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797461773;
+const BUILD = 1797462208;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -405,6 +405,7 @@ const noFight = () => state.stance === 'retreat';  // fighters hold formation in
 // RETREAT keeps the original herd (the owner's): a square block of rows straight behind you, 1 to HERD_WIDE abreast,
 // with the fighters in ranks behind it (escortSpot's ordinary ranks, starting a gap behind herdBack).
 const HERD_R0 = 38, HERD_GAP = 26, HERD_WRAP = 1.22, HERD_WIDE = 6;
+const herdDemo = new Map(); // demolition beaver → [x, y, facing]: its place behind the herded workers (workFan fills it in Defensive and Retreat)
 let herdBack = 0; // how far behind you the herd's last arc is (0 when nobody is herded): demolition beavers tuck in behind it (escortSpot)
 function setStance(id) {
   const m = STANCES.find(x => x.id === id);
@@ -496,6 +497,34 @@ function workFan(dt) {
       left -= m; herdBack = rr;
     }
     r = herdBack;
+  }
+  // Demolition beavers line up as the workers do, right behind them (the owner's: "just like workers do, in a block
+  // behind workers", in Defensive and Retreat): the same rows (Retreat) or arcs (Defensive), carried on a gap behind
+  // the workers' last. herdBack then ends behind them, so Retreat's fighters rank up behind the demolition beavers.
+  herdDemo.clear();
+  if (herding()) {
+    const ds = buddies.filter(b => b.job === 'demo' && !b.down);
+    if (ds.length) {
+      let db = 0; for (const b of ds) db = Math.max(db, b.age || 0);
+      const dz = AGE_SC[db] / AGE_SC[0], g = HERD_GAP * Math.max(dz, ws.length ? sz : 0), r0 = herdBack ? herdBack + g : HERD_R0 * dz;
+      if (state.stance === 'retreat') {
+        const wide = Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(Math.max(ds.length, ws.length) * 0.7)))), ca = Math.cos(fanA), sa = Math.sin(fanA);
+        for (let q = 0; q < ds.length; q++) {
+          const row = Math.floor(q / wide), inRow = Math.min(wide, ds.length - row * wide), back = r0 + row * g, side = (q % wide - (inRow - 1) / 2) * g;
+          herdDemo.set(ds[q], [player.x - ca * back - sa * side, player.y - sa * back + ca * side, fanA]);
+          herdBack = back;
+        }
+      } else {
+        for (let j = 0, q = 0; q < ds.length; j++) {
+          const rr = r0 + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), ds.length - q);
+          for (let e = 0; e < m; e++, q++) {
+            const a = fanA + Math.PI + (e - (m - 1) / 2) * g / rr;
+            herdDemo.set(ds[q], [player.x + Math.cos(a) * rr, player.y + Math.sin(a) * rr, fanA]);
+          }
+          herdBack = rr;
+        }
+      }
+    }
   }
   while (i < ws.length) {
     r = FAN_R0 + k * FAN_RING;
@@ -813,7 +842,7 @@ const TRACKS = [
   // demolition beavers: one track. Only they break cliffs: the workers' Rock track (picks, hammers, drills) and
   // their chipping were removed when the owner asked for cliffs to be the demolition beavers' job alone.
   { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', base: 160, g1: 1.5, up: 2000, // (the owner's: the first level 200 rising 1.5x, tier 2 for 2,000, then Chop's rules; it was 375 rising 10% and 5,000)
-    tiers: [['🧨', 'Firecracker'], ['🧨', 'Dynamite stick'], ['🧨', 'Twin sticks'], ['🎇', 'Dynamite bundle'], ['💣', 'Powder keg'], ['🧪', 'Nitro flask'], ['🛢️', 'Nitro barrel']] },
+    tiers: [['🧨', 'Small dynamite'], ['🧱', 'TNT'], ['🛢️', 'Powder keg'], ['🧪', 'Nitro barrel'], ['💣', 'Mega bomb'], ['🚀', 'Rocket charge'], ['☄️', 'Mountain breaker']] },
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
 // Rock track; Blast took its place (the key that breaks cliffs), so 9 is unused
@@ -2318,6 +2347,7 @@ function drawNursery(n, ghost) {
   outText(lbl, x, y - 62, n.full ? '#7fd3ff' : '#fff3dc');
 }
 const booms = []; // explosion flashes
+const BOOM_R = [20, 34, 50, 68, 88, 108, 128]; // by Blast tier: a small pop for the small dynamite, bigger with each tool
 const $digTag = $('digTag'), $bCanal = $('bCanal'), $bDam = $('bDam'), $bNursery = $('bNursery');
 function setBuild(open) {
   buildEl.classList.toggle('open', open);
@@ -3558,9 +3588,12 @@ function escortSpot(b) {
   // one pass over the family, no lists: how many stand in each kind's ranks, the biggest of them, and b's place
   // among its own kind (k: the youngest first, and in family order within an age)
   const gi = b.job === 'demo' ? 2 : b.job === 'archer' ? 1 : 0, age = b.age || 0, len = [0, 0, 0];
+  const hd = gi === 2 && herdDemo.get(b);
+  if (hd) return hd; // herded: in line behind the workers
+  const noDemo = herdDemo.size > 0; // (herded demolition beavers aren't in the ranks)
   let big = 0, k = 0, found = false;
   for (const o of buddies) {
-    const g = o.job === 'warrior' ? 0 : o.job === 'archer' ? 1 : o.job === 'demo' ? 2 : -1;
+    const g = o.job === 'warrior' ? 0 : o.job === 'archer' ? 1 : o.job === 'demo' ? (noDemo ? -1 : 2) : -1;
     if (g < 0 || o.down || !o.following) continue;
     const a = o.age || 0;
     len[g]++; if (a > big) big = a;
@@ -3722,27 +3755,39 @@ const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the worke
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
 const doomed = key => { const [x, y] = key.split(',').map(Number); return (cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= cliffHp(x, y); }; // as good as gone: the damage it has taken and what's in the air will open it
-function demoPick(b) {
-  const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL);
+// Every demolition beaver works the same block (the owner's: "concentrate on one block all together so the user can
+// direct them"; each used to pick its own, as workers pick trees). The block is the one nearest the player within
+// DEMO_SEEK that has open ground beside it; the one being worked is kept until another is DEMO_SWAP px nearer, so
+// it doesn't flip between two at the same distance. Walk up to the block you want gone. A reticle marks it.
+const DEMO_SWAP = 30;
+let demoAim = null, demoAimT = -1; // { cx, cy, key, x, y }, and the frame it was worked out on
+function demoFocus() {
+  if (demoAimT === now) return demoAim;
+  demoAimT = now;
+  const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL), cur = demoAim && demoAim.key;
   let best = null, bs = 1e9;
   for (let cx = pcx - R; cx <= pcx + R; cx++) for (let cy = pcy - R; cy <= pcy + R; cy++) {
     if (!isCliff(cx, cy)) continue;
     const key = cx + ',' + cy, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, dp = Math.hypot(x - player.x, y - player.y);
-    if (dp > DEMO_SEEK || (b.skip && b.skip.has(key)) || !inZone(x, y)) continue;         // (nor a block beyond the safe zone's edge)
-    if (doomed(key)) continue;
-    // somewhere to stand: the open cell beside it that's nearest this beaver (none = it's buried inside the cliff)
-    let sx = 0, sy = 0, sd = 1e9;
-    for (const [dx, dy] of NEAR4) {
-      const ox = (cx + dx + 0.5) * CELL, oy = (cy + dy + 0.5) * CELL;
-      if (isCliff(cx + dx, cy + dy) || !inZone(ox, oy)) continue;
-      const d = Math.hypot(ox - b.x, oy - b.y);
-      if (d < sd) { sd = d; sx = ox; sy = oy; }
-    }
-    if (sd > 1e8) continue;
-    const sc = sd + dp * 0.5;
-    if (sc < bs) { bs = sc; best = { cx, cy, key, x, y, sx, sy }; }
+    if (dp > DEMO_SEEK || !inZone(x, y)) continue;                                         // (nor a block beyond the safe zone's edge)
+    if (!NEAR4.some(([dx, dy]) => !isCliff(cx + dx, cy + dy) && inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL))) continue; // buried inside the cliff
+    const sc = dp - (key === cur ? DEMO_SWAP : 0);
+    if (sc < bs) { bs = sc; best = { cx, cy, key, x, y }; }
   }
-  return best;
+  return demoAim = best;
+}
+// where this beaver stands to throw at the crew's block: the open cell beside it nearest the beaver (null: none)
+function demoPick(b) {
+  const f = demoFocus();
+  if (!f || (b.skip && b.skip.has(f.key))) return null;
+  let sx = 0, sy = 0, sd = 1e9;
+  for (const [dx, dy] of NEAR4) {
+    const ox = (f.cx + dx + 0.5) * CELL, oy = (f.cy + dy + 0.5) * CELL;
+    if (isCliff(f.cx + dx, f.cy + dy) || !inZone(ox, oy)) continue;
+    const d = Math.hypot(ox - b.x, oy - b.y);
+    if (d < sd) { sd = d; sx = ox; sy = oy; }
+  }
+  return sd > 1e8 ? null : { ...f, sx, sy };
 }
 function demoAI(b, dt) {
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
@@ -3751,10 +3796,11 @@ function demoAI(b, dt) {
   if ((b.ore || 0) >= ORE_CAP && !held) { b.rockT = null; b.following = false; haulHome(b, HAUL_SPEED[b.age || 0], dt); return; }
   let t = b.rockT;
   if (held) t = b.rockT = null;
-  if (t && (!isCliff(t.cx, t.cy) || Math.hypot(t.x - player.x, t.y - player.y) > DEMO_LEASH
-      || doomed(t.key))) t = b.rockT = null; // gone, left behind, or already dealt with
-  if (!t && !held && (b.pickT = (b.pickT || 0) - dt) <= 0) {
-    b.pickT = 0.3 + Math.random() * 0.2;
+  // the crew's block (demoFocus): this beaver's target whenever it changes, or is gone
+  const f = held ? null : demoFocus();
+  if (t && (!f || f.key !== t.key || !isCliff(t.cx, t.cy))) t = b.rockT = null;
+  if (!t && f && (b.pickT = (b.pickT || 0) - dt) <= 0) {
+    b.pickT = 0.2;
     if (b.skip && b.skip.size > 40) b.skip.clear();
     t = b.rockT = demoPick(b);
   }
@@ -3769,10 +3815,10 @@ function demoAI(b, dt) {
     } else {
       b.moving = false;
       b.a += angTo(b.a, Math.atan2(t.y - b.y, t.x - b.x)) * Math.min(1, 12 * dt);
-      if (b.jabCd <= 0) {
+      if (b.jabCd <= 0 && !doomed(t.key)) { // (no throw at a block that what's in the air will already open)
         const dmg = demoDmg() * ageX(b);
         b.jabCd = DEMO_CD / ageSpd(b); b.jab = 1;
-        dynas.push({ x0: b.x, y0: b.y - 10, x: b.x, y: b.y - 10, tx: t.x, ty: t.y, cx: t.cx, cy: t.cy, key: t.key, dmg, t: 0, sz: AGE_SC[b.age || 0], by: b });
+        dynas.push({ x0: b.x, y0: b.y - 10, x: b.x, y: b.y - 10, tx: t.x, ty: t.y, cx: t.cx, cy: t.cy, key: t.key, dmg, t: 0, sz: AGE_SC[b.age || 0], by: b, T: tierOf('blast') });
         blastPend.set(t.key, (blastPend.get(t.key) || 0) + dmg);
       }
     }
@@ -3798,7 +3844,7 @@ function updateDynas(dt) {
     const left = (blastPend.get(s.key) || 0) - s.dmg;
     if (left > 0.01) blastPend.set(s.key, left); else blastPend.delete(s.key);
     blastAt(s.cx, s.cy, s.dmg, s.by);
-    booms.push({ x: s.tx, y: s.ty, t0: now, r: 38 + 8 * tierOf('blast') });
+    booms.push({ x: s.tx, y: s.ty, t0: now, r: BOOM_R[s.T || 0], T: s.T || 0 });
     for (let j = 0; j < 8; j++) { const a = Math.random() * 7, v = 60 + Math.random() * 160; parts.push({ x: s.tx, y: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.4 + Math.random() * 0.3, t: 0, c: j % 2 ? '#ffb347' : '#ffe9a8', s: 2 + Math.random() * 4 }); }
     shake = Math.max(shake, 3);
   }
@@ -5489,6 +5535,35 @@ function drawHunterSight() {
   }
 }
 const BAND_W = 5.25; // how wide a job's head band is drawn
+// What a demolition beaver throws, by Blast tier, drawn round (0, 0) with its lit fuse to the right (the owner's:
+// "from small dynamite with small explosion, to TNT, to something then larger"): a small stick of dynamite, a block
+// of TNT, a powder keg, a steel nitro barrel, then a big round bomb. `ph` staggers the fuses' flicker.
+function drawCharge(T, ph) {
+  let fx = 6; // where the fuse leaves it
+  if (T <= 0) { ctx.fillStyle = '#d5352b'; ctx.beginPath(); ctx.roundRect(-5, -1.6, 10, 3.2, 1.4); ctx.fill(); fx = 5; }
+  else if (T === 1) {
+    ctx.fillStyle = '#c62f26'; ctx.beginPath(); ctx.roundRect(-7, -5, 14, 10, 1.5); ctx.fill();
+    ctx.fillStyle = '#f4ead2'; ctx.fillRect(-7, -1.8, 14, 3.6);
+    ctx.fillStyle = '#3b2412'; ctx.font = '900 4px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TNT', 0, 0.2); ctx.textBaseline = 'alphabetic';
+    fx = 7;
+  } else if (T === 2) {
+    ctx.fillStyle = '#7a4b25'; ctx.beginPath(); ctx.roundRect(-8, -6.5, 16, 13, 4); ctx.fill();
+    ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-3.5, -6.5); ctx.lineTo(-3.5, 6.5); ctx.moveTo(3.5, -6.5); ctx.lineTo(3.5, 6.5); ctx.stroke();
+    fx = 8;
+  } else if (T === 3) {
+    ctx.fillStyle = '#3d4a5c'; ctx.beginPath(); ctx.roundRect(-9, -7.5, 18, 15, 3); ctx.fill();
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(-5.5, -7.5, 2.6, 15); ctx.fillRect(3, -7.5, 2.6, 15);
+    fx = 9;
+  } else {
+    const r = 9 + (T - 4) * 1.5;
+    ctx.fillStyle = '#1d1f26'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.arc(-r * 0.35, -r * 0.35, r * 0.3, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6b6f7a'; ctx.fillRect(r - 2, -2.2, 3.5, 4.4);
+    fx = r + 1.5;
+  }
+  ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(fx, 0); ctx.lineTo(fx + 4, -2); ctx.stroke();
+  ctx.fillStyle = Math.sin(now * 30 + ph) > 0 ? '#fff3a0' : '#ff9a3c'; ctx.beginPath(); ctx.arc(fx + 4.5, -2.5, 2 + Math.min(T, 4) * 0.25, 0, 7); ctx.fill();
+}
 function drawBeaver(b, scale, tint) {
   ctx.save();
   ctx.translate(b.x, b.y);
@@ -5626,7 +5701,7 @@ function drawBeaver(b, scale, tint) {
     }
   }
   if (b.job === 'demo') {
-    // a hi-vis vest and a yellow hard hat, and what it's about to throw: a firecracker, sticks of dynamite, a keg or the nitro by Blast tier
+    // a hi-vis vest and a yellow hard hat, and what it's about to throw (drawCharge, by Blast tier)
     const T = tierOf('blast');
     ctx.fillStyle = '#f08a24'; ctx.beginPath(); ctx.roundRect(-14, -9, 15, 18, 6); ctx.fill();
     ctx.fillStyle = '#ffe14d'; ctx.fillRect(-11, -9, 2.5, 18); ctx.fillRect(-5, -9, 2.5, 18);
@@ -5635,19 +5710,7 @@ function drawBeaver(b, scale, tint) {
     ctx.beginPath(); ctx.moveTo(hx - 1, -11); ctx.lineTo(hx - 1, 11); ctx.stroke();      // the brim
     ctx.beginPath(); ctx.moveTo(hx - 10, 0); ctx.lineTo(hx - 2, 0); ctx.stroke();         // the ridge
     band('#ffe14d'); ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1; ctx.strokeRect(hx - 5.5, -10, BAND_W, 20); // the yellow band, edged so it shows on the yellow hat
-    if (!(b.jab > 0.35)) { // in hand (it has just left the hand right after a throw)
-      if (T >= 4) { // powder keg, then the nitro (dark steel, yellow bands)
-        ctx.fillStyle = T >= 5 ? '#3d4a5c' : '#7a4b25'; ctx.beginPath(); ctx.roundRect(8, 9, 13, 11, 3); ctx.fill();
-        ctx.strokeStyle = T >= 5 ? '#ffd23f' : '#3b2412'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(12, 9); ctx.lineTo(12, 20); ctx.moveTo(17, 9); ctx.lineTo(17, 20); ctx.stroke();
-      } else {
-        ctx.fillStyle = '#d5352b';
-        // a little firecracker, then one, two and three sticks
-        if (T === 0) { ctx.beginPath(); ctx.roundRect(11, 10.5, 9, 2.4, 1.2); ctx.fill(); }
-        else for (let i = 0; i < T; i++) { ctx.beginPath(); ctx.roundRect(7, 10 + i * 3.4, 14, 3.2, 1.4); ctx.fill(); }
-      }
-      ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(21, 12); ctx.lineTo(25, 10); ctx.stroke();
-      ctx.fillStyle = Math.sin(now * 30 + b.x) > 0 ? '#fff3a0' : '#ff9a3c'; ctx.beginPath(); ctx.arc(25.5, 9.5, 2, 0, 7); ctx.fill(); // the fuse, lit
-    }
+    if (!(b.jab > 0.35)) { ctx.save(); ctx.translate(14, 14); drawCharge(T, b.x); ctx.restore(); } // in hand (it has just left the hand right after a throw)
   }
   if (b.bow) {
     ctx.fillStyle = '#ff6fb0';
@@ -5944,15 +6007,25 @@ function draw() {
   for (let i = booms.length - 1; i >= 0; i--) {
     const B = booms[i], BR = B.r, k = (now - B.t0) / 0.5;
     if (k >= 1) { booms.splice(i, 1); continue; }
-    ctx.fillStyle = `rgba(255,220,120,${0.85 * (1 - k)})`; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.3 + k * BR * 1.3, 0, 7); ctx.fill();
-    ctx.strokeStyle = `rgba(255,140,40,${1 - k})`; ctx.lineWidth = 6 * (1 - k) + 1; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.4 + k * BR * 1.6, 0, 7); ctx.stroke();
+    ctx.fillStyle = `rgba(255,220,120,${0.85 * (1 - k)})`; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.3 + k * BR * 0.9, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(255,140,40,${1 - k})`; ctx.lineWidth = (4 + (B.T || 0) * 1.5) * (1 - k) + 1; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.4 + k * BR * 1.1, 0, 7); ctx.stroke();
+    if (B.T >= 2) { ctx.fillStyle = `rgba(255,255,235,${0.9 * (1 - k) ** 2})`; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.35 * (1 - k * 0.5), 0, 7); ctx.fill(); } // a white-hot core from the keg up
+    if (B.T >= 3) { ctx.strokeStyle = `rgba(90,80,70,${0.5 * (1 - k)})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(B.x, B.y, BR * 0.6 + k * BR * 1.5, 0, 7); ctx.stroke(); } // and a ring of smoke
   }
-  for (const s of dynas) { // dynamite in the air: a red stick tumbling end over end, fuse sparking
+  for (const s of dynas) { // a charge in the air, tumbling end over end, fuse sparking
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.t * 14); ctx.scale(s.sz, s.sz);
-    ctx.fillStyle = '#d5352b'; ctx.beginPath(); ctx.roundRect(-7, -2.5, 14, 5, 2); ctx.fill();
-    ctx.fillStyle = '#8f1f18'; ctx.fillRect(-2, -2.5, 1.5, 5); ctx.fillRect(2, -2.5, 1.5, 5);
-    ctx.fillStyle = Math.sin(now * 40) > 0 ? '#fff3a0' : '#ff9a3c'; ctx.beginPath(); ctx.arc(8.5, 0, 2.6, 0, 7); ctx.fill();
+    drawCharge(s.T || 0, s.x);
     ctx.restore();
+  }
+  { // the block the demolition crew is working: a reticle on its top
+    const f = !herding() && !napDam && state.fam.demo > 0 ? demoFocus() : null;
+    if (f) {
+      const y = f.y - (cliffLv(f.cx, f.cy) + 1) * CLIFF_H, p = 1 + 0.12 * Math.sin(now * 6), r = 17 * p;
+      ctx.save(); ctx.strokeStyle = 'rgba(255,90,60,0.9)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(f.x, y, r, 0, 7); ctx.stroke();
+      ctx.beginPath(); for (const [dx, dy] of NEAR4) { ctx.moveTo(f.x + dx * (r - 5), y + dy * (r - 5)); ctx.lineTo(f.x + dx * (r + 6), y + dy * (r + 6)); } ctx.stroke();
+      ctx.restore();
+    }
   }
   for (const s of arrows) { // archers' shots in flight: a slung stone, or an arrow with a pale fletching
     if (s.stone) { ctx.fillStyle = '#8d8d95'; ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fill(); continue; }
@@ -6442,7 +6515,7 @@ window.__beaver = {
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
-  demoAI, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
+  demoAI, demoFocus, demoPick, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
   spawnMate, mateFar, MATE_RESPAWN, get mateDebt() { return mateDebt; }, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries
