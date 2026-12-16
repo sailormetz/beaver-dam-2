@@ -77,7 +77,7 @@ Three basic maturity tiers, each with its own base stats:
 | **Teen** (adolescent) | mid |
 | **Adult** (mature) | high |
 
-Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. **Growing up also costs lilies** (3 for a teen, 12 for an adult; see below): maturity was the cheapest lever in the game, since an adult chops like 13.5 kits, takes one place and cost nothing, and lilies make it the slow one. Special tiers will come from augmentation (a Berserker Beaver, for example).
+Each trades in for the next at **4:1**: 4 kits make 1 teen, 4 teens make 1 adult. **Growing up also costs wood and time** (the owner's: 1,000 wood for a teen, 5,000 for an adult, flat, and 6 minutes, one day and night, in the dam's lily pond before the grown beaver is ready): maturity was the cheapest lever in the game, since an adult takes one place and cost nothing. It cost lilies for a while (3 and 12, picked by foragers); the owner didn't like foraging and took lilies and foragers out. Special tiers will come from augmentation (a Berserker Beaver, for example).
 
 Moving the whole family up the maturity tiers is the intended long game: as breeding gets faster, teens and adults get easier to make, and more tiers will be added above adult.
 
@@ -95,7 +95,7 @@ More ways will come, needing different resources and strategies. The basic ones:
 
 ## Resources
 
-**Lilies are the second resource, and they buy one thing: growing beavers up** (3 for a teen, 12 for an adult). They replaced fish and fisheries: beavers don't eat fish, and the owner wanted the resource gathered by beavers from day 1, not made by a building. Every dam has a lily pond, a reedy cove on the bank beside the dam's circle, with the lilies drawn as objects you can count. The mechanic has two sides on purpose (the owner's design). **The dam sets the supply**: a grow rate (a lily every 2 minutes at level 1, +10 an hour per level) and a pond size (3 at level 1, +1 per level; a full pond stops growing). **Foragers set the collection**: a fifth job that stays at its dam; a lily has 400 life and a kit takes 1 a second, a teen 3, an adult 5. One teen keeps up with one level 1 pond. The owner weighed a simpler version (forager spots that yield on a timer) and kept this one, for the lilies that wait in the pond. No upgrades for foragers yet; more lilies means bigger dams, more dams, or older foragers. ("Fish" was once also the word for population room; that is just population.)
+**Wood is the one resource.** Lilies were a second one for a while (picked by foragers at each dam's pond, spent only on growing beavers up); the owner found foraging didn't feel right and removed it, so growing up is bought with wood and time. The lily ponds stay as the place beavers grow up. (Before lilies there were fish and fisheries; "fish" was once also the word for population room, which is just population.)
 
 Wood is the primary resource. Loggers harvest it from trees, which come in types and levels that give more wood and take longer to fell. More resources come later (iron and ether, for rarer and stronger upgrades).
 
@@ -257,7 +257,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |
 | Stranded beavers | A first form, the owner's rescue event: every 4th day, as the sun goes down, 2 kits cry for help 100 m from the player, held by a wolf pack sized for that spot. Kill the pack before morning and the kits join as free kits; otherwise they're gone. | Only this one event: none found by exploring, no groups or other sizes, no other ways of helping, always kits. |
 | Population from dams, 1 a beaver | Built: 4, plus 4 for each dam built and 2 for each Grow at any dam. The home dam's Grows cost 50 and triple; a new dam costs 2,000 and doubles, and its Grows start at half its price and rise 1.5×. A new game starts with no beavers. (It was 2 + 6 a level from 63 wood, and a player had 15 workers in 5 minutes.) | Still to be judged in play. |
-| Wood, then more resources | Wood, and lilies picked by foragers at each dam's pond (only for growing beavers up). | Iron and ether, later. |
+| Wood, then more resources | Wood alone (lilies and foragers were tried and removed). | Iron and ether, later. |
 | Dam does seven things | Built, and a dam level also multiplies the wood deposited there. Only nurseries are tied to a dam's zone; canals go anywhere that touches water, and a new dam must sit on a canal. | Build zone for other buildings. |
 | Canals are roads with a speed boost | Canals are water: everyone swims 60% faster in any water, and wolves slow down. Dug with a round brush centred on the player (2 to 3 cells wide) and drawn as smooth curves; no upgrades. | Upgrades. (Haulers already take canals and other water home when it's quicker than walking.) |
 | Watch towers | Not built. | All of it. |
