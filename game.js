@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797393235;
+const BUILD = 1797394037;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -802,7 +802,7 @@ let shake = 0, now = 0;
 const field = { load: 0, cap: 0 }; // everything being carried right now, and how much could be (the HUD 🧺 bar)
 
 // ---------- wasps ----------
-const MAX_HP = 100, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10, NEST_CHANCE = 0.025;
+const MAX_HP = 100, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10;
 
 // ---------- day / night + wolves ----------
 // Three minutes of day and three of night (the owner's numbers; it was 2 and 1). The night is long on purpose: it is
@@ -987,6 +987,18 @@ function refreshWhere() {
 // do: a level starts at its THREAT knob (GRAY, WHITE) and takes a growing share over the next RAMP points, the
 // toughest first, while the count goes on rising too. KIND_AT[k] names level k's knob.
 const KIND_X = 1.5, KIND_AT = [null, 'GRAY', 'WHITE'], kindX = k => Math.pow(KIND_X, k);
+// ---------- enemy density ----------
+// How thick an enemy that lives in one place is (a den, a nest, a territory, a camp), on one shared scale of five
+// levels, each twice the last (the owner's idea; my numbers): 1 rare, 2 uncommon, 3 common, 4 frequent,
+// 5 everywhere, DENSITY_KM2 of them a square km (one every 290 / 200 / 140 / 100 / 70 m or so). Each such enemy
+// has one level, and it is FLAT: the same at every distance (the owner's rule). Threat sends bigger groups and
+// tougher kinds, never more places; an enemy may still start at some threat (hunters at threat 2), which is a gate,
+// not a density. Night waves (wolf packs, zombie hordes) come at a time, not from a place, and aren't on this scale.
+// An event that wants more of something adds levels (DENSITY_KM2 has room above 5).
+// Each spawner places at most one per chunk of `cells` × `cells` cells and uses densityChance for that chunk.
+const DENSITY_KM2 = [0, 12.5, 25, 50, 100, 200, 400, 800];
+const densityChance = (level, cells) => Math.min(1, DENSITY_KM2[level] * Math.pow(cells * M_PER_CELL / 1000, 2));
+const DENSITY = { hunter: 1, eagle: 2, snake: 3, wasp: 5 }; // each enemy's level (my first cut, from the owner's go-ahead)
 // the share of each level at this threat, weakest first (they add up to 1)
 function kindShares(th) {
   const out = KIND_AT.map(() => 0); let left = 1;
@@ -1018,7 +1030,26 @@ const EAGLE_KINDS = [
 const wasps = [];
 const nestPopped = new Set();
 let hurtT = -9, invulnUntil = 0;
-const hasNest = t => t.t > 0 && hash(t.cx, t.cy, 30) < NEST_CHANCE && !nestPopped.has(t.key) && state.ventured;
+// Wasp nests are on the density scale (DENSITY.wasp): at most one per NEST_CHUNK × NEST_CHUNK cells, in the first
+// tree of that chunk that isn't a sapling, in an order the chunk's hash picks; a chunk of saplings has none, so the
+// sapling woods round home have fewer. It goes by the world's trees as generated, so felling one doesn't move it.
+const NEST_CHUNK = 8, nestMemo = new Map();
+function nestCell(kx, ky) {
+  const mk = kx * 100003 + ky;
+  if (nestMemo.has(mk)) return nestMemo.get(mk);
+  let key = null;
+  if (hash(kx, ky, 31) < densityChance(DENSITY.wasp, NEST_CHUNK)) {
+    const o = Math.floor(hash(kx, ky, 32) * NEST_CHUNK * NEST_CHUNK);
+    for (let i = 0; i < NEST_CHUNK * NEST_CHUNK && !key; i++) {
+      const j = (o + i * 37) % (NEST_CHUNK * NEST_CHUNK), cx = kx * NEST_CHUNK + j % NEST_CHUNK, cy = ky * NEST_CHUNK + Math.floor(j / NEST_CHUNK);
+      if (hash(cx, cy, 1) <= TREE_DENSITY && treeKind(cx, cy) > 0 && !isWater(cx, cy) && !isCliff(cx, cy)) key = cx + ',' + cy;
+    }
+  }
+  if (nestMemo.size > 20000) nestMemo.clear();
+  nestMemo.set(mk, key);
+  return key;
+}
+const hasNest = t => t.t > 0 && state.ventured && !nestPopped.has(t.key) && nestCell(Math.floor(t.cx / NEST_CHUNK), Math.floor(t.cy / NEST_CHUNK)) === t.key;
 
 // ---------- save (browser cookies) ----------
 const COOKIE_AGE = 60 * 60 * 24 * 365 * 2; // 2 years
@@ -2329,19 +2360,14 @@ function killKit(b) {
 }
 
 // ---------- eagles ----------
-// Territories sit on a coarse grid (one possible eagle per 20×20 cells), none near the home dam,
-// getting more common the farther out you go.
-// How thick eagles are, as a share of the old curve (the owner's: about 70 a km² in threat 1, where the old curve
-// gave 90, and the same share everywhere else). It moves the territories that exist, not their kinds.
-const EAGLE_DENSITY = 0.78;
+// Territories sit on a coarse grid (one possible eagle per 20×20 cells), none near the home dam, as thick everywhere
+// as DENSITY.eagle says (they used to get more common farther out).
 function eagleTerritory(kx, ky) {
   const cx = kx * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 71) * (EAGLE_CHUNK - 6));
   const cy = ky * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 72) * (EAGLE_CHUNK - 6));
   const d = Math.hypot(cx, cy);
   if (d < PEACE_EAGLE) return null;
-  // the chance of a territory in this chunk: rising from 0.2 to a cap of 0.6 by about threat 3, all × EAGLE_DENSITY
-  const chance = EAGLE_DENSITY * Math.min(0.6, 0.2 + (d - PEACE_EAGLE) / 150 * 0.4);
-  if (hash(kx, ky, 70) > chance) return null;
+  if (hash(kx, ky, 70) > densityChance(DENSITY.eagle, EAGLE_CHUNK)) return null; // flat: see enemy density
   // its level, fixed for this territory: a roll against the levels' shares at the land's threat here
   const sh = kindShares(landThreat(cx, cy)), roll = hash(kx, ky, 73);
   const k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
@@ -2434,14 +2460,14 @@ function hitEagle(e, amt) {
 // for every 2 points of threat after (snakeGroup: 2, 3, 3, 4, 4 … 7 at threat 10), on the same three levels as
 // every enemy: green, blue, red, each KIND_X (1.5×) the last in health and damage (green 100 / 10, blue 150 / 15,
 // red 225 / 22.5), mixed by the threat at the den the way wolf packs are (wolfMix: blue from threat 2, red from 5).
-// Dens sit on a grid like eagle territories: one possible den per SNAKE_CHUNK × SNAKE_CHUNK cells, SNAKE_DENSITY of
-// them used, the same everywhere (my numbers: about 55 dens a km², one every 135 m or so). A den's snakes come out
+// Dens sit on a grid like eagle territories: one possible den per SNAKE_CHUNK × SNAKE_CHUNK cells, as thick as
+// DENSITY.snake says, the same everywhere (see enemy density). A den's snakes come out
 // when you're near (the 3×3 chunks round you), off screen; they lie coiled round it until a beaver comes within
 // SNAKE_AGGRO, then lock onto it (rule 1 of targeting, see hitFoe) and slither after it at SNAKE_SPEED (slower than
 // any beaver, so you can outrun them), letting go past SNAKE_LEASH from their den. Kill a den's last snake and it
 // stays empty for SNAKE_RESPAWN seconds; a den you leave half-killed fills up again once you're far away.
 const SNAKE_HP = 100, SNAKE_DMG = 10, SNAKE_BITE_CD = ATK_CD, SNAKE_SPEED = 120;
-const SNAKE_CHUNK = 20, SNAKE_DENSITY = 0.2, SNAKE_AGGRO = 170, SNAKE_LEASH = 420, SNAKE_RESPAWN = 240, SNAKE_PER = 0.5;
+const SNAKE_CHUNK = 20, SNAKE_AGGRO = 170, SNAKE_LEASH = 420, SNAKE_RESPAWN = 240, SNAKE_PER = 0.5;
 const snakeGroup = th => Math.round(1.5 + SNAKE_PER * th); // 2 in threat 1, +1 for every 2 points
 const SNAKE_KINDS = [
   { nm: 'Green snake', sc: 1,   body: '#4f9a3a', belly: '#c9e39a', dark: '#2f6a22', hurt: '#f0e8c0' },
@@ -2451,11 +2477,13 @@ const SNAKE_KINDS = [
 const snakes = [];
 const deadDens = new Map(); // den key -> when its last snake died
 function snakeDen(kx, ky) {
-  if (hash(kx, ky, 90) > SNAKE_DENSITY) return null;
-  const cx = kx * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 91) * (SNAKE_CHUNK - 6));
-  const cy = ky * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 92) * (SNAKE_CHUNK - 6));
-  if (isCliff(cx, cy) || isWater(cx, cy)) return null;
-  return { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+  if (hash(kx, ky, 90) > densityChance(DENSITY.snake, SNAKE_CHUNK)) return null;
+  for (let i = 0; i < 4; i++) { // a few places to try, so cliffs and water don't thin them out
+    const cx = kx * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 91 + 10 * i) * (SNAKE_CHUNK - 6));
+    const cy = ky * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 92 + 10 * i) * (SNAKE_CHUNK - 6));
+    if (!isCliff(cx, cy) && !isWater(cx, cy)) return { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+  }
+  return null;
 }
 let snakeScanT = 0;
 function updateSnakes(dt) {
@@ -2566,11 +2594,12 @@ function rawCamp(kx, ky) {
   const mk = kx * 100003 + ky;
   if (campMemo.has(mk)) return campMemo.get(mk);
   let c = null;
-  const cx = kx * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 81) * (HUNTER_CHUNK - 8));
-  const cy = ky * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 82) * (HUNTER_CHUNK - 8));
-  const d = Math.hypot(cx, cy);
-  if (d >= HUNTER_MIN_D && hash(kx, ky, 80) < Math.min(0.55, 0.18 + (d - HUNTER_MIN_D) / 200 * 0.37) && Math.abs(cx - riverXf(cy)) >= 5 && campFits(cx, cy))
-    c = { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+  if (hash(kx, ky, 80) < densityChance(DENSITY.hunter, HUNTER_CHUNK)) for (let i = 0; i < 4 && !c; i++) { // flat (see enemy density); a few places to try
+    const cx = kx * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 81 + 10 * i) * (HUNTER_CHUNK - 8));
+    const cy = ky * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 82 + 10 * i) * (HUNTER_CHUNK - 8));
+    if (Math.hypot(cx, cy) >= HUNTER_MIN_D && Math.abs(cx - riverXf(cy)) >= 5 && campFits(cx, cy))
+      c = { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+  }
   if (campMemo.size > 4000) campMemo.clear();
   campMemo.set(mk, c);
   return c;
@@ -5270,7 +5299,7 @@ window.__beaver = {
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; },
   // the world: trees, terrain, paths, wasp nests
-  TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, wasps,
+  TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, nestCell, wasps, DENSITY, DENSITY_KM2, densityChance,
   // upgrades
   HEART_TIERS, maxHp, heartCost, TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
   chopHand, kitCap, kitDmg, capOf, maxHpOf,
