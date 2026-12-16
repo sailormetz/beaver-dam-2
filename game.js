@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797399130;
+const BUILD = 1797402217;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -329,12 +329,13 @@ const STANCES = [
 ];
 const herding = () => state.stance !== 'natural';  // workers hold formation instead of working
 const noFight = () => state.stance === 'retreat';  // fighters hold formation instead of fighting
-// The herd: a block of rows straight behind you. First row HERD_R0 behind, rows and files HERD_GAP apart (for kits;
-// bigger for teens and adults), 1 to HERD_WIDE abreast. It was a tight fan in FRONT of you; the owner asked for it
-// behind and tighter, so the crew follows your path past obstacles instead of being pushed into them.
-const HERD_R0 = 38, HERD_GAP = 26, HERD_WIDE = 6;
-let herdBack = 0; // how far behind you the herd's last row is (0 when nobody is herded): the fighters wrap round the herd (escortSpot)
-let herdFront = 0, herdHalf = 0; // how far behind you its first row is, and half its width
+// The herd (Defensive and Retreat): tight arcs of workers behind you, centred on you. First arc HERD_R0 from you,
+// arcs and neighbours HERD_GAP apart (for kits; bigger for teens and adults), each arc reaching HERD_WRAP radians to
+// each side of straight back, so it stops short of your shoulders (the owner's: "tight arches around the player,
+// but not equal to the shoulder"). The nearest arc fills first; one that isn't full stays shoulder to shoulder and
+// centred behind you. (It was a square block of rows behind you, and before that a tight fan in FRONT of you.)
+const HERD_R0 = 38, HERD_GAP = 26, HERD_WRAP = 1.22;
+let herdBack = 0; // how far behind you the herd's last arc is (0 when nobody is herded): demolition beavers tuck in behind it (escortSpot)
 function setStance(id) {
   const m = STANCES.find(x => x.id === id);
   if (!m) return;
@@ -403,14 +404,16 @@ function workFan(dt) {
   let i = 0, k = 0, r = FAN_R0;
   herdBack = 0;
   if (herding() && ws.length) {
-    herdFront = HERD_R0 * sz; herdHalf = 0;
-    // herding (Defensive or Retreat): a tight block straight behind you, sized to the biggest worker, all facing your way
-    const g = HERD_GAP * sz, wide = Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(ws.length * 0.7)))), ca = Math.cos(fanA), sa = Math.sin(fanA);
-    for (; i < ws.length; i++) {
-      const row = Math.floor(i / wide), inRow = Math.min(wide, ws.length - row * wide), back = HERD_R0 * sz + row * g, side = (i % wide - (inRow - 1) / 2) * g;
-      at.set(ws[i], i);
-      pts.push({ x: player.x - ca * back - sa * side, y: player.y - sa * back + ca * side, da: 0 });
-      herdBack = back; herdHalf = Math.max(herdHalf, Math.abs(side));
+    // herding (Defensive or Retreat): tight arcs behind you, sized to the biggest worker, all facing your way
+    const g = HERD_GAP * sz;
+    for (let j = 0, left = ws.length; left > 0; j++) {
+      const rr = HERD_R0 * sz + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), left);
+      for (let q = 0; q < m; q++, i++) {
+        const a = fanA + Math.PI + (q - (m - 1) / 2) * g / rr;
+        at.set(ws[i], i);
+        pts.push({ x: player.x + Math.cos(a) * rr, y: player.y + Math.sin(a) * rr, da: 0 });
+      }
+      left -= m; herdBack = rr;
     }
     r = herdBack;
   }
@@ -2762,6 +2765,7 @@ function updateHunters(dt) {
   }
 }
 
+const FRONT_R0 = 1.8, FRONT_FAN = 1.3; // Defensive and Retreat: the fighters' first arc is this many gaps ahead of you, and each arc reaches this many radians to each side
 const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: first rank this far behind you, ranks and files this far apart
 // How far past the edge of the screen a warrior will follow a foe (the owner's number). Archers stand and shoot,
 // so they have no such limit.
@@ -2829,23 +2833,30 @@ function escortSpot(b) {
     if (o === b) found = true; else if (g === gi && (a < age || (a === age && !found))) k++;
   }
   if (!found) k = 0;
-  // DEFENSIVE AND RETREAT WITH WORKERS HERDED (the owner's): the fighters wrap round the herd's two sides and its
-  // back, a U open toward you, instead of standing in ranks behind it. Rings of the U are a gap apart; the outermost
-  // fills first, so warriors stand outside, then archers, then demolition beavers; within a ring places are taken
-  // from the middle of the back outward, alternating sides, and the last ring's few are spread evenly along it.
-  if (herdBack) {
-    const gap = ESCORT_GAP * AGE_SC[big], n = len[0] + len[1] + len[2], ha = heading();
-    let idx = k; for (let i = 0; i < gi; i++) idx += len[i];
-    const U = j => { const pad = gap * (0.9 + j), sl = herdBack - herdFront + pad, bl = 2 * (herdHalf + pad), L = 2 * sl + bl; return { pad, sl, bl, L, cap: Math.max(1, Math.floor(L / gap) + 1) }; };
-    let R = 1, tot = U(0).cap; while (tot < n && R < 12) tot += U(R++).cap;
-    let j = R - 1, m = 0; // the ring this one is in (outermost first), and how many stand in it
-    for (let left = n, i2 = idx; j >= 0; j--) { m = Math.min(U(j).cap, left); if (i2 < m) { idx = i2; break; } i2 -= m; left -= m; }
-    if (j < 0) { j = 0; m = 1; idx = 0; }
-    const u = U(j), mid = (m - 1) / 2, slot = Math.max(0, Math.min(m - 1, Math.round(mid + (idx % 2 ? 1 : -1) * Math.ceil(idx / 2) - (m % 2 ? 0 : 0.5))));
-    const d = m === 1 ? u.L / 2 : slot * u.L / (m - 1), hw = herdHalf + u.pad;
-    const side = d < u.sl ? -hw : d < u.sl + u.bl ? -hw + (d - u.sl) : hw;
-    const back = d < u.sl ? herdFront + d : d < u.sl + u.bl ? herdBack + u.pad : herdBack + u.pad - (d - u.sl - u.bl);
-    return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
+  // DEFENSIVE AND RETREAT (the owner's formation): the fighters fan out IN FRONT of you, in arcs centred on the way
+  // you walk, shoulder to shoulder, each arc reaching FRONT_FAN radians to each side. Archers take the arcs nearest
+  // you and warriors the arcs beyond them, so warriors are the leading edge. The archers' first arc is the one right
+  // behind the warriors, and a new archer arc forms behind it, nearer you (the owner's rule); a new warrior arc forms
+  // farther out. Demolition beavers, who can't fight, tuck in an arc behind the workers. Within an arc places are
+  // taken from its middle outward, alternating sides.
+  if (herding()) {
+    const gap = ESCORT_GAP * AGE_SC[big], ha = heading();
+    // the arcs m of them need from r0 out, as [radius, how many it holds]
+    const arcsFor = (m, r0, half) => { const rs = []; for (let r = r0, left = m; left > 0; r += gap) { const cap = Math.max(1, Math.floor(2 * half * r / gap) + 1); rs.push([r, cap]); left -= cap; } return rs; };
+    const seat = (rs, m, i) => { // the i-th of m, filling rs in order: [radius, angle off the middle]
+      for (const [r, cap] of rs) {
+        const c = Math.min(cap, m);
+        if (i < c) return [r, (i % 2 ? 1 : -1) * (c % 2 ? Math.ceil(i / 2) : Math.floor(i / 2) + 0.5) * gap / r];
+        i -= c; m -= c;
+      }
+      return [rs.length ? rs[0][0] : FRONT_R0 * gap, 0];
+    };
+    const arch = arcsFor(len[1], FRONT_R0 * gap, FRONT_FAN);
+    let r, a, dir = ha;
+    if (gi === 1) [r, a] = seat(arch.slice().reverse(), len[1], k);                                   // archers: the outermost of their arcs first
+    else if (gi === 0) [r, a] = seat(arcsFor(len[0], (FRONT_R0 + arch.length) * gap, FRONT_FAN), len[0], k); // warriors: beyond the archers
+    else { [r, a] = seat(arcsFor(len[2], (herdBack || gap) + gap, HERD_WRAP), len[2], k); dir = ha + Math.PI; }
+    return [player.x + Math.cos(dir + a) * r, player.y + Math.sin(dir + a) * r, ha];
   }
   const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt((len[0] + len[1] + len[2]) * 1.5))));
   const r = Math.floor(k / wide);
