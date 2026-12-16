@@ -2188,7 +2188,7 @@ function spawnPack() {
   const mix = wolfMix(n, th); let top = 0;
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     top = k;
-    newWolf(k, cx + (Math.random() - .5) * 90, cy + (Math.random() - .5) * 90, (Math.random(), Math.random() * 7));
+    newWolf(k, cx + (Math.random() - .5) * 90, cy + (Math.random() - .5) * 90, Math.random() * 7);
   }
   if (top > 0) floatText(player.x, player.y - 112, WOLF_KINDS[top].nm + 's!', '#ffd0a0', 18);
   floatText(player.x, player.y - 80, '🐺 AWOOOOO!', '#c9d6ff', 26);
