@@ -2761,21 +2761,24 @@ function archerAI(b, dt) {
 const DEMO_RANGE = 120, DEMO_CD = 3, DEMO_SEEK = 190, DEMO_FLY = 0.55;
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
+const doomed = key => (cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= CLIFF_HP; // as good as gone: the damage it has taken and what's in the air will open it
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 function demoPick(b) {
   const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL);
-  const ha = fanA === null ? player.a : fanA, ca = Math.cos(ha), sa = Math.sin(ha);
+  const ha = heading(), ca = Math.cos(ha), sa = Math.sin(ha);
   let best = null, bs = 1e9;
   for (let cx = pcx - R; cx <= pcx + R; cx++) for (let cy = pcy - R; cy <= pcy + R; cy++) {
     if (!isCliff(cx, cy)) continue;
     const key = cx + ',' + cy, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, dp = Math.hypot(x - player.x, y - player.y);
     if (dp > DEMO_SEEK || (b.skip && b.skip.has(key)) || !inZone(x, y)) continue;         // (nor a block beyond the safe zone's edge)
     if (player.moving && (x - player.x) * ca + (y - player.y) * sa < 0) continue;            // walking: only what's ahead
-    if ((cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= CLIFF_HP) continue;          // as good as gone
+    if (doomed(key)) continue;
     // somewhere to stand: the open cell beside it that's nearest this beaver (none = it's buried inside the cliff)
     let sx = 0, sy = 0, sd = 1e9;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (isCliff(cx + dx, cy + dy) || !inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL)) continue;
-      const ox = (cx + dx + 0.5) * CELL, oy = (cy + dy + 0.5) * CELL, d = Math.hypot(ox - b.x, oy - b.y);
+    for (const [dx, dy] of SIDES) {
+      const ox = (cx + dx + 0.5) * CELL, oy = (cy + dy + 0.5) * CELL;
+      if (isCliff(cx + dx, cy + dy) || !inZone(ox, oy)) continue;
+      const d = Math.hypot(ox - b.x, oy - b.y);
       if (d < sd) { sd = d; sx = ox; sy = oy; }
     }
     if (sd > 1e8) continue;
@@ -2786,13 +2789,13 @@ function demoPick(b) {
 }
 function demoAI(b, dt) {
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
+  const held = herding(), ha = heading();
   let t = b.rockT;
-  if (herding()) t = b.rockT = null;
-  const ha0 = fanA === null ? player.a : fanA;
+  if (held) t = b.rockT = null;
   if (t && (!isCliff(t.cx, t.cy) || Math.hypot(t.x - player.x, t.y - player.y) > DEMO_SEEK + 70
-      || (player.moving && (t.x - player.x) * Math.cos(ha0) + (t.y - player.y) * Math.sin(ha0) < -60)
-      || (cliffDmg.get(t.key) || 0) + (blastPend.get(t.key) || 0) >= CLIFF_HP)) t = b.rockT = null; // gone, left behind, walked past, or already dealt with
-  if (!t && !herding() && (b.pickT = (b.pickT || 0) - dt) <= 0) {
+      || (player.moving && (t.x - player.x) * Math.cos(ha) + (t.y - player.y) * Math.sin(ha) < -60)
+      || doomed(t.key))) t = b.rockT = null; // gone, left behind, walked past, or already dealt with
+  if (!t && !held && (b.pickT = (b.pickT || 0) - dt) <= 0) {
     b.pickT = 0.3 + Math.random() * 0.2;
     if (b.skip && b.skip.size > 40) b.skip.clear();
     t = b.rockT = demoPick(b);
@@ -2889,7 +2892,7 @@ const AGGRO_T = 4;
 // air: an arrow can hit an eagle at any height
 function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
-  if (from && from !== player && buddies.includes(from) && !inSafeZone(from.x, from.y) && !wasps.includes(f)) {
+  if (buddies.includes(from) && !inSafeZone(from.x, from.y) && !wasps.includes(f)) {
     const war = from.job === 'warrior';
     if (war || !(f.aggroT > now)) {
       const gator = beasts.includes(f) && f.kind === 'gator', hunter = hunters.includes(f);
@@ -2903,7 +2906,7 @@ function hitFoe(f, amt, from, air) {
   }
   if (zombies.includes(f)) hitZombie(f, amt);
   else if (wolves.includes(f)) hitWolf(f, amt);
-  else if (hunters.includes(f)) hitHunter(f, amt, from && from !== f ? from : player);
+  else if (hunters.includes(f)) hitHunter(f, amt, from || player);
   else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt);
   else if (beasts.includes(f)) hitBeast(f, amt, from);
   else if (wasps.includes(f)) splat(f);
