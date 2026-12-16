@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797398901;
+const BUILD = 1797399130;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -333,7 +333,8 @@ const noFight = () => state.stance === 'retreat';  // fighters hold formation in
 // bigger for teens and adults), 1 to HERD_WIDE abreast. It was a tight fan in FRONT of you; the owner asked for it
 // behind and tighter, so the crew follows your path past obstacles instead of being pushed into them.
 const HERD_R0 = 38, HERD_GAP = 26, HERD_WIDE = 6;
-let herdBack = 0; // how far behind you the herd's last row is (0 when nobody is herded): fighters' ranks start behind it
+let herdBack = 0; // how far behind you the herd's last row is (0 when nobody is herded): the fighters wrap round the herd (escortSpot)
+let herdFront = 0, herdHalf = 0; // how far behind you its first row is, and half its width
 function setStance(id) {
   const m = STANCES.find(x => x.id === id);
   if (!m) return;
@@ -402,13 +403,14 @@ function workFan(dt) {
   let i = 0, k = 0, r = FAN_R0;
   herdBack = 0;
   if (herding() && ws.length) {
+    herdFront = HERD_R0 * sz; herdHalf = 0;
     // herding (Defensive or Retreat): a tight block straight behind you, sized to the biggest worker, all facing your way
     const g = HERD_GAP * sz, wide = Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(ws.length * 0.7)))), ca = Math.cos(fanA), sa = Math.sin(fanA);
     for (; i < ws.length; i++) {
       const row = Math.floor(i / wide), inRow = Math.min(wide, ws.length - row * wide), back = HERD_R0 * sz + row * g, side = (i % wide - (inRow - 1) / 2) * g;
       at.set(ws[i], i);
       pts.push({ x: player.x - ca * back - sa * side, y: player.y - sa * back + ca * side, da: 0 });
-      herdBack = back;
+      herdBack = back; herdHalf = Math.max(herdHalf, Math.abs(side));
     }
     r = herdBack;
   }
@@ -2827,6 +2829,24 @@ function escortSpot(b) {
     if (o === b) found = true; else if (g === gi && (a < age || (a === age && !found))) k++;
   }
   if (!found) k = 0;
+  // DEFENSIVE AND RETREAT WITH WORKERS HERDED (the owner's): the fighters wrap round the herd's two sides and its
+  // back, a U open toward you, instead of standing in ranks behind it. Rings of the U are a gap apart; the outermost
+  // fills first, so warriors stand outside, then archers, then demolition beavers; within a ring places are taken
+  // from the middle of the back outward, alternating sides, and the last ring's few are spread evenly along it.
+  if (herdBack) {
+    const gap = ESCORT_GAP * AGE_SC[big], n = len[0] + len[1] + len[2], ha = heading();
+    let idx = k; for (let i = 0; i < gi; i++) idx += len[i];
+    const U = j => { const pad = gap * (0.9 + j), sl = herdBack - herdFront + pad, bl = 2 * (herdHalf + pad), L = 2 * sl + bl; return { pad, sl, bl, L, cap: Math.max(1, Math.floor(L / gap) + 1) }; };
+    let R = 1, tot = U(0).cap; while (tot < n && R < 12) tot += U(R++).cap;
+    let j = R - 1, m = 0; // the ring this one is in (outermost first), and how many stand in it
+    for (let left = n, i2 = idx; j >= 0; j--) { m = Math.min(U(j).cap, left); if (i2 < m) { idx = i2; break; } i2 -= m; left -= m; }
+    if (j < 0) { j = 0; m = 1; idx = 0; }
+    const u = U(j), mid = (m - 1) / 2, slot = Math.max(0, Math.min(m - 1, Math.round(mid + (idx % 2 ? 1 : -1) * Math.ceil(idx / 2) - (m % 2 ? 0 : 0.5))));
+    const d = m === 1 ? u.L / 2 : slot * u.L / (m - 1), hw = herdHalf + u.pad;
+    const side = d < u.sl ? -hw : d < u.sl + u.bl ? -hw + (d - u.sl) : hw;
+    const back = d < u.sl ? herdFront + d : d < u.sl + u.bl ? herdBack + u.pad : herdBack + u.pad - (d - u.sl - u.bl);
+    return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
+  }
   const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt((len[0] + len[1] + len[2]) * 1.5))));
   const r = Math.floor(k / wide);
   let row = r; for (let i = 0; i < gi; i++) row += Math.ceil(len[i] / wide); // each kind starts a new rank behind the last
