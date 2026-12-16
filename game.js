@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797384339;
+const BUILD = 1797385408;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2044,7 +2044,6 @@ document.getElementById('buildBtn').onclick = toggleBuild;
 $bCanal.onclick = () => setDigging(!digging);
 $bDam.onclick = placeOutpost;
 $bNursery.onclick = placeNursery;
-setBuild(getCookie('db2_build_open') === '1');
 function refreshBuild() {
   buildEl.classList.toggle('digging', digging);
   $digTag.textContent = digging ? '🌊 Digging' : '';
@@ -5136,6 +5135,11 @@ function frame(t) {
   drawJoystick();
   requestAnimationFrame(frame);
 }
+// The build menu reopens if it was open when the game was last saved. This runs here, after every `const` above
+// exists: opening it asks canalSpot() -> treeAt() -> campClearing(), which reads constants declared far below the
+// build section, and run from there it threw before the first frame whenever a tree cell was in reach of the player
+// (a green screen on every load until the cookie was cleared).
+setBuild(getCookie('db2_build_open') === '1');
 refreshUI();
 // a new game starts with no family at all: point the player at the first thing to do
 if (famSize() === 0 && !state.females.some(f => f.st !== 'wild')) setTimeout(() => { if (famSize() === 0) floatText(player.x, player.y - 70, '💕 Follow a pink arrow: find a female', '#ff9ecf', 17); }, 1500);
