@@ -40,11 +40,11 @@ The whole vision is in `DESIGN.md`. What matters most while coding:
 
 ## Files
 
-- `index.html`: all CSS, the HUD (day/night ring, stash, tree and family count, HP bar and the 🧺 field-load bar), the Family & Upgrades `#panel` (track cards are `.tCard`), the `#build` menu, the `#stanceBtn` strategy button (bottom centre), and the `#helpBtn` ? button (bottom right) that toggles the `#help` card. It loads `game.js?v=<timestamp>`, plus the `#mapBtn` dam button and `#map` overlay.
+- `index.html`: all CSS, the HUD (day/night ring, stash, tree and family count, HP bar and the 🧺 field-load bar), the Family & Upgrades `#panel` (track cards are `.tCard`), the `#build` menu, the `#stanceBtn` strategy button (bottom centre), and the `#helpBtn` ? button (bottom right) that toggles the `#help` card. Its last script is the loader that adds `game.js?v=<build>` and checks the build (see Deploying), plus the `#mapBtn` dam button and `#map` overlay.
 - `game.js`: the whole game in one IIFE (about 4,300 lines), plain Canvas 2D. There is no build step, framework or dependency.
 - `README.md`: player-facing mechanics as they are today. Keep it in step when gameplay changes.
 - `DESIGN.md`: the vision, the table of gaps between it and the build, and the open questions. When a change closes a gap or settles a question, update it in the same commit.
-- `scripts/pre-commit`: the cache-busting hook (see Deploying).
+- `scripts/pre-commit`: the hook that stamps the build number into `index.html` and `game.js` (see Deploying).
 
 ## Running and testing locally
 
@@ -60,7 +60,7 @@ The whole vision is in `DESIGN.md`. What matters most while coding:
 
 Run `git commit`, then `git push`. Pages updates in about a minute.
 
-- Pages serves files with `max-age=600`, so `index.html` loads `game.js?v=N`. The pre-commit hook bumps `N` to the current Unix time on every commit, so players get the new code right away.
+- **The page and the script check each other's build** (the fix for the owner's green screens of 2026-12-15). Pages serves files with `max-age=600`, and **its CDN ignores the query string**: a never-used `game.js?v=<random>` comes back `x-cache: HIT` with an `age`. So `?v=N` only gets past the phone's own cache, and for a while after a deploy a phone can be handed a new `index.html` with the old `game.js` or the reverse; it then keeps that pair for 10 minutes and replays it on every tab restore (only closing the tab and opening the game again cleared it). The pre-commit hook stamps one number into both files: `var V = N` in the loader at the bottom of `index.html` and `const BUILD = N` at the top of `game.js`. The loader sets `window.__pageV`, adds the script tag itself and, once it loads, compares `window.__build`; `game.js` returns before starting anything when `__pageV` is set and differs. On a mismatch the loader shows `#upd` ("Updating the game…", full screen) and reloads at a new address (`?u=<time>`, which skips the phone's cache; other settings in the address are kept and `u` is removed once it works), after 0.4s and then every 4s, counted in sessionStorage `db2_vtry`, up to 8 times; after that `__pageV` is 0 and whatever came runs. Tested with `BUILD` set wrong: the game doesn't start, the page reloads, and it starts by itself once the numbers match; with the count at 8 it runs anyway. **Don't go back to a plain `<script src>` tag, and keep `V` and `BUILD` on lines the hook's `sed` matches.** The hook `git add`s both files whole.
 - The hook isn't installed by cloning. Install it with:
 
   ```bash
@@ -68,7 +68,7 @@ Run `git commit`, then `git push`. Pages updates in about a minute.
   ```
 
 - To confirm a deploy, poll `curl -s "https://sailormetz.github.io/dam-beaver/game.js?v=$RANDOM" | grep -q "<new symbol>"`.
-- **Never take an element out of `index.html` that a deployed `game.js` reads** (and guard new lookups). For a few minutes after a push a phone can get the new `index.html` with the previous `game.js` (the CDN, or the phone's 10-minute cache), and the old script then dies on the missing element: on 2026-12-15 the commit that removed lilies also removed `#fishHud`; the old script's `refreshUI()` threw on it at the last line before the frame loop starts, so the owner got a green screen (the page background), a HUD stuck on its defaults and an empty light-green map. Reproduced with the old `game.js` and the new `index.html`; the new pair ran fine. So leave such an element in the page, hidden, for at least one later release, and remove the script's use of it first.
+- **Still, don't take an element out of `index.html` that an older `game.js` reads** (the build check above is the net; this is the belt): the lily removal first took out `#fishHud`, the old script's `refreshUI()` threw on it on the last line before the frame loop, and the owner got a green screen (the page background), a HUD on its defaults and an empty light-green map. Reproduced with the old `game.js` and the new `index.html`; the new pair ran fine. Leave such an element in the page, hidden, for a release.
 
 ## Saving
 

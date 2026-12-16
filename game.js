@@ -2,6 +2,15 @@
 (() => {
 'use strict';
 
+// The page and this script must be the same build. The site's CDN ignores the ?v= on game.js, so for a while after a
+// deploy a phone can be handed a new index.html with the old game.js (or the reverse), and it then keeps that pair:
+// a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
+// BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
+// loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
+const BUILD = 1797384339;
+window.__build = BUILD;
+if (window.__pageV && window.__pageV !== BUILD) return;
+
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;

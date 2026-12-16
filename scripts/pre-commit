@@ -1,5 +1,7 @@
 #!/bin/sh
-# Bump the cache-busting version on game.js so browsers fetch the new code after each deploy.
+# Stamp one build number into index.html (V, in its loader) and game.js (BUILD). The page and the script compare
+# them at start and reload when they differ (the CDN ignores ?v=, so a phone can get one new and one old).
 v=$(date +%s)
-sed -i '' -E "s/game\.js\?v=[0-9]+/game.js?v=$v/" index.html
-git add index.html
+sed -i '' -E "s/var V = [0-9]+,/var V = $v,/" index.html
+sed -i '' -E "s/^const BUILD = [0-9]+;/const BUILD = $v;/" game.js
+git add index.html game.js
