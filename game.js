@@ -4104,6 +4104,18 @@ function drawCliff(cx, cy) {
     ctx.beginPath(); ctx.ellipse(x + CELL * (0.3 + hash(cx, cy, 57) * 0.4), y + t + 4, 7, 3, 0, 0, 7); ctx.fill();
   }
 }
+// cracks and a little HP bar on a cliff block workers are chipping at
+function drawCliffDamage(cx, cy) {
+  const d = cliffDmg.get(cx + ',' + cy); if (!d) return;
+  const f = Math.min(1, d / CLIFF_HP), x = cx * CELL, y = cy * CELL;
+  ctx.fillStyle = `rgba(30,25,20,${0.35 * f})`; ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
+  ctx.strokeStyle = 'rgba(20,15,10,0.8)'; ctx.lineWidth = 2;
+  for (let i = 0; i < Math.ceil(f * 5); i++) {
+    const sx = x + CELL * (0.15 + hash(cx, cy, 60 + i) * 0.7), sy = y + CELL * (0.15 + hash(cx, cy, 70 + i) * 0.5);
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (hash(cx, cy, 80 + i) - 0.5) * 22, sy + 10); ctx.lineTo(sx + (hash(cx, cy, 85 + i) - 0.5) * 18, sy + 22); ctx.stroke();
+  }
+  hpBar(x + 8, y - 8, CELL - 16, 5, (CELL - 16) * (1 - f), '#ffb347', '#0009');
+}
 function drawWolf(w) {
   const K = WOLF_KINDS[w.k || 0];
   ctx.save();
@@ -4307,18 +4319,6 @@ function drawHunterSight() {
     ctx.beginPath(); ctx.moveTo(sh.x1, sh.y1); ctx.lineTo(sh.x2, sh.y2); ctx.stroke();
     ctx.fillStyle = `rgba(255,220,120,${f})`; ctx.beginPath(); ctx.arc(sh.x1, sh.y1, 9 * f + 3, 0, 7); ctx.fill();
   }
-}
-// cracks and a little HP bar on a cliff block workers are chipping at
-function drawCliffDamage(cx, cy) {
-  const d = cliffDmg.get(cx + ',' + cy); if (!d) return;
-  const f = Math.min(1, d / CLIFF_HP), x = cx * CELL, y = cy * CELL;
-  ctx.fillStyle = `rgba(30,25,20,${0.35 * f})`; ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
-  ctx.strokeStyle = 'rgba(20,15,10,0.8)'; ctx.lineWidth = 2;
-  for (let i = 0; i < Math.ceil(f * 5); i++) {
-    const sx = x + CELL * (0.15 + hash(cx, cy, 60 + i) * 0.7), sy = y + CELL * (0.15 + hash(cx, cy, 70 + i) * 0.5);
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (hash(cx, cy, 80 + i) - 0.5) * 22, sy + 10); ctx.lineTo(sx + (hash(cx, cy, 85 + i) - 0.5) * 18, sy + 22); ctx.stroke();
-  }
-  hpBar(x + 8, y - 8, CELL - 16, 5, (CELL - 16) * (1 - f), '#ffb347', '#0009');
 }
 function drawBeaver(b, scale, tint) {
   ctx.save();
