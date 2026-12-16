@@ -5153,7 +5153,48 @@ requestAnimationFrame(frame);
 // the strategy button (wired down here because refreshStance() reads `state`, which is declared after the strategy section)
 document.getElementById('stanceBtn').onclick = cycleStance;
 refreshStance();
-window.__beaver = { get wakeLock() { return wakeLock; }, startRescue, endRescue, get rescue() { return rescue; }, RESCUE_EVERY, RESCUE_AGGRO, damNames, damName, nameDam, inZone, holdKit, setDigging, canalArt, DIG_R, landThreat, zoneR, ventureForth, holdInZone, nestRoom, coveOf, inCove, ponds, pondOf, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, GROW_LILY, forageAI, updatePonds, NIGHT_WOOD, damGrowCost, damBuildCost, allDams, outpostCost, sleepNight, DAY_LEN, NIGHT_LEN, CYCLE, waterDist, haulRoute, CANAL_SEEK, CHASE_OFF, pickFoe, VW, VH, TIER_L, tierUpCost, fell, capOf, growUp, TYPES, treeKind, POP_BASE, POP_PER, popCap, TIER_R, WOOD_TIERS, TIER_N, THREAT, threatAt, threatCell, threatHere, WOLF_KINDS, wolfMix, spawnPack, spawnHorde, TREE_CREW, demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, AGE_SPD, AGE_HP, ageSpd, mateFar, setStance, cycleStance, STANCES, arrows, archerAI, bowDmg, garbHp, spearDmg, armorHp, jabDmg, growUp, ageN, AGE_X, GROW_N, capOf, maxHpOf, setAge: a => { selAge = a; refreshUI(); }, LITTER, birth, SPEED, KIT_SPEED, workFan, fan: () => ({ a: fanA }), PEACE_R, spawnPack, newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); }, TRACKS, TR, tierOf, stepOf, trackCost, trackMax, buyTrack, trackDesc, chopHand, armorHp, spearDmg, restAll, roleN, field, update, save, chewCliff, cliffDmg, openCliff, CLIFF_HP, foesNear, hitFoe, beasts, startStorm, endStorm, stormAt, stormCell, spawnBeast, fires, strikes, topples, windV, nurseries, nurserySpot, placeNursery, nurseryCost, damZone, isWater, campOver, campDebt: () => campDebt, foundCamp, razeCamp, zombies, spawnHorde, spawnZombie, jabDmg, setMap, mapCell, blasted, byState, nestHasRoom, hunters, camps, huntCamp, hitHunter, fireMusket, shots, findPath, clearLine, kitCap, kitDmg, eagles, eagleTerritory, canals, outposts, digCanal, placeOutpost, canalSpot, outpostSpot, damAt, assign, spawnMate, famSize, popCap, leavers, biome, terrain, isCliff, get napDam() { return napDam; }, state, player, buy, UPS, wasps, popNest, treeAt, hasNest, wolves, buddies, inSafeZone, hurtBeaver, killKit, graves,
+
+// ---------- debug hook ----------
+// Tests drive the game from the console through window.__beaver (see CLAUDE.md, Running and testing locally).
+window.__beaver = {
+  // the game itself
+  state, player, buddies, field, update, save, SPEED, KIT_SPEED, VW, VH,
   // run the game fast for `secs` seconds of game time (balance tests)
-  sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; } };
+  sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; },
+  // the world: trees, terrain, paths, wasp nests
+  TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, wasps,
+  // upgrades
+  TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
+  chopHand, kitCap, kitDmg, capOf, maxHpOf,
+  // the family: jobs, growing up, the fan, the nap, strategy
+  newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); },
+  assign, restAll, roleN, famSize, popCap, POP_BASE, POP_PER, hurtBeaver, killKit, graves,
+  growUp, ageN, setAge: a => { selAge = a; refreshUI(); }, ageSpd, AGE_X, AGE_HP, AGE_SPD, GROW_N, GROW_LILY,
+  workFan, fan: () => ({ a: fanA }), get napDam() { return napDam; }, setStance, cycleStance, STANCES,
+  // fighters
+  pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
+  // demolition and cliffs
+  demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, chewCliff, cliffDmg, openCliff, blasted,
+  // females and births
+  spawnMate, mateFar, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
+  // dams, canals, water routes, nurseries
+  allDams, outposts, damAt, damZone, inSafeZone, damGrowCost, damBuildCost, outpostCost, outpostSpot, placeOutpost, damNames, damName, nameDam,
+  canals, canalSpot, digCanal, setDigging, canalArt, DIG_R, CANAL_SEEK, waterDist, haulRoute,
+  nurseries, nurserySpot, placeNursery, nurseryCost,
+  // lily ponds and foragers
+  ponds, pondOf, coveOf, inCove, lilyC, lilyGrowT, pondSize, lilyRate, LILY_HP, FORAGE_DMG, forageAI, updatePonds,
+  // the safe zone and the threat curve
+  PEACE_R, zoneR, inZone, holdKit, holdInZone, ventureForth, THREAT, landThreat, threatAt, threatCell, threatHere,
+  // day and night
+  DAY_LEN, NIGHT_LEN, CYCLE, sleepNight,
+  // enemies
+  wolves, WOLF_KINDS, wolfMix, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
+  hunters, camps, shots, huntCamp, hitHunter, fireMusket, campOver, campDebt: () => campDebt, foundCamp, razeCamp,
+  // stranded beavers
+  startRescue, endRescue, get rescue() { return rescue; }, RESCUE_EVERY, RESCUE_AGGRO,
+  // weather
+  beasts, fires, strikes, topples, startStorm, endStorm, stormAt, stormCell, spawnBeast, windV,
+  // the map and the screen
+  setMap, mapCell, get wakeLock() { return wakeLock; },
+};
 })();
