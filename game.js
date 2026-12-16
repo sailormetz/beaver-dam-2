@@ -153,10 +153,15 @@ function coveOf(d) { // d: anything with cx, cy, lv (a dam from allDams(), an ou
   return c;
 }
 const HOME_CELL = { cx: 0, cy: 0, get lv() { return state.lv.dam; } };
-const inCoveCell = (cx, cy, d) => { const c = coveOf(d); return Math.hypot((cx + 0.5) * CELL - c.x, (cy + 0.5) * CELL - c.y) < c.r; };
-// no trees on the cove's bank either (a little past the water's edge)
-const coveClear = (cx, cy) => { const near = d => { const c = coveOf(d); return Math.hypot((cx + 0.5) * CELL - c.x, (cy + 0.5) * CELL - c.y) < c.r + 30; }; if (near(HOME_CELL)) return true; for (const o of outposts) if (near(o)) return true; return false; };
-const inCove = (d, x, y) => { const c = coveOf(d); return Math.hypot(x - c.x, y - c.y) < c.r; };
+const inCove = (d, x, y, pad = 0) => { const c = coveOf(d); return Math.hypot(x - c.x, y - c.y) < c.r + pad; }; // in dam d's cove, or within pad px of it
+const inCoveCell = (cx, cy, d) => inCove(d, (cx + 0.5) * CELL, (cy + 0.5) * CELL);
+// no trees on the cove's bank either (30px past the water's edge)
+function coveClear(cx, cy) {
+  const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
+  if (inCove(HOME_CELL, x, y, 30)) return true;
+  for (const o of outposts) if (inCove(o, x, y, 30)) return true;
+  return false;
+}
 const damKey = d => d.cx + ',' + d.cy;
 // Players can name their dams (the owner asked). Names live in db2_build.nm by damKey ('0,0' is home); a dam
 // with no name shows its old one ("Home" / "Dam 2"). DAM_NAME_MAX keeps labels short on a phone screen.
@@ -280,8 +285,10 @@ function haulRoute(b) {
   let best = Math.hypot(hd.x - b.x, hd.y - b.y) - 30, cell = null; // 30px in hand, so it doesn't flip between the two
   for (let dy = -CANAL_SEEK; dy <= CANAL_SEEK; dy++) for (let dx = -CANAL_SEEK; dx <= CANAL_SEEK; dx++) {
     const wd = m.get((cx + dx) + ',' + (cy + dy));
-    if (wd === undefined || !inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL)) continue; // (no water beyond the safe zone's edge while it stands)
-    const c = Math.hypot((cx + dx + 0.5) * CELL - b.x, (cy + dy + 0.5) * CELL - b.y) + wd * CELL / SWIM;
+    if (wd === undefined) continue;
+    const x = (cx + dx + 0.5) * CELL, y = (cy + dy + 0.5) * CELL;
+    if (!inZone(x, y)) continue; // (no water beyond the safe zone's edge while it stands)
+    const c = Math.hypot(x - b.x, y - b.y) + wd * CELL / SWIM;
     if (c < best) { best = c; cell = [cx + dx, cy + dy]; }
   }
   return cell;
@@ -325,10 +332,11 @@ const noFight = () => state.stance === 'retreat';  // fighters hold formation in
 const HERD_R0 = 38, HERD_GAP = 26, HERD_WIDE = 6;
 let herdBack = 0; // how far behind you the herd's last row is (0 when nobody is herded): fighters' ranks start behind it
 function setStance(id) {
-  if (!STANCES.some(m => m.id === id)) return;
+  const m = STANCES.find(x => x.id === id);
+  if (!m) return;
   state.stance = id;
   for (const b of buddies) { b.pickT = 0; if (id !== 'natural') { b.target = null; b.hauling = false; } }
-  floatText(player.x, player.y - 60, STANCES.find(m => m.id === id).say, id === 'natural' ? '#b6f0a0' : id === 'defensive' ? '#ffe08a' : '#ff9a8a', 17);
+  floatText(player.x, player.y - 60, m.say, id === 'natural' ? '#b6f0a0' : id === 'defensive' ? '#ffe08a' : '#ff9a8a', 17);
   refreshStance(); save();
 }
 const cycleStance = () => setStance(STANCES[(STANCES.findIndex(m => m.id === state.stance) + 1) % STANCES.length].id);
@@ -370,9 +378,8 @@ function treeSlot(b, t) {
   let best = -1, bd = 9;
   for (let i = 0; i < n; i++) {
     if (used.has(i)) continue;
-    const a = i / n * Math.PI * 2;
-    if (isCliff(Math.floor((t.x + Math.cos(a) * R) / CELL), Math.floor((t.y + Math.sin(a) * R) / CELL))) continue;
-    if (!inZone(t.x + Math.cos(a) * R, t.y + Math.sin(a) * R)) continue; // a place beyond the safe zone's edge
+    const a = i / n * Math.PI * 2, x = t.x + Math.cos(a) * R, y = t.y + Math.sin(a) * R;
+    if (isCliff(Math.floor(x / CELL), Math.floor(y / CELL)) || !inZone(x, y)) continue; // a place in a cliff, or beyond the safe zone's edge
     const d = Math.abs(angTo(a0, a));
     if (d < bd) { bd = d; best = i; }
   }
