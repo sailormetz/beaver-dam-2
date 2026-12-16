@@ -273,7 +273,7 @@ function waterDist() {
     const nq = [];
     for (const [cx, cy, ox, oy] of q) for (const [dx, dy] of NEAR4) {
       const x = cx + dx, y = cy + dy, k = x + ',' + y;
-      if (waterMap.has(k) || Math.abs(x - ox) > WATER_MAX || Math.abs(y - oy) > WATER_MAX || !isWater(x, y) || isCliff(x, y)) continue;
+      if (waterMap.has(k) || Math.abs(x - ox) > WATER_MAX || Math.abs(y - oy) > WATER_MAX || !isWater(x, y)) continue; // (a water cell is never a cliff: see terrain)
       waterMap.set(k, n); nq.push([x, y, ox, oy]);
     }
     q = nq;
