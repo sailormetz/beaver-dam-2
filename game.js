@@ -2263,7 +2263,7 @@ function biteBeaver(w, t) {
   w.biteCd = WOLF_BITE_CD; w.bite = 1; w.lungeT = 0;
   hurtBeaver(t, Math.round(WOLF_DMG * WOLF_KINDS[w.k || 0].dmg), w);
 }
-// src: whoever did it (not used now; callers still pass it)
+// src: whoever did it, when the caller says (a bite or a club: it makes a hit archer give ground, see archerAI).
 // A hit beaver's tail blinks red for HIT_T seconds, and each new hit restarts the count (b.hitT). The owner's: with a
 // long leash a worker can be bitten out of sight, so the blink is the alarm, and a worker that's been hit leaves
 // its tree and runs back to its place in the fan until the blinking stops (a hauling one keeps running to its dam).
@@ -2271,7 +2271,7 @@ const HIT_T = 5;
 function hurtBeaver(t, amt, src) {
   if (t === player) { hurtPlayer(amt); return; }
   t.hp -= amt;
-  t.hitT = HIT_T; // its tail blinks red, and a worker runs back to its place in the fan (every hit restarts it)
+  t.hitT = HIT_T;
   floatText(t.x, t.y - 26, '-' + amt, '#ff5a4a', 14);
   if (t.job === 'archer' && src) t.backT = ARCHER_BACK;
   if (t.hp <= 0) killKit(t);
@@ -2328,7 +2328,7 @@ function updateEagles(dt) {
   for (const e of eagles) {
     e.hurt = Math.max(0, e.hurt - dt); e.flap += dt; e.t += dt;
     // ONE DIVE EVERY EAGLE_EVERY (3) SECONDS, no exceptions (the owner's rule): e.cd is the time until the next dive may
-    // start. It is set when a dive lands or misses and runs down in every state, so a kill doesn't bring the next one sooner.
+    // start. It is set when a dive starts and runs down in every state, so a kill doesn't bring the next one sooner.
     e.cd -= dt;
     let gx, gy, sp = 170;
     if (e.target && (!targets.includes(e.target) || Math.hypot(e.target.x - e.hx, e.target.y - e.hy) > EAGLE_LEASH)) { e.target = null; e.st = 'circle'; }
@@ -2353,7 +2353,6 @@ function updateEagles(dt) {
         hurtBeaver(T, EAGLE_DMG);
         shake = Math.max(shake, 6);
         e.st = 'perch'; e.t = 0; e.vx *= 0.1; e.vy *= 0.1; // lands on its prey for a moment
-
       } else if (e.t > 1.4) { e.st = 'climb'; e.t = 0; }
     }
     if (e.st === 'perch') {
@@ -2401,20 +2400,18 @@ function hitWolf(w, amt, from) {
   if (!w.guard && !wolves.some(o => !o.leaving && !o.guard) && isNight()) floatText(player.x, player.y - 90, '🗡️ The pack is beaten!', '#fff3a0', 22);
 }
 
-// Warriors: hunt wolves near the family, swat wasps, otherwise escort the player.
-// first follower slot of fan row r (rows hold 5, 7, 9, ...)
 // ---------- hunters ----------
 // The hardest foes: humans with muskets, 2 per camp, far from home. They sit around their fire and
 // scan with a vision cone (drawn on the ground, so you can sneak around it). Spot a beaver and the
 // whole camp aims (a red danger lane narrows onto the target), locks 0.5s before firing (step out of the lane to dodge), fires
-// for 40 (a kit dies in 2 shots), reloads, chases a bit, then searches where they last saw you.
+// for 40, reloads, chases a bit, then searches where they last saw you.
 // Up close they aim faster and swing the musket butt at anything within reach, even while reloading.
 const HUNTER_HP = 420, MUSKET_DMG = 40, CLUB_DMG = 18, CLUB_CD = ATK_CD, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55, RELOAD_T = 2.6;
 // Aiming: AIM_T to fire (AIM_CLOSE within 120px). The last LOCK_T of it the aim is frozen, so that's your window to dodge.
 const AIM_T = 1.3, AIM_CLOSE = 0.8, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
 const HUNTER_CHUNK = 24, CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = Math.max(PEACE_HUNTER, THREAT.SAFE + THREAT.SPAN * Math.pow(THREAT.HUNTER, 1 / THREAT.CURVE) + 9); // cells: where threat reaches HUNTER, plus a hunter's sight
-const camps = [];   // { key, x, y, hunters: [], dead }
+const camps = [];   // { key, cx, cy, x, y, hunters: [] }
 const hunters = [];
 const shots = [];   // musket tracers
 // Camps are procedural (one possible camp per chunk), but the player changes them: a cleared camp is
@@ -2608,10 +2605,10 @@ function updateHunters(dt) {
 }
 
 const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: first rank this far behind you, ranks and files this far apart
-// The foe a fighter goes for, and what kind it is. swat: wasps count too (a warrior's job; arrows can't hit them).
 // How far past the edge of the screen a warrior will follow a foe (the owner's number). Archers stand and shoot,
 // so they have no such limit.
 const CHASE_OFF = 150;
+// The foe a fighter goes for, and what kind it is. swat: wasps count too, when there's nothing bigger.
 function pickFoe(b, swat) {
   let foe = null, kind = 'wolf', best = 520;
   // a warrior doesn't chase past CHASE_OFF px beyond the edge of the screen: it lets that foe go and comes back
@@ -2895,7 +2892,6 @@ function foesNear(x, y, r) {
   for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk') && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
   return out;
 }
-// air: an arrow can hit an eagle at any height
 // Targeting, kept simple (the owner's rules), the same for every enemy:
 //  1. An enemy locks onto the first beaver it picks and stays on it until that beaver dies or reaches a dam's ring
 //     (nobody re-picks the nearest every so often any more).
@@ -2908,6 +2904,7 @@ function foesNear(x, y, r) {
 // for every job now; the `down` code is still there behind this flag.
 const RETREAT_HURT = false;
 const AGGRO_T = 4;
+// air: an arrow can hit an eagle at any height
 function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
   if (from && from !== player && buddies.includes(from) && !inSafeZone(from.x, from.y) && !wasps.includes(f)) {
@@ -3014,9 +3011,9 @@ function updateZombies(dt) {
     const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1;
     const wob = Math.sin(now * 3 + z.lurch) * 0.5; // a drunken lurch
     const ux = dx / d * Math.cos(wob) - dy / d * Math.sin(wob), uy = dx / d * Math.sin(wob) + dy / d * Math.cos(wob);
-    // It stops once its prey is in reach. It used to need 26px, but warriors stand 38px out on their ring, and the
-    // ring is placed around the zombie: so it walked at its warrior for ever, the warrior backed off to keep its
-    // slot, and each such pair wandered off across the map (the owner saw the mob drift off screen).
+    // It stops once its prey is in reach. It used to need 26px, nearer than a warrior stands to its foe: so it
+    // walked at its warrior for ever, the warrior backed off, and each such pair wandered off across the map (the
+    // owner saw the mob drift off screen).
     const go = (z.target ? Math.hypot(z.target.x - z.x, z.target.y - z.y) > ZOMBIE_REACH - 8 : d > 8) ? sp : 0;
     z.vx += (ux * go + sx * 28 - z.vx) * Math.min(1, dt * 4); z.vy += (uy * go + sy * 28 - z.vy) * Math.min(1, dt * 4);
     const wade = inWaterAt(z.x, z.y) ? 0.5 : 1; // zombies can't swim
