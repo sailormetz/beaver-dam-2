@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797456971;
+const BUILD = 1797457204;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -4235,7 +4235,10 @@ function updateWolves(dt) {
     if (w.leaving) {
       const dx = w.x - player.x, dy = w.y - player.y, d = Math.hypot(dx, dy) || 1;
       tx = w.x + dx / d * 100; ty = w.y + dy / d * 100; sp = 200;
-      if (d > 950) { wolves.splice(i, 1); continue; }
+      // it fades out WOLF_GO seconds into the walk away, over WOLF_FADE (the owner's: a leaving wolf could get stuck
+      // on a cliff and walk into it for ever, since it only went once it was 950px from you)
+      w.leaveT = (w.leaveT || 0) + dt;
+      if (d > 950 || w.leaveT >= WOLF_GO + WOLF_FADE) { wolves.splice(i, 1); continue; }
     } else {
       // hunt the closest exposed beaver
       const g = w.guard; // a guard only goes for beavers near the stranded kits, and lets go past its leash
@@ -4942,6 +4945,8 @@ function drawSnake(s) {
   ctx.restore();
   foeBar(s, s.y - 26, 28, 4, '#ffb347');
 }
+const WOLF_GO = 2.5, WOLF_FADE = 1; // a leaving wolf: seconds of walking away before it starts to fade, and the fade
+const wolfFade = w => w.leaving ? Math.max(0, Math.min(1, (WOLF_GO + WOLF_FADE - (w.leaveT || 0)) / WOLF_FADE)) : 1;
 function drawWolf(w) {
   const K = WOLF_KINDS[w.k || 0];
   ctx.save();
@@ -5578,7 +5583,7 @@ function draw() {
     ctx.font = '900 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🆘', k.x, k.y - 26 - Math.abs(Math.sin(now * 4 + k.x)) * 4);
   } });
   for (const l of leavers) sprites.push({ y: l.y, f: () => { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - l.t / 4); drawBeaver(l, 0.85, '#a4683c'); ctx.restore(); } });
-  for (const w of wolves) sprites.push({ y: w.y, f: () => drawWolf(w) });
+  for (const w of wolves) sprites.push({ y: w.y, f: () => { ctx.globalAlpha = wolfFade(w); drawWolf(w); ctx.globalAlpha = 1; } });
   for (const n of snakes) if (Math.abs(n.x - player.x) < VW() / 2 + 80 && Math.abs(n.y - player.y) < VH() / 2 + 80) sprites.push({ y: n.y, f: () => drawSnake(n) });
   for (const n of wilds) if (Math.abs(n.x - player.x) < VW() / 2 + 110 && Math.abs(n.y - player.y) < VH() / 2 + 110) sprites.push({ y: n.y, f: () => drawWild(n) });
   for (const z of zombies) if (Math.abs(z.x - player.x) < VW() / 2 + 60 && Math.abs(z.y - player.y) < VH() / 2 + 60) sprites.push({ y: z.y, f: () => drawZombie(z) });
@@ -5822,7 +5827,7 @@ function drawNight(camX, camY) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(darkCv, 0, 0);
   ctx.restore();
-  for (const w of wolves) drawWolfEyes(w, dk);
+  for (const w of wolves) drawWolfEyes(w, dk * wolfFade(w));
   for (const z of zombies) if (z.rise >= 1 && !z.dust) { // red eyes glow in the dark
     const c = Math.cos(z.a), sn = Math.sin(z.a), hx = 15 * 0.95;
     for (const side of [-4.5, 4.5]) { const ex = z.x + c * (hx + 3) - sn * side, ey = z.y - 5 + sn * (hx + 3) + c * side; ctx.fillStyle = `rgba(255,60,40,${dk * 0.3})`; ctx.beginPath(); ctx.arc(ex, ey, 5, 0, 7); ctx.fill(); }
