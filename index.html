@@ -25,7 +25,6 @@
   #tally { font-size: 12px; font-weight: 800; opacity: .85; margin-top: 1px; }
   #trees { font-size: 14px; font-weight: 800; opacity: .95; margin-top: 2px; }
   .bar { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 13px; }
-  .bar:first-of-type { margin-top: 7px; }
   .track { width: 150px; height: 9px; background: #0006; border: 2px solid #3b2412; border-radius: 6px; overflow: hidden; }
   .fill { height: 100%; width: 0; transition: width .15s, background .3s; }
   #hpFill { background: #ff6b8a; width: 100%; }
@@ -83,8 +82,6 @@
   .kB.plus { background: #3f8f35; }
   .kB:disabled, .kAll:disabled { opacity: .35; cursor: default; }
   .kAll { width: 100%; min-height: 42px; margin-top: 8px; border: 2px solid #3b2412; border-radius: 10px; background: #6b4220; color: #fff3dc; font: 900 13px Trebuchet MS, sans-serif; cursor: pointer; }
-  .famVeh { font-size: 12px; margin-top: 6px; color: #bfefff; }
-  .famVeh:empty { display: none; }
   .stCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
   .stHd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; }
   .stHd b { font-size: 16px; color: #ffd98a; }
@@ -96,7 +93,6 @@
   .stTb .stHave td { color: #9bffb0; }
   .stNote { font-size: 12px; opacity: .75; padding: 0 4px 2px; }
   .tCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
-  .tCard.out { border-color: #7fd37a; }
   .tTop { display: flex; align-items: center; gap: 8px; }
   .tIc { font-size: 30px; width: 38px; text-align: center; flex: none; }
   .tTx { flex: 1; min-width: 0; }
@@ -113,27 +109,6 @@
   .tPips i.on { background: #ffd23f; }
   .tCard .tBuy { margin-bottom: 0; min-height: 52px; }
   .tCard .tBuy.grow { background: #2f7f4a; border-color: #b8ffcb; box-shadow: 0 3px 0 #17402a, 0 0 12px #7fffa0aa; }
-  .vCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
-  .vCard.out { border-color: #7fd37a; }
-  .vTop { display: flex; align-items: center; gap: 8px; }
-  .vIc { font-size: 30px; }
-  .vTx { flex: 1; }
-  .vNm { font-size: 15px; }
-  .vNm i { font-style: normal; font-size: 12px; color: #ffd98a; margin-left: 4px; }
-  .vDs { font-size: 12px; opacity: .85; }
-  .vSt { font-size: 12px; font-weight: 900; white-space: nowrap; }
-  .vStep { display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; background: #3b2412; border-radius: 12px; padding: 6px; }
-  .vStepL { flex: 1; text-align: center; line-height: 1.2; }
-  .vStepL b { display: block; font-size: 15px; color: #ffd98a; }
-  .vStepL small { font-size: 11px; opacity: .85; }
-  .vBtns { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 8px 0 6px; }
-  .vBtns button { min-height: 44px; border: 2px solid #3b2412; border-radius: 10px; background: #8a5a2e; color: #fff3dc; font: 900 13px Trebuchet MS, sans-serif; cursor: pointer; box-shadow: 0 3px 0 #3b2412; }
-  .vBtns .vSize { background: #3f8f35; }
-  .vBtns button:disabled { opacity: .4; cursor: default; }
-  .vCard .vUp { margin-bottom: 0; }
-  .vCard .vUp.grow { background: #2f7f4a; border-color: #b8ffcb; box-shadow: 0 3px 0 #17402a, 0 0 12px #7fffa0aa; }
-  .vCard.none .vBtns .vCrew { display: none; }
-  .vCard.none .vBtns { grid-template-columns: 1fr; }
   .up { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 6px; text-align: left; margin-bottom: 6px; padding: 6px 8px; border: 2px solid #3b2412; border-radius: 10px; background: #8a5a2e; color: #fff3dc; font: inherit; cursor: pointer; box-shadow: 0 3px 0 #3b2412; }
   .up:hover:not(:disabled) { background: #a06a38; }
   .up:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #3b2412; }
@@ -148,22 +123,6 @@
   .damNm input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 2px solid #3b2412; border-radius: 10px; background: #fff3dc; color: #3b2412; font: 800 16px Trebuchet MS, sans-serif; user-select: text; -webkit-user-select: text; }
   .damNm button { height: 44px; padding: 0 14px; border: 2px solid #3b2412; border-radius: 10px; background: #3f8f35; color: #fff3dc; font: 900 14px Trebuchet MS, sans-serif; cursor: pointer; box-shadow: 0 3px 0 #3b2412; }
   .fam { background: #3b2412aa; border: 2px solid #3b2412; border-radius: 10px; padding: 6px 8px; margin-bottom: 8px; font-size: 13px; }
-  .famHead { display: flex; justify-content: space-between; font-weight: 900; color: #ffd98a; margin-bottom: 4px; }
-  .famIdle { margin: 2px 0 6px; }
-  .famJobs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .famJob { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 10px; padding: 6px; text-align: center; }
-  .famJob.wide { grid-column: span 2; }
-  .fjSub { font-size: 11px; opacity: .8; }
-  .fjName { font-weight: 900; font-size: 13px; }
-  .fjName i { font-style: normal; font-size: 10px; opacity: .6; }
-  body.touch .fjName i { display: none; }
-  .fjN { font-size: 26px; font-weight: 900; line-height: 1.1; color: #ffd98a; }
-  .fjBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
-  .fjBtns button { height: 40px; padding: 0; border: 2px solid #3b2412; border-radius: 9px; background: #8a5a2e; color: #fff3dc; font: inherit; font-size: 24px; font-weight: 900; line-height: 1; cursor: pointer; box-shadow: 0 3px 0 #3b2412; touch-action: manipulation; }
-  .fjBtns button[data-d="1"] { background: #3f8f35; }
-  .fjBtns button:hover:not(:disabled) { filter: brightness(1.15); }
-  .fjBtns button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #3b2412; }
-  .fjBtns button:disabled { opacity: .35; cursor: default; }
   .famHint { font-size: 10px; opacity: .6; margin-top: 5px; text-align: center; }
   .famNote { font-size: 11px; color: #ffcfe6; margin-top: 4px; line-height: 1.3; }
   #helpBtn { position: fixed; right: 12px; bottom: 12px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #3b2412; background: #5b3a1ecc; color: #ffd98a; font: 900 20px Trebuchet MS, sans-serif; cursor: pointer; z-index: 6; box-shadow: 0 3px 0 #2a180b; }
@@ -231,7 +190,7 @@
   #venture { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); width: 330px; max-width: calc(100vw - 24px); z-index: 9; background: #5b3a1ef2; border: 3px solid #3b2412; border-radius: 14px; padding: 12px 14px; color: #fff3dc; font-size: 14px; text-align: center; box-shadow: 0 6px 0 #2a180b; }
   #venture b { font-size: 16px; color: #ffd98a; }
   #venture p { margin: 6px 0 10px; line-height: 1.35; }
-  #venture .vBtns { display: flex; gap: 10px; }
+  #venture .vBtns { display: flex; gap: 10px; margin: 8px 0 6px; }
   #venture button { flex: 1; min-height: 50px; border: 3px solid #3b2412; border-radius: 12px; font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; color: #fff; }
   #ventStay { background: #3f8f4f; box-shadow: 0 4px 0 #1f4a28; }
   #ventGo { background: #c0392b; box-shadow: 0 4px 0 #6b1d14; }
