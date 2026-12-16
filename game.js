@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797456630;
+const BUILD = 1797456899;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -4479,6 +4479,7 @@ function workerAI(b, dt, fan) {
     }
     if (best) { b.target = best; b.treeSlot = treeSlot(b, best); fan.claim.set(best.key, (fan.claim.get(best.key) || 0) + 1); }
   }
+  const walking = b.moving; // (for the smooth following below: was it walking last frame)
   b.moving = false;
   if (b.target) {
     // it stands at its own place round the trunk (treeSlot), or just walks up to the trunk when it has none
@@ -4505,8 +4506,10 @@ function workerAI(b, dt, fan) {
     // nothing to chop at its spot: keep formation. The farther it has fallen behind its spot, the faster it runs
     // (up to 2.5× a kit's pace, so it out-runs you and the fan closes up again)
     const scx = Math.floor(slot.x / CELL), scy = Math.floor(slot.y / CELL);
-    if (isCliff(scx, scy)) { if (fromP > 60) kitWalk(b, player.x, player.y, b.back ? wsp : SPEED * 1.3, dt, 60); } // its spot is inside a cliff: tuck in behind you
-    else if (ds > 8) kitWalk(b, slot.x, slot.y, b.back ? wsp : SPEED * (1 + Math.min(1, ds / 120)), dt, 6);
+    if (isCliff(scx, scy)) { if (fromP > (walking ? 45 : 60)) kitWalk(b, player.x, player.y, b.back ? wsp : SPEED * 1.3, dt, 45); } // its spot is inside a cliff: tuck in behind you (sets off 60px away, walks in to 45, so it doesn't stop and start)
+    // (start and stop distances differ, as in the herd and the ranks: with one threshold a worker caught its moving
+    // spot, stood a frame and set off again, about one frame in three while you walked: the owner saw it as bumping)
+    else if (ds > (walking ? FOLLOW_STOP : 8)) { b.moving = walking; followTo(b, slot.x, slot.y, b.back ? wsp : SPEED * (1 + Math.min(1, ds / 120)), dt); }
     else b.a += angTo(b.a, fan.a + (slot.da || 0)) * Math.min(1, 6 * dt); // in place: turn to face outward
   }
 }
