@@ -19,7 +19,8 @@
   #ring text { font-size: 18px; text-anchor: middle; dominant-baseline: central; }
   #ring.dusk { animation: pulse .7s infinite alternate; }
   @keyframes pulse { to { transform: scale(1.1); } }
-  #wood { font-size: 34px; font-weight: 900; letter-spacing: 1px; line-height: 1; }
+  #res { font-size: 24px; font-weight: 900; letter-spacing: .5px; line-height: 1.1; white-space: nowrap; }
+  #ore { margin-left: 12px; color: #d6ecff; }
   #carryN { font-size: 12px; font-weight: 800; opacity: .9; margin: 1px 0 0 24px; }
   #tally { font-size: 12px; font-weight: 800; opacity: .85; margin-top: 1px; }
   #trees { font-size: 14px; font-weight: 800; opacity: .95; margin-top: 2px; }
@@ -191,7 +192,7 @@
   @media (max-width: 700px) {
     #build { bottom: 12px; left: 8px; width: 210px; }
     #panel { inset: 6px; }
-    #wood { font-size: 28px; }
+    #res { font-size: 20px; }
     #ring { width: 40px; height: 40px; }
   }
 </style>
@@ -201,7 +202,7 @@
 <div id="hud">
   <div id="top">
     <svg id="ring" viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="19"/><circle class="arc" id="ringArc" cx="23" cy="23" r="19"/><text id="ringIc" x="23" y="24">☀️</text></svg>
-    <div><div id="wood">🪵 0</div><div id="trees"><span id="treeN">🌲 0</span> · <span id="famHud">🦫 0/4</span><span id="fishHud" style="display:none"></span></div><div id="tally">☠️ 0 killed · 🪦 0 lost</div></div>
+    <div><div id="res"><span id="wood">🪵 0</span><span id="ore" title="Ore: a rare drop from blasted cliff blocks">🪨 0</span></div><div id="trees"><span id="treeN">🌲 0</span> · <span id="famHud">🦫 0/4</span><span id="fishHud" style="display:none"></span></div><div id="tally">☠️ 0 killed · 🪦 0 lost</div></div>
   </div>
   <div class="bar" id="hp" title="Health"><span>❤️</span><div class="track"><div class="fill" id="hpFill"></div></div></div>
   <div class="bar" id="carry" title="What your workers are carrying"><span>🧺</span><div class="track"><div class="fill" id="carryFill"></div></div></div>
@@ -251,6 +252,7 @@
     <li>🦫 🛠️ Inside a dam's ring two buttons appear above Build: <b>Family</b><span class="desk"> (G)</span> to give free kits a job and grow them up, and <b>Upgrades</b><span class="desk"> (U)</span> for their tools. Each tool has 5 levels, then comes a new tool (teeth → flint hatchet → bronze axe → iron axe) and costs far more than the small ones between. The 🔒 tools need resources that aren't in the game yet</li>
     <li>🌱 4 kits can grow into 1 teen, and 4 teens into 1 adult (×2 health each time; damage and load ×1.5 for a teen, ×2 for an adult; and they act faster: teens 1.25×, adults 1.5×). A teen costs 🪵2,000 and an adult 🪵8,000, and the four spend 6 minutes in the dam's lily pond first, eating lilies under a countdown. It frees room for more kits and can't be undone</li>
     <li>🧨 Only demolition beavers get through cliffs: they blast any cliff near you with dynamite. Workers can't</li>
+    <li>🪨 Ore is rare: a blasted block sometimes drops 1 (north 8%, west 6%, south 4%, east 2%). A demolition beaver carries 3, then runs them to a dam</li>
     <li>💕 More kits: find females (faint pink arrows) and lead as many home as you like. Each needs spare room for her kit; 2 more can wait at the dam until there's room, and any beyond that go back to the wild</li>
     <li>🌳 The woods around home are safe: no enemy ever appears within about 40 cells of the home dam. The danger starts farther out</li>
     <li>🐝 avoid wasp nests · 🦅 steer clear of eagles · 🎯 stay out of hunters' vision cones</li>
@@ -272,7 +274,7 @@
 // then keeps that pair for ten minutes and through tab restores. If they differ: reload fresh (a new address, so the
 // phone's cache is skipped), every few seconds, up to MAX times; after that run whatever came (__pageV = 0).
 (function () {
-  var V = 1797452209, KEY = 'db2_vtry', MAX = 8, tries = 0;
+  var V = 1797454360, KEY = 'db2_vtry', MAX = 8, tries = 0;
   try { tries = +sessionStorage.getItem(KEY) || 0; } catch (e) {}
   window.__pageV = tries < MAX ? V : 0;
   function ok() {

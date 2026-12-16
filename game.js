@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797452209;
+const BUILD = 1797454360;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -517,8 +517,24 @@ function openCliff(cx, cy) {
   for (const k of buddies) k.nav = null; // re-plan routes: there's a new way through
   for (const h of hunters) h.nav = null;
 }
-// wear one cliff block down by amt (cliffHp() each); at 0 it turns to rubble for good
-function chewCliff(cx, cy, amt, quake = 9) {
+// ---------- ore ----------
+// The second resource (the owner's), and scarce on purpose: any cliff block may drop 1 ore when it is opened, by the
+// land it stands in: ORE_CHANCE north 8%, west 6%, south 4%, east 2% (the strongest biome direction at the block,
+// the home woods included). A demolition beaver carries ORE_CAP (3, whatever its age) and then runs it to a dam.
+// The ore goes to the beaver whose blast opened the block; if it is full, to the nearest demolition beaver with
+// room; with none, it is lost (as wood is when nobody can hold it).
+const ORE_CHANCE = { N: 0.08, W: 0.06, S: 0.04, E: 0.02 }, ORE_CAP = 3, ORE_IC = '🪨';
+function oreChance(cx, cy) { const d = biome(cx, cy).dir; let best = 'N'; for (const k of ['E', 'S', 'W']) if (d[k] > d[best]) best = k; return ORE_CHANCE[best]; }
+function dropOre(cx, cy, by) {
+  if (Math.random() >= oreChance(cx, cy)) return;
+  const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, room = b => b.job === 'demo' && (b.ore || 0) < ORE_CAP;
+  let to = by && buddies.includes(by) && room(by) ? by : null;
+  if (!to) for (const b of buddies) if (room(b) && (!to || Math.hypot(b.x - x, b.y - y) < Math.hypot(to.x - x, to.y - y))) to = b;
+  if (to) to.ore = (to.ore || 0) + 1;
+  floatText(x, y - 54, to ? `+1 ${ORE_IC} ORE!` : `${ORE_IC} ore lost: nobody can carry it`, to ? '#bfe6ff' : '#ffb0a0', 18);
+}
+// wear one cliff block down by amt (cliffHp() each); at 0 it turns to rubble for good (`who`: the beaver that gets its ore, if any drops)
+function chewCliff(cx, cy, amt, quake = 9, who) {
   const k = cx + ',' + cy, d = (cliffDmg.get(k) || 0) + amt;
   const bx = (cx + 0.5) * CELL, by = (cy + 0.5) * CELL;
   if (Math.random() < 0.5) parts.push({ x: bx + (Math.random() - .5) * 40, y: by - 10, vx: (Math.random() - .5) * 220, vy: -80 - Math.random() * 160, life: 0.5, t: 0, c: Math.random() < 0.3 ? '#ffd23f' : Math.random() < 0.5 ? '#8d8d92' : '#a09c93', s: 2 + Math.random() * 4 });
@@ -526,6 +542,7 @@ function chewCliff(cx, cy, amt, quake = 9) {
   openCliff(cx, cy);
   for (let i = 0; i < 26; i++) { const a = Math.random() * 7, v = 80 + Math.random() * 200; parts.push({ x: bx, y: by - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, life: 0.6 + Math.random() * 0.5, t: 0, c: i % 3 ? '#8d8d92' : '#6e6e74', s: 3 + Math.random() * 6 }); }
   floatText(bx, by - 30, '💥 CRUNCH!', '#ffd23f', 18);
+  dropOre(cx, cy, who);
   shake = Math.max(shake, quake);
 }
 
@@ -926,7 +943,7 @@ const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) :
 const cost = u => u.id === 'dam' ? damGrowCost(curDam()) : heartCost(state.lv.heart); // the dam you're standing in, or your next tier of health
 
 const state = {
-  wood: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
+  wood: 0, ore: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
   lv: { chop: 0, haul: 0, coat: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0, heart: 0 }, // track levels (TRACKS) plus the home dam and your health's tier
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
@@ -1416,6 +1433,7 @@ function load() {
     for (let l = 0, n = Math.min(49, lv.rock | 0), RC = [60, 300, 1500, 5000, 14000]; l < n; l++) state.wood += oldCost(RC, l, 1.25);
     // Zoomies was removed (everyone moves at one fixed pace now): a save that bought it gets that wood back, once
     for (let l = 0, n = Math.min(15, lv.speed | 0); l < n; l++) state.wood += Math.ceil(15 * Math.pow(1.6, l));
+    state.ore = Math.max(0, s.or | 0); // (a save from before ore has none)
     state.total = s.total || 0; state.felledCount = s.felledCount || 0;
     state.felled = new Set(felled);
     if (typeof s.px === 'number') { state.px = s.px; state.py = s.py; }
@@ -1425,7 +1443,7 @@ const roleN = j => state.fam[j]; // kits in a role
 function save() {
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 10, vf: state.ventured ? 1 : 0, wood: r(state.wood), total: r(state.total), felledCount: state.felledCount,
+    v: 10, vf: state.ventured ? 1 : 0, wood: r(state.wood), or: state.ore, total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: perJob(j => state.fam[j]), fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: SAVE_STANCE.indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
@@ -1637,7 +1655,8 @@ function refreshStats() {
       ['Cliff damage a throw', A3(b => n1(demoDmg() * ageX(b)))],
       ['A throw every', A3(b => sec(DEMO_CD / ageSpd(b)))],
       ['Throws to open a low block', A3(b => Math.ceil(CLIFF_HP / (demoDmg() * ageX(b))))],
-      ['Spills out', A3(() => R + (R > 1 ? ' blocks' : ' block'))]]],
+      ['Spills out', A3(() => R + (R > 1 ? ' blocks' : ' block'))],
+      ['Ore carried', A3(() => ORE_CAP)]]],
   ];
   statsEl.innerHTML = units.map(([job, title, tools, rows]) => `<div class="stCard"><div class="stHd"><b>${title}</b><small>${tools}</small></div><table class="stTb">
     <tr><th></th>${AGES.map(g => `<th>${g[2]}</th>`).join('')}</tr>
@@ -1830,7 +1849,7 @@ function buy(u) {
   }
   refreshUI();
 }
-const $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc'); // #fishHud stays in the page, hidden and unused (an older game.js wrote to it)
+const $ore = $('ore'), $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc'); // #fishHud stays in the page, hidden and unused (an older game.js wrote to it)
 let carryTxt = '';
 const $carryN = $('carryN'), $hpFill = $('hpFill'), $carryFill = $('carryFill'), $carry = $('carry');
 const RING_C = 2 * Math.PI * 19;
@@ -1848,6 +1867,8 @@ function refreshUI() {
   refreshBuild();
   const woodTx = '🪵 ' + fmt(state.wood), d = curDam(); // (fmt rounds down itself)
   $wood.textContent = woodTx;
+  const oreTx = ORE_IC + ' ' + fmt(state.ore);
+  if ($ore) $ore.textContent = oreTx;
   const capN = popCap(), fs = famSize();
   $('famHud').textContent = `🦫 ${fs}/${capN}`;
   refreshKits(fs, capN);
@@ -1865,7 +1886,7 @@ function refreshUI() {
   badge('dam', btns.filter(x => x.u.id === 'dam' && !x.b.disabled).length, ` Lv${d.lv}`);
   $damTitle.textContent = '🏗️ ' + damName(d);
   $damNmIn.placeholder = damDefault(d); if (document.activeElement !== $damNmIn) $damNmIn.value = damNames.get(damKey(d)) || '';
-  $('pWood').textContent = woodTx;
+  $('pWood').textContent = woodTx + ' · ' + oreTx;
   const fol = byState('follow').length, nests = byState('nest');
   const parts = [];
   if (nests.length) {
@@ -3344,6 +3365,8 @@ function demoPick(b) {
 function demoAI(b, dt) {
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
   const held = herding();
+  // full of ore: run it to a dam (as a worker hauls wood), then come back. In Defensive and Retreat it keeps its rank and its ore.
+  if ((b.ore || 0) >= ORE_CAP && !held) { b.rockT = null; b.following = false; haulHome(b, HAUL_SPEED[b.age || 0], dt); return; }
   let t = b.rockT;
   if (held) t = b.rockT = null;
   if (t && (!isCliff(t.cx, t.cy) || Math.hypot(t.x - player.x, t.y - player.y) > DEMO_LEASH
@@ -3367,7 +3390,7 @@ function demoAI(b, dt) {
       if (b.jabCd <= 0) {
         const dmg = demoDmg() * ageX(b);
         b.jabCd = DEMO_CD / ageSpd(b); b.jab = 1;
-        dynas.push({ x0: b.x, y0: b.y - 10, x: b.x, y: b.y - 10, tx: t.x, ty: t.y, cx: t.cx, cy: t.cy, key: t.key, dmg, t: 0, sz: AGE_SC[b.age || 0] });
+        dynas.push({ x0: b.x, y0: b.y - 10, x: b.x, y: b.y - 10, tx: t.x, ty: t.y, cx: t.cx, cy: t.cy, key: t.key, dmg, t: 0, sz: AGE_SC[b.age || 0], by: b });
         blastPend.set(t.key, (blastPend.get(t.key) || 0) + dmg);
       }
     }
@@ -3376,7 +3399,7 @@ function demoAI(b, dt) {
 }
 // A blast: dmg goes into the block it lands on; whatever is left over after that block is gone carries on into the
 // cliff blocks around it, nearest first, out to blastReach() blocks.
-function blastAt(cx, cy, dmg) {
+function blastAt(cx, cy, dmg, who) {
   const R = blastReach(), cells = [];
   for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) {
     const d = Math.hypot(dx, dy);
@@ -3386,7 +3409,7 @@ function blastAt(cx, cy, dmg) {
   for (const [x, y] of cells) {
     if (dmg <= 0.01) break;
     const use = Math.min(dmg, cliffHp(x, y) - (cliffDmg.get(x + ',' + y) || 0));
-    chewCliff(x, y, use, 5); dmg -= use;
+    chewCliff(x, y, use, 5, who); dmg -= use;
   }
 }
 function updateDynas(dt) {
@@ -3399,7 +3422,7 @@ function updateDynas(dt) {
     dynas.splice(i, 1);
     const left = (blastPend.get(s.key) || 0) - s.dmg;
     if (left > 0.01) blastPend.set(s.key, left); else blastPend.delete(s.key);
-    blastAt(s.cx, s.cy, s.dmg);
+    blastAt(s.cx, s.cy, s.dmg, s.by);
     booms.push({ x: s.tx, y: s.ty, t0: now, r: 30 + 8 * blastReach() });
     for (let j = 0; j < 8; j++) { const a = Math.random() * 7, v = 60 + Math.random() * 160; parts.push({ x: s.tx, y: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.4 + Math.random() * 0.3, t: 0, c: j % 2 ? '#ffb347' : '#ffe9a8', s: 2 + Math.random() * 4 }); }
     shake = Math.max(shake, 3);
@@ -4464,6 +4487,11 @@ function update(dt) {
       floatText(b.x, b.y - 36, '+' + fmt(Math.max(1, paid)) + ' 🪵', '#7fffa0', 15);
       for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
     }
+    if (b.ore > 0 && dd) { // ore is stashed the same way, whoever carries it
+      state.ore += b.ore;
+      floatText(b.x, b.y - 36, `+${b.ore} ${ORE_IC} ore`, '#bfe6ff', 15);
+      b.ore = 0;
+    }
     b.logs = !(b.carry > 0) ? 0 : Math.max(1, Math.ceil(Math.min(1, b.carry / capOf(b)) * 4));
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
@@ -5276,6 +5304,10 @@ function drawKit(b, i) {
     const w = 24 * AGE_SC[age], y = b.y - 6 - 30 * sc;
     hpBar(b.x - w / 2, y, w, 4, w * b.hp / maxHpOf(b), '#ff6b8a');
   }
+  if (b.ore > 0 && !(napDam && !b.moving)) { // the ore it carries, over its head
+    ctx.font = '900 12px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1b2a3b';
+    outText(`${ORE_IC}${b.ore}/${ORE_CAP}`, b.x, b.y - 14 - 30 * sc, b.ore >= ORE_CAP ? '#7fffa0' : '#bfe6ff');
+  }
 }
 function drawMate(m) {
   drawBeaver(m, 0.85, '#a4683c');
@@ -5927,7 +5959,7 @@ window.__beaver = {
   // the world: trees, terrain, paths, wasp nests
   TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, nestCell, wasps, DENSITY, DENSITY_KM2, homes, homeSize, homeSite, homeGen, homeResting, homeCleared,
   // upgrades
-  HEART_TIERS, maxHp, heartCost, workerHp, W_HP, TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
+  HEART_TIERS, maxHp, heartCost, workerHp, W_HP, ORE_CHANCE, ORE_CAP, oreChance, dropOre, TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
   chopHand, kitCap, kitDmg, capOf, maxHpOf,
   // the family: jobs, growing up, the fan, the nap, strategy
   newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); },

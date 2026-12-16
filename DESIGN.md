@@ -95,7 +95,7 @@ More ways will come, needing different resources and strategies. The basic ones:
 
 ## Resources
 
-**Wood is the one resource.** Lilies were a second one for a while (picked by foragers at each dam's pond, spent only on growing beavers up); the owner found foraging didn't feel right and removed it, so growing up is bought with wood and time. The lily ponds stay as the place beavers grow up. (Before lilies there were fish and fisheries; "fish" was once also the word for population room, which is just population.)
+**Wood and ore.** Ore is built as the owner set it out (2026-12-16): a chance drop of 1 from any cliff block a demolitionist opens (north 8%, west 6%, south 4%, east 2%), carried 3 at a time to a dam, shown beside wood; meant to be scarce, with upgrades to cost a few hundred to a thousand. Nothing costs ore yet. Until then **wood was the one resource.** Lilies were a second one for a while (picked by foragers at each dam's pond, spent only on growing beavers up); the owner found foraging didn't feel right and removed it, so growing up is bought with wood and time. The lily ponds stay as the place beavers grow up. (Before lilies there were fish and fisheries; "fish" was once also the word for population room, which is just population.)
 
 Wood is the primary resource. Loggers harvest it from trees, which come in types and levels that give more wood and take longer to fell. More resources come later (iron and ether, for rarer and stronger upgrades).
 
@@ -317,5 +317,5 @@ Answers get written into the sections above, and the question is deleted.
 
 **Resources and saving**
 
-20. Who gathers iron and ether, and from what? (Demolitionists from rock would give them an income.)
+20. Who gathers iron and ether, and from what? (Ore is settled: demolitionists, from cliff blocks. Is ore the vision's iron, and which upgrades cost it?)
 21. Database saves: for playing across devices, or for something more (accounts, shared worlds)? It ends "one HTML file, one JS file, no server".
