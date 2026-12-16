@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797394086;
+const BUILD = 1797396923;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -109,11 +109,12 @@ const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.15 * lv); // +15% of the 
 // Player-built water: canal cells dug off the river, and new dams placed on those canals.
 const canals = new Set();          // 'cx,cy'
 const outposts = [];               // built dams: { cx, cy, x, y, lv, pd: [dx, dy] pond direction }
-const campOver = new Map();       // hunter camps changed by the player (see huntCamp)
+// Home areas the player has cleared (see enemy density): per kind, 'kx,ky' -> { g: times cleared, t: secs until it
+// is lived in again }. Declared up here because load() fills it. Saved in localStorage `db2_homes`.
+const homes = { eagle: new Map(), snake: new Map(), hunter: new Map() };
+let homesDirty = false;
 const MATE_RESPAWN = 90;           // seconds before a wild female you picked up is replaced (see wild females)
 let mateDebt = [];                 // seconds left on each of those waits (declared up here because load() fills it)
-let campDebt = [];                 // seconds until each razed camp is replaced somewhere new
-let campsDirty = false;
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
 const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
 // Dam prices (the owner's): a new dam costs DAM_BASE (2,000), doubling with each one built (it was 3,000, and 2,000
@@ -852,9 +853,8 @@ const jabDmg = () => spearDmg();
 // Eagles: always out, day and night. Each one owns a territory and circles over it; get too close
 // and it dive-bombs you (or any beaver). Tougher than wolves: more HP, bigger hits, and spears only
 // reach it when it swoops low.
-const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_EVERY = 3, /* seconds between dives; 2 until the owner asked for 3 */ EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240, EAGLE_CHUNK = 20;
+const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_EVERY = 3, /* seconds between dives; 2 until the owner asked for 3 */ EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240;
 const eagles = [];
-const deadEagles = new Map(); // territory key -> time killed
 let nightSpawned = false, warned = false, hordeTwo = false, packCd = 0;
 const isNight = () => state.cycle >= DAY_LEN;
 // 0 = full day, 1 = full night, with a 6s dusk/dawn fade
@@ -987,18 +987,59 @@ function refreshWhere() {
 // do: a level starts at its THREAT knob (GRAY, WHITE) and takes a growing share over the next RAMP points, the
 // toughest first, while the count goes on rising too. KIND_AT[k] names level k's knob.
 const KIND_X = 1.5, KIND_AT = [null, 'GRAY', 'WHITE'], kindX = k => Math.pow(KIND_X, k);
-// ---------- enemy density ----------
+// ---------- enemy density and home areas ----------
 // How thick an enemy that lives in one place is (a den, a nest, a territory, a camp), on one shared scale of five
-// levels, each twice the last (the owner's idea; my numbers): 1 rare, 2 uncommon, 3 common, 4 frequent,
-// 5 everywhere, DENSITY_KM2 of them a square km (one every 290 / 200 / 140 / 100 / 70 m or so). Each such enemy
-// has one level, and it is FLAT: the same at every distance (the owner's rule). Threat sends bigger groups and
-// tougher kinds, never more places; an enemy may still start at some threat (hunters at threat 2), which is a gate,
-// not a density. Night waves (wolf packs, zombie hordes) come at a time, not from a place, and aren't on this scale.
-// An event that wants more of something adds levels (DENSITY_KM2 has room above 5).
-// Each spawner places at most one per chunk of `cells` × `cells` cells and uses densityChance for that chunk.
-const DENSITY_KM2 = [0, 12.5, 25, 50, 100, 200, 400, 800];
-const densityChance = (level, cells) => Math.min(1, DENSITY_KM2[level] * Math.pow(cells * M_PER_CELL / 1000, 2));
-const DENSITY = { hunter: 1, eagle: 2, snake: 3, wasp: 5 }; // each enemy's level (my first cut, from the owner's go-ahead)
+// levels (THE OWNER'S NUMBERS): 1 rare, 2 uncommon, 3 common, 4 frequent, 5 everywhere = DENSITY_KM2 20 / 40 / 70 /
+// 120 / 200 of them a square km. Each such enemy has one level (DENSITY), and it is FLAT: the same at every distance
+// (the owner's rule). Threat sends bigger groups and tougher kinds, never more places; an enemy may still start at
+// some distance (hunters at threat 2), which is a gate, not a density. Night waves (wolf packs, zombie hordes) come
+// at a time, not from a place, and aren't on this scale. An event that wants more of something raises its level
+// (DENSITY_KM2 has room above 5).
+// HOME AREAS (the owner's: natural, unpredictable, never permanent). The ground is cut into squares sized so that
+// one enemy a square gives its density (homeSize: 224 / 158 / 120 / 91 / 71 m a side for levels 1-5), and EVERY
+// square holds exactly one, somewhere inside it: no dice a square, so no big empty stretches and no piles. When the
+// player clears it (homeCleared) the square rests for the enemy's respawn time and then it is back at ANOTHER place
+// in the same square (homeSite: the next quarter of the square round, at a new hashed spot in it, at least a
+// quarter of the square's side from the last). So how common an enemy is sets how far it moves: one number each.
+// Which place a square is on (g) and its timer (t) are saved (`homes`, localStorage db2_homes), so a reload neither
+// resets places nor refills what was just cleared. EVERY NEW PLACED ENEMY GOES THROUGH THESE (the owner's rule).
+// Changing a DENSITY_KM2 number or an enemy's level is safe at any time: it re-cuts that enemy's squares, so its
+// places all move once and its saved records point at other squares (harmless: at worst something comes back early).
+const DENSITY_KM2 = [0, 20, 40, 70, 120, 200, 400, 800];
+const DENSITY = { hunter: 2, eagle: 3, snake: 4, wasp: 5 }; // rare-ish camps, eagles here and there, snakes in many places, wasps all over
+const HOME_SEED = { hunter: 80, eagle: 70, snake: 90, wasp: 30 };
+const homeSize = kind => Math.sqrt(1e6 / DENSITY_KM2[DENSITY[kind]]) / M_PER_CELL; // a home area's side, in cells
+const homeGen = (kind, key) => { const r = homes[kind].get(key); return r ? r.g : 0; };
+const homeResting = (kind, key) => { const r = homes[kind].get(key); return !!r && r.t > 0; };
+function homeCleared(kind, key, secs) {
+  const m = homes[kind], r = m.get(key) || { g: 0, t: 0 };
+  r.g++; r.t = secs; m.delete(key); m.set(key, r); homesDirty = true;
+  if (m.size > 3000) for (const [k, o] of m) { if (o.t <= 0) { m.delete(k); break; } } // forget the oldest one that is lived in again
+}
+function tickHomes(dt) { for (const k in homes) for (const r of homes[k].values()) if (r.t > 0) r.t = Math.max(0, r.t - dt); }
+// Where kind's enemy lives in home area (kx, ky) now: { key, kx, ky, cx, cy, x, y }, or null if nowhere in it will
+// do. ok(cx, cy) says whether a cell suits it. gen: which of its places (the times it has been cleared, by default).
+function homeSite(kind, kx, ky, ok, gen = homeGen(kind, kx + ',' + ky)) {
+  const B = homeSize(kind), sd = HOME_SEED[kind], base = Math.floor(hash(kx, ky, sd) * 4);
+  for (let qi = 0; qi < 4; qi++) {      // the quarter this place is in, then the others if nothing there will do
+    const q = (base + gen + qi) % 4;
+    for (let i = 0; i < 6; i++) {
+      const n = gen * 64 + qi * 8 + i;
+      const cx = Math.floor((kx + (q & 1) * 0.5 + 0.1 + hash(kx * 31 + n, ky, sd + 1) * 0.28) * B);
+      const cy = Math.floor((ky + (q >> 1) * 0.5 + 0.1 + hash(kx, ky * 31 + n, sd + 2) * 0.28) * B);
+      if (ok(cx, cy)) return { key: kx + ',' + ky, kx, ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+    }
+  }
+  return null;
+}
+// every home area of this kind that reaches within r px of the player
+function homesNear(kind, r, f) {
+  const B = homeSize(kind) * CELL;
+  for (let ky = Math.floor((player.y - r) / B); ky <= Math.floor((player.y + r) / B); ky++)
+    for (let kx = Math.floor((player.x - r) / B); kx <= Math.floor((player.x + r) / B); kx++) f(kx, ky);
+}
+// may this home's enemy come out now? Near enough to matter, not in view, and not while its home rests
+const homeReady = (kind, t, r) => !homeResting(kind, t.key) && Math.hypot(t.x - player.x, t.y - player.y) < r && !onScreen(t.x, t.y, 160);
 // the share of each level at this threat, weakest first (they add up to 1)
 function kindShares(th) {
   const out = KIND_AT.map(() => 0); let left = 1;
@@ -1030,26 +1071,24 @@ const EAGLE_KINDS = [
 const wasps = [];
 const nestPopped = new Set();
 let hurtT = -9, invulnUntil = 0;
-// Wasp nests are on the density scale (DENSITY.wasp): at most one per NEST_CHUNK × NEST_CHUNK cells, in the first
-// tree of that chunk that isn't a sapling, in an order the chunk's hash picks; a chunk of saplings has none, so the
-// sapling woods round home have fewer. It goes by the world's trees as generated, so felling one doesn't move it.
-const NEST_CHUNK = 8, nestMemo = new Map();
+// Wasp nests are on the density scale (DENSITY.wasp): one to a home area, in a tree of it that isn't a sapling
+// (the first such among 40 hashed cells; an area of nothing but saplings has none, so the sapling woods round home
+// have fewer). It goes by the world's trees as generated, so felling one doesn't move it. Nests don't come back:
+// the tree is gone.
+const nestMemo = new Map();
 function nestCell(kx, ky) {
   const mk = kx * 100003 + ky;
   if (nestMemo.has(mk)) return nestMemo.get(mk);
-  let key = null;
-  if (hash(kx, ky, 31) < densityChance(DENSITY.wasp, NEST_CHUNK)) {
-    const o = Math.floor(hash(kx, ky, 32) * NEST_CHUNK * NEST_CHUNK);
-    for (let i = 0; i < NEST_CHUNK * NEST_CHUNK && !key; i++) {
-      const j = (o + i * 37) % (NEST_CHUNK * NEST_CHUNK), cx = kx * NEST_CHUNK + j % NEST_CHUNK, cy = ky * NEST_CHUNK + Math.floor(j / NEST_CHUNK);
-      if (hash(cx, cy, 1) <= TREE_DENSITY && treeKind(cx, cy) > 0 && !isWater(cx, cy) && !isCliff(cx, cy)) key = cx + ',' + cy;
-    }
+  const B = homeSize('wasp'); let key = null;
+  for (let i = 0; i < 40 && !key; i++) {
+    const cx = Math.floor((kx + hash(kx * 31 + i, ky, 31)) * B), cy = Math.floor((ky + hash(kx, ky * 31 + i, 32)) * B);
+    if (hash(cx, cy, 1) <= TREE_DENSITY && treeKind(cx, cy) > 0 && !isWater(cx, cy) && !isCliff(cx, cy)) key = cx + ',' + cy;
   }
   if (nestMemo.size > 20000) nestMemo.clear();
   nestMemo.set(mk, key);
   return key;
 }
-const hasNest = t => t.t > 0 && state.ventured && !nestPopped.has(t.key) && nestCell(Math.floor(t.cx / NEST_CHUNK), Math.floor(t.cy / NEST_CHUNK)) === t.key;
+const hasNest = t => { if (!(t.t > 0) || !state.ventured || nestPopped.has(t.key)) return false; const B = homeSize('wasp'); return nestCell(Math.floor(t.cx / B), Math.floor(t.cy / B)) === t.key; };
 
 // ---------- save (browser cookies) ----------
 const COOKIE_AGE = 60 * 60 * 24 * 365 * 2; // 2 years
@@ -1100,7 +1139,7 @@ const oldCost = (tiers, l, x) => Math.ceil(x * tiers[Math.floor(l / 10)] * Math.
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
-    for (const k of ['db2_forest', 'db2_build', 'db2_camps', 'db2_secs']) localStorage.removeItem(k);
+    for (const k of ['db2_forest', 'db2_build', 'db2_camps', 'db2_homes', 'db2_secs']) localStorage.removeItem(k);
     { const q = new URLSearchParams(location.search); q.delete('reset'); const rest = q.toString(); history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')); }
     return;
   }
@@ -1124,12 +1163,10 @@ function load() {
         for (const [k, nm] of bd.nm || []) { const c = cleanDamName(nm); if (c) damNames.set(k, c); }
       }
     } catch (e) {}
+    // (an older save's `db2_camps`, its razed and refounded hunter camps, is ignored: camps live in home areas now)
     try {
-      const cm = JSON.parse(localStorage.getItem('db2_camps') || 'null');
-      if (cm) {
-        for (const [k, cx, cy] of cm.o || []) campOver.set(k, cx === undefined ? null : { key: k, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL });
-        campDebt = (cm.d || []).slice();
-      }
+      const hm = JSON.parse(localStorage.getItem('db2_homes') || 'null');
+      if (hm) for (const k in homes) for (const [key, g, t] of hm[k] || []) if (typeof key === 'string' && g > 0) homes[k].set(key, { g: g | 0, t: Math.max(0, +t || 0) });
     } catch (e) {}
     const lv = s.lv || {}, v = s.v | 0;
     // v2 removed every machine, and the machine tiers with them: a track past its last hand tier comes back to its
@@ -1233,8 +1270,10 @@ function save() {
   })));
   // beavers growing up always tick, so this is written every save
   try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], g: growing.map(g => [g.key, g.age, JOBS.indexOf(g.job), Math.round(g.t), r(g.carry)]) })); } catch (e) {}
-  if (campsDirty) {
-    try { localStorage.setItem('db2_camps', JSON.stringify({ o: [...campOver].map(([k, c]) => c ? [k, c.cx, c.cy] : [k]), d: campDebt.map(Math.round) })); campsDirty = false; } catch (e) {}
+  if (homesDirty) { // (a home's timer runs while it is dirty, so this is written until every one has run out)
+    const out = {}; let ticking = false;
+    for (const k in homes) out[k] = [...homes[k]].map(([key, r]) => { if (r.t > 0) ticking = true; return [key, r.g, Math.ceil(r.t)]; });
+    try { localStorage.setItem('db2_homes', JSON.stringify(out)); homesDirty = ticking; } catch (e) {}
   }
   if (state.felled.size !== savedFelled) {
     try { localStorage.setItem('db2_forest', encodeFelled()); savedFelled = state.felled.size; } catch (e) {}
@@ -2360,36 +2399,33 @@ function killKit(b) {
 }
 
 // ---------- eagles ----------
-// Territories sit on a coarse grid (one possible eagle per 20×20 cells), none near the home dam, as thick everywhere
-// as DENSITY.eagle says (they used to get more common farther out).
+// An eagle's territory is its home area's place (see enemy density): one to an area, none within PEACE_EAGLE cells
+// of the start, and it moves within the area each time the eagle is killed.
 function eagleTerritory(kx, ky) {
-  const cx = kx * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 71) * (EAGLE_CHUNK - 6));
-  const cy = ky * EAGLE_CHUNK + 3 + Math.floor(hash(kx, ky, 72) * (EAGLE_CHUNK - 6));
-  const d = Math.hypot(cx, cy);
-  if (d < PEACE_EAGLE) return null;
-  if (hash(kx, ky, 70) > densityChance(DENSITY.eagle, EAGLE_CHUNK)) return null; // flat: see enemy density
-  // its level, fixed for this territory: a roll against the levels' shares at the land's threat here
-  const sh = kindShares(landThreat(cx, cy)), roll = hash(kx, ky, 73);
-  const k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
-  return { key: kx + ',' + ky, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, k };
+  const t = homeSite('eagle', kx, ky, (cx, cy) => Math.hypot(cx, cy) >= PEACE_EAGLE);
+  if (!t) return null;
+  // its level, fixed for this home area: a roll against the levels' shares at the land's threat here
+  const sh = kindShares(landThreat(t.cx, t.cy)), roll = hash(kx, ky, 73);
+  t.k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
+  return t;
 }
+// placed enemies come out when their place is within HOME_IN px of you (and off screen), and are put away past HOME_OUT
+const HOME_IN = 2200, HOME_OUT = 2600;
 let eagleScanT = 0;
 function updateEagles(dt) {
   // keep the eagles of nearby territories alive; forget far ones
   eagleScanT -= dt;
   if (eagleScanT <= 0) {
     eagleScanT = 1;
-    const pkx = Math.floor(player.x / CELL / EAGLE_CHUNK), pky = Math.floor(player.y / CELL / EAGLE_CHUNK);
-    for (let ky = pky - 1; ky <= pky + 1; ky++) for (let kx = pkx - 1; kx <= pkx + 1; kx++) {
+    homesNear('eagle', HOME_IN, (kx, ky) => {
       const t = eagleTerritory(kx, ky);
-      if (!t || eagles.some(e => e.key === t.key)) continue;
-      if (deadEagles.has(t.key) && now - deadEagles.get(t.key) < EAGLE_RESPAWN) continue;
-      if (damWithin(t.x, t.y, 260)) continue; // dams scare them off
+      if (!t || eagles.some(e => e.key === t.key) || !homeReady('eagle', t, HOME_IN)) return;
+      if (damWithin(t.x, t.y, 260)) return; // dams scare them off
       const a = Math.random() * 7, ehp = Math.round(EAGLE_HP * EAGLE_KINDS[t.k].hp);
       eagles.push({ k: t.k, key: t.key, hx: t.x, hy: t.y, x: t.x + Math.cos(a) * 150, y: t.y + Math.sin(a) * 150, ang: a, a: 0, alt: 1,
         st: 'circle', target: null, cd: 0, hp: ehp, mhp: ehp, hurt: 0, t: 0, vx: 0, vy: 0, flap: Math.random() * 7 });
-    }
-    for (let i = eagles.length - 1; i >= 0; i--) if (Math.hypot(eagles[i].hx - player.x, eagles[i].hy - player.y) > 2600) eagles.splice(i, 1);
+    });
+    for (let i = eagles.length - 1; i >= 0; i--) if (Math.hypot(eagles[i].hx - player.x, eagles[i].hy - player.y) > HOME_OUT) eagles.splice(i, 1);
   }
   const targets = beaverTargets();
   for (const e of eagles) {
@@ -2448,7 +2484,7 @@ function hitEagle(e, amt) {
   // eagle back up, so any fighter in reach cancelled every dive.
   if (e.hp > 0) return;
   eagles.splice(eagles.indexOf(e), 1); tally();
-  deadEagles.set(e.key, now);
+  homeCleared('eagle', e.key, EAGLE_RESPAWN); // its home rests, then it is back at another place in it
   for (let i = 0; i < 18; i++) chip(e.x + (Math.random() - .5) * 40, e.y - Math.random() * 20, i % 3 ? '#5a3b1f' : '#f2eee0');
   floatText(e.x, e.y - 50, '🦅 EAGLE DOWN!', '#ffe08a', 22);
   shake = Math.max(shake, 6);
@@ -2460,14 +2496,14 @@ function hitEagle(e, amt) {
 // for every 2 points of threat after (snakeGroup: 2, 3, 3, 4, 4 … 7 at threat 10), on the same three levels as
 // every enemy: green, blue, red, each KIND_X (1.5×) the last in health and damage (green 100 / 10, blue 150 / 15,
 // red 225 / 22.5), mixed by the threat at the den the way wolf packs are (wolfMix: blue from threat 2, red from 5).
-// Dens sit on a grid like eagle territories: one possible den per SNAKE_CHUNK × SNAKE_CHUNK cells, as thick as
-// DENSITY.snake says, the same everywhere (see enemy density). A den's snakes come out
-// when you're near (the 3×3 chunks round you), off screen; they lie coiled round it until a beaver comes within
+// A den is its home area's place (see enemy density): one to an area, the same everywhere. A den's snakes come out
+// when you're near, off screen; they lie coiled round it until a beaver comes within
 // SNAKE_AGGRO, then lock onto it (rule 1 of targeting, see hitFoe) and slither after it at SNAKE_SPEED (slower than
 // any beaver, so you can outrun them), letting go past SNAKE_LEASH from their den. Kill a den's last snake and it
-// stays empty for SNAKE_RESPAWN seconds; a den you leave half-killed fills up again once you're far away.
+// rests for SNAKE_RESPAWN seconds and then is somewhere else in its home area; a den you leave half-killed fills up
+// again, where it was, once you're far away.
 const SNAKE_HP = 100, SNAKE_DMG = 10, SNAKE_BITE_CD = ATK_CD, SNAKE_SPEED = 120;
-const SNAKE_CHUNK = 20, SNAKE_AGGRO = 170, SNAKE_LEASH = 420, SNAKE_RESPAWN = 240, SNAKE_PER = 0.5;
+const SNAKE_AGGRO = 170, SNAKE_LEASH = 420, SNAKE_RESPAWN = 240, SNAKE_PER = 0.5;
 const snakeGroup = th => Math.round(1.5 + SNAKE_PER * th); // 2 in threat 1, +1 for every 2 points
 const SNAKE_KINDS = [
   { nm: 'Green snake', sc: 1,   body: '#4f9a3a', belly: '#c9e39a', dark: '#2f6a22', hurt: '#f0e8c0' },
@@ -2475,35 +2511,24 @@ const SNAKE_KINDS = [
   { nm: 'Red snake',   sc: 1.2, body: '#c0392b', belly: '#f4c06a', dark: '#6e1a12', hurt: '#ffe0b0' },
 ].map((s, k) => ({ ...s, hp: kindX(k), dmg: kindX(k) }));
 const snakes = [];
-const deadDens = new Map(); // den key -> when its last snake died
-function snakeDen(kx, ky) {
-  if (hash(kx, ky, 90) > densityChance(DENSITY.snake, SNAKE_CHUNK)) return null;
-  for (let i = 0; i < 4; i++) { // a few places to try, so cliffs and water don't thin them out
-    const cx = kx * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 91 + 10 * i) * (SNAKE_CHUNK - 6));
-    const cy = ky * SNAKE_CHUNK + 3 + Math.floor(hash(kx, ky, 92 + 10 * i) * (SNAKE_CHUNK - 6));
-    if (!isCliff(cx, cy) && !isWater(cx, cy)) return { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
-  }
-  return null;
-}
+const snakeDen = (kx, ky) => homeSite('snake', kx, ky, (cx, cy) => !isCliff(cx, cy) && !isWater(cx, cy));
 let snakeScanT = 0;
 function updateSnakes(dt) {
   snakeScanT -= dt;
   if (snakeScanT <= 0 && state.ventured) {
     snakeScanT = 1;
-    const pkx = Math.floor(player.x / CELL / SNAKE_CHUNK), pky = Math.floor(player.y / CELL / SNAKE_CHUNK);
-    for (let ky = pky - 1; ky <= pky + 1; ky++) for (let kx = pkx - 1; kx <= pkx + 1; kx++) {
+    homesNear('snake', HOME_IN, (kx, ky) => {
       const den = snakeDen(kx, ky);
-      if (!den || snakes.some(s => s.den.key === den.key)) continue;
-      if (deadDens.has(den.key) && now - deadDens.get(den.key) < SNAKE_RESPAWN) continue;
-      if (damWithin(den.x, den.y, 260) || onScreen(den.x, den.y, 60)) continue; // never near a dam, never popping up in view
+      if (!den || snakes.some(s => s.den.key === den.key) || !homeReady('snake', den, HOME_IN)) return;
+      if (damWithin(den.x, den.y, 260)) return; // never near a dam
       const th = threatCell(den.cx, den.cy), mix = wolfMix(snakeGroup(th), th);
       let i = 0;
       for (let k = 0; k < mix.length; k++) for (let j = 0; j < mix[k]; j++, i++) {
         const a = i * 2.4 + hash(kx, ky, 93) * 7, hp = Math.round(SNAKE_HP * SNAKE_KINDS[k].hp);
         snakes.push({ k, den, x: den.x + Math.cos(a) * 26, y: den.y + Math.sin(a) * 20, a, vx: 0, vy: 0, walk: Math.random() * 7, hp, mhp: hp, hurt: 0, biteCd: 0, bite: 0, target: null, ph: a });
       }
-    }
-    for (let i = snakes.length - 1; i >= 0; i--) if (Math.hypot(snakes[i].den.x - player.x, snakes[i].den.y - player.y) > 2600) snakes.splice(i, 1);
+    });
+    for (let i = snakes.length - 1; i >= 0; i--) if (Math.hypot(snakes[i].den.x - player.x, snakes[i].den.y - player.y) > HOME_OUT) snakes.splice(i, 1);
   }
   if (!snakes.length) return;
   const targets = beaverTargets();
@@ -2547,7 +2572,7 @@ function hitSnake(s, amt) {
   for (let i = 0; i < 3; i++) chip(s.x, s.y - 4, SNAKE_KINDS[s.k].body);
   if (s.hp > 0) return;
   snakes.splice(snakes.indexOf(s), 1); tally();
-  if (!snakes.some(o => o.den === s.den)) deadDens.set(s.den.key, now);
+  if (!snakes.some(o => o.den === s.den)) homeCleared('snake', s.den.key, SNAKE_RESPAWN); // the den rests, then is back at another place in its home area
   for (let i = 0; i < 12; i++) chip(s.x + (Math.random() - .5) * 26, s.y - Math.random() * 10, i % 2 ? SNAKE_KINDS[s.k].body : SNAKE_KINDS[s.k].belly);
   floatText(s.x, s.y - 40, '🐍 SNAKE DOWN!', '#ffe08a', 18);
   shake = Math.max(shake, 3);
@@ -2577,70 +2602,49 @@ const HUNTER_HP = 400, MUSKET_DMG = 40, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55; /
 // Aiming: a shot every AIM_T seconds; the last LOCK_T of each the aim is frozen, so that's your window to dodge.
 const AIM_T = 2, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
-const HUNTER_CHUNK = 24, CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = Math.max(PEACE_HUNTER, THREAT.SAFE + THREAT.SPAN * Math.pow(THREAT.HUNTER, 1 / THREAT.CURVE) + 9); // cells: where threat reaches HUNTER, plus a hunter's sight
+const CAMP_RESPAWN = 300, HUNTER_LEASH = 800, HUNTER_MIN_D = Math.max(PEACE_HUNTER, THREAT.SAFE + THREAT.SPAN * Math.pow(THREAT.HUNTER, 1 / THREAT.CURVE) + 9); // cells: where threat reaches HUNTER, plus a hunter's sight
 const camps = [];   // { key, cx, cy, x, y, hunters: [] }
 const hunters = [];
 const shots = [];   // musket tracers
-// Camps are procedural (one possible camp per chunk), but the player changes them: a cleared camp is
-// razed for good (campOver: chunk key -> null), and some time later hunters found a new camp in an
-// empty chunk elsewhere (campOver: chunk key -> camp). Saved in localStorage `db2_camps`.
-const campMemo = new Map();
-function huntCamp(kx, ky) {
-  const ok = kx + ',' + ky;
-  if (campOver.has(ok)) { const c = campOver.get(ok); return c && Math.hypot(c.cx, c.cy) < HUNTER_MIN_D ? null : c; } // (a saved camp from before the quiet woods)
-  return rawCamp(kx, ky);
-}
-function rawCamp(kx, ky) {
-  const mk = kx * 100003 + ky;
-  if (campMemo.has(mk)) return campMemo.get(mk);
-  let c = null;
-  if (hash(kx, ky, 80) < densityChance(DENSITY.hunter, HUNTER_CHUNK)) for (let i = 0; i < 4 && !c; i++) { // flat (see enemy density); a few places to try
-    const cx = kx * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 81 + 10 * i) * (HUNTER_CHUNK - 8));
-    const cy = ky * HUNTER_CHUNK + 4 + Math.floor(hash(kx, ky, 82 + 10 * i) * (HUNTER_CHUNK - 8));
-    if (Math.hypot(cx, cy) >= HUNTER_MIN_D && Math.abs(cx - riverXf(cy)) >= 5 && campFits(cx, cy))
-      c = { key: kx + ',' + ky, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+// A camp is its home area's place (see enemy density): one to an area, from HUNTER_MIN_D cells out. Raze it and the
+// area rests for CAMP_RESPAWN seconds, then there is a camp at another place in it. (It used to be razed for good,
+// with a new camp founded near wherever the player then stood: camps followed the player and piled up round them.)
+const campMemo = new Map(); // 'kx,ky' -> { g, c, old }: the camp for the home's present place, and its earlier places
+const campOk = (cx, cy) => Math.hypot(cx, cy) >= HUNTER_MIN_D && Math.abs(cx - riverXf(cy)) >= 5 && campFits(cx, cy);
+const CAMP_KEEP = 3; // how many earlier places stay cleared of trees (old campsites)
+function campHome(kx, ky) {
+  const key = kx + ',' + ky, g = homeGen('hunter', key);
+  let m = campMemo.get(key);
+  if (!m || m.g !== g) {
+    if (campMemo.size > 4000) campMemo.clear();
+    m = { g, c: homeSite('hunter', kx, ky, campOk, g), old: [] };
+    for (let o = Math.max(0, g - CAMP_KEEP); o < g; o++) { const c = homeSite('hunter', kx, ky, campOk, o); if (c) m.old.push(c); }
+    campMemo.set(key, m);
   }
-  if (campMemo.size > 4000) campMemo.clear();
-  campMemo.set(mk, c);
-  return c;
+  return m;
 }
+const huntCamp = (kx, ky) => campHome(kx, ky).c;
 // a camp needs its 5×5 cells free of cliff (and, with dry, of water)
 function campFits(cx, cy, dry) {
   for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) if (rawTerrain(cx + ox, cy + oy) === T_CLIFF || (dry && isWater(cx + ox, cy + oy))) return false;
   return true;
 }
-// no trees on a camp's 5×5 clearing (a razed camp's clearing stays open ground)
+// no trees on a camp's 5×5 clearing, nor on the last few places the camp stood (old campsites stay open ground).
+// A place is at least a tenth of the home area in from its edge, so a clearing never crosses into the next one.
 function campClearing(cx, cy) {
-  const kx = Math.floor(cx / HUNTER_CHUNK), ky = Math.floor(cy / HUNTER_CHUNK);
+  const B = homeSize('hunter'), m = campHome(Math.floor(cx / B), Math.floor(cy / B));
   const near = c => !!c && Math.abs(cx - c.cx) <= 2 && Math.abs(cy - c.cy) <= 2;
-  return near(rawCamp(kx, ky)) || (campOver.size > 0 && near(campOver.get(kx + ',' + ky)));
+  return near(m.c) || m.old.some(near);
 }
-// the last hunter is down: the camp burns and is gone for good; a new one will turn up elsewhere
+// the last hunter is down: the camp burns, its home area rests, and then hunters camp somewhere else in it
 function razeCamp(c) {
   camps.splice(camps.indexOf(c), 1);
-  campOver.set(c.key, null); campsDirty = true;
-  campDebt.push(CAMP_RESPAWN);
-  for (let i = 0; i < 40; i++) { const a = Math.random() * 7, v = 40 + Math.random() * 160; parts.push({ x: c.x + (Math.random() - .5) * 40, y: c.y - 20, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 100, life: 0.8 + Math.random() * 0.8, t: 0, c: i % 3 === 0 ? '#ff8a3d' : i % 3 === 1 ? '#6b4a2a' : '#555', s: 3 + Math.random() * 5 }); }
+  homeCleared('hunter', c.key, CAMP_RESPAWN);
+  for (let i = 0; i < 40; i++) { const a = Math.random() * 7, v = 40 + Math.random() * 160; parts.push({ x: c.x + (Math.random() - .5) * 40, y: c.y - 20, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 100, life: 0.8 + Math.random() * 0.6, t: 0, c: i % 3 ? '#ff8a3d' : '#ffd23f', s: 3 + Math.random() * 5 }); }
   floatText(c.x, c.y - 80, '🔥 CAMP DESTROYED!', '#ffb347', 24);
   floatText(c.x, c.y - 56, 'hunters will set up somewhere new', '#fff3dc', 14);
   shake = Math.max(shake, 8);
   save();
-}
-// pick an empty chunk a little way off (never on screen, never near a dam) for a new camp
-function foundCamp() {
-  const pkx = Math.floor(player.x / CELL / HUNTER_CHUNK), pky = Math.floor(player.y / CELL / HUNTER_CHUNK);
-  for (let tries = 0; tries < 40; tries++) {
-    const ring = 2 + Math.floor(Math.random() * 2), a = Math.random() * Math.PI * 2;
-    const kx = pkx + Math.round(Math.cos(a) * ring), ky = pky + Math.round(Math.sin(a) * ring), key = kx + ',' + ky;
-    if (campOver.has(key) || rawCamp(kx, ky)) continue;
-    const cx = kx * HUNTER_CHUNK + 4 + Math.floor(Math.random() * (HUNTER_CHUNK - 8)), cy = ky * HUNTER_CHUNK + 4 + Math.floor(Math.random() * (HUNTER_CHUNK - 8));
-    const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
-    if (Math.hypot(cx, cy) < HUNTER_MIN_D || Math.abs(cx - riverXf(cy)) < 5 || Math.hypot(x - player.x, y - player.y) < 1100) continue;
-    if (damWithin(x, y, 350) || !campFits(cx, cy, true)) continue;
-    campOver.set(key, { key, cx, cy, x, y }); campsDirty = true;
-    return true;
-  }
-  return false;
 }
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 const sightOf = () => HUNTER_SIGHT * (isNight() ? 0.7 : 1);
@@ -2701,21 +2705,18 @@ function updateHunters(dt) {
   campScanT -= dt;
   if (campScanT <= 0) {
     campScanT = 1;
-    const pkx = Math.floor(player.x / CELL / HUNTER_CHUNK), pky = Math.floor(player.y / CELL / HUNTER_CHUNK);
-    for (let ky = pky - 1; ky <= pky + 1; ky++) for (let kx = pkx - 1; kx <= pkx + 1; kx++) {
+    homesNear('hunter', 2800, (kx, ky) => {
       const t = huntCamp(kx, ky);
-      if (!t || camps.some(c => c.key === t.key)) continue;
-      if (damWithin(t.x, t.y, 350)) continue; // dams keep hunters away
+      if (!t || camps.some(c => c.key === t.key) || !homeReady('hunter', t, 2800)) return;
+      if (damWithin(t.x, t.y, 350)) return; // dams keep hunters away
       const c = { ...t, hunters: [] };
       camps.push(c);
       for (let i = 0; i < 2; i++) { const h = newHunter(c, i); c.hunters.push(h); hunters.push(h); }
-    }
+    });
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i];
       if (Math.hypot(c.x - player.x, c.y - player.y) > 3200) { for (const h of c.hunters) hunters.splice(hunters.indexOf(h), 1); camps.splice(i, 1); }
     }
-    // razed camps are replaced, after a while, by a new camp in an empty chunk elsewhere
-    for (let i = campDebt.length - 1; i >= 0; i--) if ((campDebt[i] -= 1) <= 0 && foundCamp()) { campDebt.splice(i, 1); }
   }
   for (let i = shots.length - 1; i >= 0; i--) if (now - shots[i].t0 > 0.25) shots.splice(i, 1);
   const targets = beaverTargets();
@@ -3606,7 +3607,7 @@ const WILD_N = 3, MATE_NEAR = 15, MATE_FAR = 65 / 3, MATE_DROP = 4.6;
 // A female you pick up isn't replaced at once (the owner's rule): the next wild one appears MATE_RESPAWN seconds
 // later. mateDebt holds one timer (secs left) for each place waiting, saved in the cookie as `fd`. A wild one moved
 // nearer because you left her behind (MATE_DROP) is not a respawn and comes back at once.
-// (MATE_RESPAWN and mateDebt are declared at the top of the file, beside campDebt: load() fills mateDebt, and it
+// (MATE_RESPAWN and mateDebt are declared at the top of the file, beside `homes`: load() fills mateDebt, and it
 // runs long before this line.)
 const mateFar = () => MATE_FAR;
 const mateSide = f => Math.floor(((Math.atan2(f.y - player.y, f.x - player.x) + Math.PI * 2.25) % (Math.PI * 2)) / (Math.PI / 2)); // 0 E, 1 S, 2 W, 3 N
@@ -4072,6 +4073,7 @@ function update(dt) {
   updateZombies(dt);
   updateArrows(dt);
   updateDynas(dt);
+  tickHomes(dt);
   updateEagles(dt);
   updateSnakes(dt);
   updateHunters(dt);
@@ -5299,7 +5301,7 @@ window.__beaver = {
   // run the game fast for `secs` seconds of game time (balance tests)
   sim(secs, step = 1 / 30) { for (let t = 0; t < secs; t += step) update(step); refreshUI(); return { wood: Math.floor(state.wood), felled: state.felledCount }; },
   // the world: trees, terrain, paths, wasp nests
-  TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, nestCell, wasps, DENSITY, DENSITY_KM2, densityChance,
+  TYPES, TREE_CREW, NIGHT_WOOD, treeAt, treeKind, fell, biome, terrain, isCliff, isWater, findPath, clearLine, hasNest, popNest, nestCell, wasps, DENSITY, DENSITY_KM2, homes, homeSize, homeSite, homeGen, homeResting, homeCleared,
   // upgrades
   HEART_TIERS, maxHp, heartCost, TRACKS, TR, UPS, TIER_L, TIER_N, TIER_R, WOOD_TIERS, tierOf, stepOf, trackCost, trackMax, tierUpCost, trackDesc, buyTrack, buy,
   chopHand, kitCap, kitDmg, capOf, maxHpOf,
@@ -5325,9 +5327,9 @@ window.__beaver = {
   // day and night
   DAY_LEN, NIGHT_LEN, CYCLE, sleepNight,
   // enemies
-  snakes, SNAKE_KINDS, SNAKE_HP, SNAKE_DMG, snakeDen, snakeGroup, updateSnakes, hitSnake, deadDens,
+  snakes, SNAKE_KINDS, SNAKE_HP, SNAKE_DMG, snakeDen, snakeGroup, updateSnakes, hitSnake,
   wolves, WOLF_KINDS, wolfMix, kindShares, KIND_X, EAGLE_KINDS, EAGLE_HP, EAGLE_DMG, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
-  hunters, camps, shots, huntCamp, hitHunter, fireMusket, campOver, campDebt: () => campDebt, foundCamp, razeCamp,
+  hunters, camps, shots, huntCamp, campClearing, hitHunter, hitEagle, fireMusket, razeCamp,
   // stranded beavers
   startRescue, endRescue, get rescue() { return rescue; }, RESCUE_EVERY, RESCUE_AGGRO,
   // weather
