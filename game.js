@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797462853;
+const BUILD = 1797463709;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1625,13 +1625,14 @@ const JOY_R = 60;
 let pointer = null; // { id, x, y, ox, oy, touch }: where it is, the joystick's base, and whether it steers as a joystick
 cv.addEventListener('pointerdown', e => {
   if (pointer) return;
-  pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, touch: e.pointerType !== 'mouse' || IS_TOUCH };
+  pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, touch: e.pointerType !== 'mouse' || IS_TOUCH, x0: e.clientX, y0: e.clientY, t0: performance.now(), far: 0 };
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   e.preventDefault();
 });
 cv.addEventListener('pointermove', e => {
   if (!pointer || e.pointerId !== pointer.id) return;
   pointer.x = e.clientX; pointer.y = e.clientY;
+  pointer.far = Math.max(pointer.far, Math.hypot(e.clientX - pointer.x0, e.clientY - pointer.y0));
   if (pointer.touch) {
     // drag the base along if the finger goes past the rim, so steering never "runs out"
     const dx = pointer.x - pointer.ox, dy = pointer.y - pointer.oy, d = Math.hypot(dx, dy);
@@ -1639,7 +1640,15 @@ cv.addEventListener('pointermove', e => {
   }
 });
 const endPtr = e => { if (pointer && e.pointerId === pointer.id) pointer = null; };
-cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+// A TAP: down and up within TAP_MS without moving TAP_MOVE px. It steers nobody (too short to walk anywhere); it
+// points the demolition crew at a cliff block (tapBlock).
+const TAP_MS = 300, TAP_MOVE = 12;
+cv.addEventListener('pointerup', e => {
+  const p = pointer;
+  if (p && e.pointerId === p.id && performance.now() - p.t0 <= TAP_MS && Math.max(p.far, Math.hypot(e.clientX - p.x0, e.clientY - p.y0)) <= TAP_MOVE) tapBlock(e.clientX, e.clientY);
+  endPtr(e);
+});
+cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- upgrades UI ----------
@@ -3764,7 +3773,7 @@ function archerAI(b, dt) {
 // and are slower than you, so a block you walked past was dropped before anyone got in range: no throw at all.)
 // A stick does demoDmg() × its age; see blastAt for the spill. In Defensive and Retreat they hold their ranks and
 // blast nothing; in a dam they nap with everyone else. They have a worker's health (BUDDY_HP) and no way to fight.
-const DEMO_RANGE = 120, DEMO_CD = 4, DEMO_SEEK = 150, DEMO_FLY = 0.55; // DEMO_SEEK: a block is taken, and left, at 150px (8 m) from you, a third of the workers' 24 m leash (the owner's, so the crew is easy to steer; it was 190)
+const DEMO_RANGE = 120, DEMO_CD = 4, DEMO_SEEK = 187, DEMO_FLY = 0.55; // DEMO_SEEK: the crew takes a block by itself within 187px (10 m) of you (the owner's; 8 m for a while, 190px before that)
 const DEMO_LEAVE = 373; // the block being worked is kept until it is this far from you: 20 m (the owner's; 15 m at first, so you can stray without pulling the crew off)
 const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the workers' leash (keep it above DEMO_SEEK)
 const dynas = [];            // dynamite in the air
@@ -3775,17 +3784,46 @@ const doomed = key => { const [x, y] = key.split(',').map(Number); return (cliff
 // DEMO_SEEK that has open ground beside it; the one being worked is kept until another is DEMO_SWAP px nearer, so
 // it doesn't flip between two at the same distance. Walk up to the block you want gone. A reticle marks it.
 const DEMO_SWAP = 30;
+// TAP TO TARGET (the owner's, on trial): a single tap on a cliff block pins it as the crew's block, over the
+// automatic pick. The pin goes when another block is tapped, when the block is opened, when it is DEMO_LEAVE from
+// you, and in Defensive and Retreat. Nothing else unpins it. Not saved.
+let demoPin = null; // { cx, cy, key, x, y }
+const canStandBy = (cx, cy) => NEAR4.some(([dx, dy]) => !isCliff(cx + dx, cy + dy) && inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL));
+// the cliff block drawn at a world point: blocks are raised boxes, so a point may be on the top of the block a cell
+// south of it; the one in front (south) is drawn over the other, so it is tried first
+function blockAt(wx, wy) {
+  const cx = Math.floor(wx / CELL), cy0 = Math.floor(wy / CELL);
+  for (const cy of [cy0 + 1, cy0]) if (isCliff(cx, cy) && wy >= cy * CELL - (cliffLv(cx, cy) + 1) * CLIFF_H && wy < (cy + 1) * CELL) return [cx, cy];
+  return null;
+}
+function tapBlock(sx, sy) {
+  if (!state.fam.demo || herding() || panelOpen()) return false;
+  const wx = player.x - VW() / 2 + sx / ZOOM, wy = player.y - VH() / 2 + sy / ZOOM;
+  let c = blockAt(wx, wy);
+  for (let i = 0; !c && i < 8; i++) c = blockAt(wx + Math.cos(i * 0.785) * 20, wy + Math.sin(i * 0.785) * 20); // a finger is not a pin: a near miss counts
+  if (!c) return false;
+  const [cx, cy] = c, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
+  if (!inZone(x, y)) return false;
+  if (Math.hypot(x - player.x, y - player.y) > DEMO_LEAVE) { nag('Too far: get within 20 m of that block'); return false; }
+  if (!canStandBy(cx, cy)) { nag('No way to reach that block: start from the edge'); return false; }
+  demoPin = { cx, cy, key: cx + ',' + cy, x, y }; demoAimT = -1;
+  return true;
+}
 let demoAim = null, demoAimT = -1; // { cx, cy, key, x, y }, and the frame it was worked out on
 function demoFocus() {
   if (demoAimT === now) return demoAim;
   demoAimT = now;
+  if (demoPin) { // a tapped block comes first, while it stands and is within the leave distance
+    if (isCliff(demoPin.cx, demoPin.cy) && Math.hypot(demoPin.x - player.x, demoPin.y - player.y) <= DEMO_LEAVE) return demoAim = demoPin;
+    demoPin = null;
+  }
   const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_LEAVE / CELL), cur = demoAim && demoAim.key;
   let best = null, bs = 1e9;
   for (let cx = pcx - R; cx <= pcx + R; cx++) for (let cy = pcy - R; cy <= pcy + R; cy++) {
     if (!isCliff(cx, cy)) continue;
     const key = cx + ',' + cy, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, dp = Math.hypot(x - player.x, y - player.y);
     if (dp > (key === cur ? DEMO_LEAVE : DEMO_SEEK) || !inZone(x, y)) continue;                                         // (nor a block beyond the safe zone's edge)
-    if (!NEAR4.some(([dx, dy]) => !isCliff(cx + dx, cy + dy) && inZone((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL))) continue; // buried inside the cliff
+    if (!canStandBy(cx, cy)) continue; // buried inside the cliff
     const sc = dp - (key === cur ? DEMO_SWAP : 0);
     if (sc < bs) { bs = sc; best = { cx, cy, key, x, y }; }
   }
@@ -6033,8 +6071,17 @@ function draw() {
     ctx.restore();
   }
   { // the block the demolition crew is working: a reticle on its top
+    if (herding()) demoPin = null; // Defensive and Retreat let a tapped block go
     const f = !herding() && !napDam && state.fam.demo > 0 ? demoFocus() : null;
-    if (f) {
+    if (f && f === demoPin) { // a tapped block: a gold double ring, so you can see it's yours
+      const y = f.y - (cliffLv(f.cx, f.cy) + 1) * CLIFF_H, p = 1 + 0.1 * Math.sin(now * 6), r = 19 * p;
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(40,24,0,0.7)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(f.x, y, r, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, y, r, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(f.x, y, r * 0.5, 0, 7); ctx.stroke();
+      ctx.beginPath(); for (const [dx, dy] of NEAR4) { ctx.moveTo(f.x + dx * (r - 4), y + dy * (r - 4)); ctx.lineTo(f.x + dx * (r + 8), y + dy * (r + 8)); } ctx.stroke();
+      ctx.restore();
+    } else if (f) {
       const y = f.y - (cliffLv(f.cx, f.cy) + 1) * CLIFF_H, p = 1 + 0.12 * Math.sin(now * 6), r = 17 * p;
       ctx.save(); ctx.strokeStyle = 'rgba(255,90,60,0.9)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(f.x, y, r, 0, 7); ctx.stroke();
@@ -6531,7 +6578,7 @@ window.__beaver = {
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
-  demoAI, demoFocus, demoPick, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEAVE, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
+  demoAI, demoFocus, demoPick, tapBlock, blockAt, get demoPin() { return demoPin; }, DEMO_LEAVE_M: 20, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEAVE, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
   spawnMate, mateFar, MATE_RESPAWN, get mateDebt() { return mateDebt; }, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries
