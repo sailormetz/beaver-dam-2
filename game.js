@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797456501;
+const BUILD = 1797456630;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -976,7 +976,7 @@ const MAX_HP = 100, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10;
 // Three minutes of day and three of night (the owner's numbers; it was 2 and 1). The night is long on purpose: it is
 // meant to become the time for special rewards. It is also optional: inside a dam's ring the Sleep button (sleepNight)
 // skips to SLEEP_LEFT seconds before dawn.
-const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 5;
+const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, TWILIGHT = 7, SLEEP_LEFT = TWILIGHT; // TWILIGHT: the sunset (the day's last seconds) and the sunrise (the night's last); Sleep skips to the start of the sunrise
 // THREE BASE SPEEDS, shared by beavers and animals (the owner's rule: clearly apart, no ratios, no speeds of an
 // enemy's own): slow 150, medium 180, fast 200 px/s. A worker at work is slow (KIT_SPEED), a fighter in a fight
 // medium (FIGHTER_SPEED). You walk at SPEED 210, faster than everything, so you can always run (the owner's). Any
@@ -1028,13 +1028,20 @@ const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive al
 const eagles = [];
 let nightSpawned = false, warned = false, hordeTwo = false, packCd = 0;
 const isNight = () => state.cycle >= DAY_LEN;
-// 0 = full day, 1 = full night, with a 6s dusk/dawn fade
-function darkness() {
+// The sunset is the last TWILIGHT seconds of the day and the sunrise the last TWILIGHT of the night (the owner's: 7s
+// each). twilight() gives how far through one the clock is, { t: 0 to 1, rise }, or null outside them.
+function twilight() {
   const c = state.cycle;
-  if (c < DAY_LEN - 6) return 0;
-  if (c < DAY_LEN) return (c - (DAY_LEN - 6)) / 6;
-  if (c < CYCLE - 6) return 1;
-  return (CYCLE - c) / 6;
+  if (c >= DAY_LEN - TWILIGHT && c < DAY_LEN) return { t: (c - (DAY_LEN - TWILIGHT)) / TWILIGHT, rise: false };
+  if (c >= CYCLE - TWILIGHT) return { t: Math.min(1, (c - (CYCLE - TWILIGHT)) / TWILIGHT), rise: true };
+  return null;
+}
+// 0 = full day, 1 = full night, easing through the sunset and the sunrise
+function darkness() {
+  const tw = twilight();
+  if (!tw) return isNight() ? 1 : 0;
+  const e = tw.t * tw.t * (3 - 2 * tw.t);
+  return tw.rise ? 1 - e : e;
 }
 // every dam (the main one plus outposts) is a safe zone and a wood drop-off. Every kit and foe asks for this list
 // several times a frame, so it is kept and only rebuilt (as new objects) when a dam was built, grown or changed:
@@ -2415,7 +2422,8 @@ function faint() {
   floatText(player.x, player.y - 50, home.main ? 'woke up at the dam' : 'woke up at your outpost', '#fff3a0', 16);
 }
 
-// Sleep: only inside a dam's ring, only at night. It jumps the clock to SLEEP_LEFT seconds before dawn; whatever
+// Sleep: only inside a dam's ring, only at night. It jumps the clock to SLEEP_LEFT seconds before dawn (the start of
+// the sunrise, so waking plays the whole of it: the owner's); whatever
 // the night would still have sent (the pack, the hordes) is skipped, and wolves and zombies already out leave at dawn
 // as usual.
 const canSleep = () => isNight() && state.cycle < CYCLE - SLEEP_LEFT && inSafeZone(player.x, player.y);
@@ -2428,7 +2436,7 @@ function sleepNight() {
 function updateCycle(dt) {
   const wasNight = isNight();
   state.cycle = (state.cycle + dt) % CYCLE;
-  if (!warned && state.cycle >= DAY_LEN - 6 && state.cycle < DAY_LEN) {
+  if (!warned && state.cycle >= DAY_LEN - TWILIGHT && state.cycle < DAY_LEN) {
     warned = true;
     floatText(player.x, player.y - 80, '🌙 Night is falling... trees give ×1.5 wood till dawn', '#c9d6ff', 18);
     if (WEATHER_ON && !state.storm && (state.day + 1) % STORM_EVERY === 0) floatText(player.x, player.y - 106, '🌩️ A storm rolls in at dawn, in whichever biome you\'re in', '#ffe08a', 17);
@@ -5622,6 +5630,7 @@ function draw() {
   ctx.globalAlpha = 1;
 
   drawBuildGhost();
+  drawTwilight();
   drawNight(camX, camY);
   drawHunterSight();
   drawStormSky();
@@ -5763,6 +5772,23 @@ function updateNap() {
 // Night is its own canvas of darkness with a hole cut for every light, laid over the finished frame.
 const darkCv = document.createElement('canvas');
 const dctx = darkCv.getContext('2d');
+// The sunset and the sunrise: a wash of colour over the whole view that swells and fades across TWILIGHT seconds,
+// while the dark (drawNight, on top) comes in or lifts. Sunset goes gold, then orange, then rose from the top down;
+// sunrise comes up rose, then peach, then pale gold from the bottom. Screen space, so it doesn't move with the camera.
+const SUNSET = [[255, 196, 92], [255, 128, 62], [214, 84, 120]], SUNRISE = [[196, 92, 140], [255, 150, 110], [255, 222, 150]];
+function skyCol(cols, t) { const f = Math.min(0.999, Math.max(0, t)) * 2, i = Math.floor(f); return mixRgb(cols[i], cols[i + 1], f - i); }
+function drawTwilight() {
+  const tw = twilight();
+  if (!tw) return;
+  const glow = Math.sin(Math.PI * tw.t), cols = tw.rise ? SUNRISE : SUNSET;
+  if (glow <= 0.01) return;
+  ctx.save();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, H), a = skyCol(cols, tw.t - 0.18), b = skyCol(cols, tw.t + 0.18);
+  g.addColorStop(0, `rgba(${tw.rise ? a : b},${0.34 * glow})`); g.addColorStop(1, `rgba(${tw.rise ? b : a},${0.22 * glow})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
 function drawNight(camX, camY) {
   const dk = darkness();
   if (dk <= 0) return;
@@ -5770,7 +5796,8 @@ function drawNight(camX, camY) {
   dctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   dctx.globalCompositeOperation = 'source-over';
   dctx.clearRect(0, 0, W, H);
-  dctx.fillStyle = `rgba(8,12,40,${0.72 * dk})`;
+  const tw = twilight(), warm = tw ? Math.sin(Math.PI * tw.t) : 0; // the dark is a warm plum through a sunset or sunrise, navy at night
+  dctx.fillStyle = `rgba(${mixRgb([8, 12, 40], [58, 22, 54], warm * 0.8)},${0.72 * dk})`;
   dctx.fillRect(0, 0, W, H);
   dctx.globalCompositeOperation = 'destination-out';
   const light = (wx, wy, r) => {
