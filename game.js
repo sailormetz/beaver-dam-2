@@ -261,6 +261,7 @@ function cliffPush(e, rad) {
 // a canal a good way off) and compares walking to it and swimming the rest (water is SWIM times faster) with walking
 // straight to the nearest dam; it takes the water only when that is quicker.
 const CANAL_SEEK = 14, WATER_MAX = 160;
+const NEAR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], NEAR8 = [...NEAR4, [1, 1], [1, -1], [-1, 1], [-1, -1]]; // a cell's neighbours: sides, then corners
 let waterMap = new Map(), waterKey = '';
 function waterDist() {
   const dams = allDams(), key = canals.size + '|' + dams.map(d => d.cx + ',' + d.cy + ',' + d.lv).join(';');
@@ -270,7 +271,7 @@ function waterDist() {
   for (const d of dams) { waterMap.set(d.cx + ',' + d.cy, 0); q.push([d.cx, d.cy, d.cx, d.cy]); }
   for (let n = 1; q.length; n++) {
     const nq = [];
-    for (const [cx, cy, ox, oy] of q) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [cx, cy, ox, oy] of q) for (const [dx, dy] of NEAR4) {
       const x = cx + dx, y = cy + dy, k = x + ',' + y;
       if (waterMap.has(k) || Math.abs(x - ox) > WATER_MAX || Math.abs(y - oy) > WATER_MAX || !isWater(x, y) || isCliff(x, y)) continue;
       waterMap.set(k, n); nq.push([x, y, ox, oy]);
@@ -304,7 +305,7 @@ function haulHome(b, sp, dt) {
   if (here === 0) return kitWalk(b, hd.x, hd.y, sp, dt, 0);
   // in the water: swim to the neighbouring cell that is nearest a dam (diagonals only where both sides are water)
   let bn = here, nx = cx, ny = cy;
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+  for (const [dx, dy] of NEAR8) {
     const v = m.get((cx + dx) + ',' + (cy + dy));
     if (v === undefined || v >= bn) continue;
     if (dx && dy && (!m.has((cx + dx) + ',' + cy) || !m.has(cx + ',' + (cy + dy)))) continue;
@@ -485,8 +486,8 @@ function findPath(x0, y0, x1, y1) {
       const nx = c.x + ox, ny = c.y + oy;
       if (isCliff(nx, ny)) continue;
       if (ox && oy && (isCliff(c.x + ox, c.y) || isCliff(c.x, c.y + oy))) continue; // no corner cutting
-      const ng = cg + (ox && oy ? 1.414 : 1), nk = K(nx, ny);
-      if (ng < (g.has(nk) ? g.get(nk) : Infinity)) { g.set(nk, ng); from.set(nk, [c.x, c.y]); push({ x: nx, y: ny, f: ng + h(nx, ny) }); }
+      const ng = cg + (ox && oy ? 1.414 : 1), nk = K(nx, ny), og = g.get(nk);
+      if (og === undefined || ng < og) { g.set(nk, ng); from.set(nk, [c.x, c.y]); push({ x: nx, y: ny, f: ng + h(nx, ny) }); }
     }
   }
   if (!found) return null;
@@ -584,7 +585,8 @@ const AUTUMN = [['#e8892b', '#b8621c'], ['#d4452c', '#a12f1d'], ['#f0c23a', '#c9
 const styleMemo = new Map();
 // a tree keeps its type (HP, wood, size); only the look changes with the biome
 function treeLook(t) {
-  let st = styleMemo.get(t.key + ':' + t.t);
+  const k = t.key + ':' + t.t;
+  let st = styleMemo.get(k);
   if (st) return st;
   if (styleMemo.size > 40000) styleMemo.clear();
   const T = TYPES[t.t], bi = pickBiome(t.cx, t.cy, 95), h = hash(t.cx, t.cy, 98);
@@ -593,16 +595,16 @@ function treeLook(t) {
   else if (bi === 'S') st = { ...T, shape: 'willow', leaf: h < 0.5 ? '#7f9c4c' : '#6f8f44', dark: '#566f33', bark: '#5a4a3a' };
   else if (bi === 'W') { const p = AUTUMN[Math.floor(h * AUTUMN.length)]; st = { ...T, shape: 'round', leaf: p[0], dark: p[1] }; }
   else st = T;
-  styleMemo.set(t.key + ':' + t.t, st);
+  styleMemo.set(k, st);
   return st;
 }
 
 function treeAt(cx, cy) {
+  if (hash(cx, cy, 1) > TREE_DENSITY) return null; // first: the cheapest test, and it empties 3 cells in 10
   if (blasted.size && blasted.has(cx + ',' + cy)) return null; // rubble, not forest
   if (Math.abs(cx - START_CX) <= 1 && Math.abs(cy) <= 1) return null;
   if (isWater(cx, cy) || coveClear(cx, cy)) return null;
   if (isCliff(cx, cy)) return null;
-  if (hash(cx, cy, 1) > TREE_DENSITY) return null;
   if (campClearing(cx, cy)) return null;
   const key = cx + ',' + cy;
   if (state.felled.has(key)) return null;
