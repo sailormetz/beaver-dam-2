@@ -763,7 +763,7 @@ const cliffDmg = new Map();                                 // 'cx,cy' → damag
 // far too cheap for too long; every built dam's rise GROW_G (1.5).
 const HOME_G = 3;
 const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(GROW_G, d.lv - 1));
-const cost = (u, l) => damGrowCost(curDam()); // the only non-track upgrade is the dam you're standing in
+const cost = () => damGrowCost(curDam()); // the only non-track upgrade is the dam you're standing in
 
 const state = {
   wood: 0, lily: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
@@ -789,7 +789,7 @@ const parts = [];
 const texts = [];
 const buddies = [];
 let shake = 0, now = 0;
-let woodRate = 0, woodWindow = [], depositT = -9;
+let woodRate = 0, woodWindow = [];
 const field = { load: 0, cap: 0 }; // everything being carried right now, and how much could be (the HUD 🧺 bar)
 
 // ---------- wasps ----------
@@ -806,7 +806,7 @@ const DAY_LEN = 180, NIGHT_LEN = 180, CYCLE = DAY_LEN + NIGHT_LEN, SLEEP_LEFT = 
 const SPEED = 214;
 const KIT_SPEED = SPEED * 0.81, FIGHTER_SPEED = SPEED * 0.95, MATE_SPEED = SPEED * 0.94, WASP_PACE = SPEED / 196;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes (2.5 day/night cycles)
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, WOLF_LUNGE = 235, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 a point of threat: 5 in threat 1 (the owner's; it was 3 + 1)
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = 150, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 a point of threat: 5 in threat 1 (the owner's; it was 3 + 1)
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal; at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
@@ -1159,9 +1159,8 @@ function save() {
     sm: ['natural', 'defensive', 'retreat'].indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, fi: Math.floor(state.lily), qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
     fem: state.females.map(f => [['wild', 'follow', 'nest'].indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
   })));
-  { // lily ponds always tick, so this is written every save
-    try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], l: allDams().map(d => { const p = pondOf(d), k = damKey(d); return [k, p.lilies.length, Math.round(p.t), [0, 1, 2].map(a => buddies.filter(b => b.job === 'forager' && b.pond === k && (b.age || 0) === a).length)]; }) })); buildDirty = false; } catch (e) {}
-  }
+  // lily ponds always tick, so this is written every save
+  try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], l: allDams().map(d => { const p = pondOf(d), k = damKey(d); return [k, p.lilies.length, Math.round(p.t), [0, 1, 2].map(a => buddies.filter(b => b.job === 'forager' && b.pond === k && (b.age || 0) === a).length)]; }) })); } catch (e) {}
   if (campsDirty) {
     try { localStorage.setItem('db2_camps', JSON.stringify({ o: [...campOver].map(([k, c]) => c ? [k, c.cx, c.cy] : [k]), d: campDebt.map(Math.round) })); campsDirty = false; } catch (e) {}
   }
