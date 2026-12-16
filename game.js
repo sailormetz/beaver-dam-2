@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797457719;
+const BUILD = 1797458593;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -127,6 +127,8 @@ const outposts = [];               // built dams: { cx, cy, x, y, lv, pd: [dx, d
 // is lived in again }. Declared up here because load() fills it. Saved in localStorage `db2_homes`.
 const homes = { eagle: new Map(), snake: new Map(), hunter: new Map(), wild: new Map() };
 let homesDirty = false;
+// the running event, the last one's id and the days whose night and day rolls are done (see events). Up here because save() reads them.
+let event = null, eventLast = '', eventRolled = { n: -1, d: -1 };
 const MATE_RESPAWN = 90;           // seconds before a wild female you picked up is replaced (see wild females)
 let mateDebt = [];                 // seconds left on each of those waits (declared up here because load() fills it)
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
@@ -1328,7 +1330,7 @@ const oldCost = (tiers, l, x) => Math.ceil(x * tiers[Math.floor(l / 10)] * Math.
 function load() {
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
-    for (const k of ['db2_forest', 'db2_build', 'db2_camps', 'db2_homes', 'db2_secs']) localStorage.removeItem(k);
+    for (const k of ['db2_forest', 'db2_build', 'db2_camps', 'db2_homes', 'db2_secs', 'db2_event']) localStorage.removeItem(k);
     { const q = new URLSearchParams(location.search); q.delete('reset'); const rest = q.toString(); history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')); }
     return;
   }
@@ -1460,6 +1462,7 @@ function save() {
   })));
   // beavers growing up always tick, so this is written every save
   try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], g: growing.map(g => [g.key, g.age, JOBS.indexOf(g.job), Math.round(g.t), r(g.carry)]) })); } catch (e) {}
+  saveEvent();
   if (homesDirty) { // (a home's timer runs while it is dirty, so this is written until every one has run out)
     const out = {}; let ticking = false;
     for (const k in homes) out[k] = [...homes[k]].map(([key, r]) => { if (r.t > 0) ticking = true; return [key, r.g, Math.ceil(r.t)]; });
@@ -2484,17 +2487,95 @@ function spawnPack() {
   shake = Math.max(shake, 6);
 }
 
+// ---------- events ----------
+// The bank of events (the owner's design). Two rolls: at each sunset there is an EVENT_NIGHT chance that the night has
+// an event, and at each dawn an EVENT_DAY chance that the day has one (flat chances, the owner's: quiet stretches and
+// busy ones are fine); then a second roll picks which, among the events of the bank that can happen here and now,
+// weighted by rarity. One event at a time, none until the player has ventured forth. The player has until the end of
+// that night (or day) to finish it; Sleep skips to the sunrise, so it gives a night event up. The running event is
+// saved (localStorage db2_event), so a reload mid-event keeps it.
+// An entry of the bank:
+//   id, nm, ic       its key (saved: never rename one), name and icon
+//   when             'night' | 'day' | 'both': which roll can pick it
+//   rarity           'common' | 'uncommon' | 'rare' (RARITY: its weight in the second roll)
+//   threat, biome    optional gates: the least threat where the player stands, and one biome ('N' 'E' 'S' 'W')
+//   ok()             optional: any other condition
+//   start()          set it up; false when it can't (no room for it here), and another event is picked
+//   update(dt)       each frame; return true when it is won, false when it is lost by its own rules
+//   end(won)         clean up and pay out; called on a win, a loss, or when time runs out (won false)
+//   save(), restore(d)   what a reload needs, and setting it up again from that (false: drop it)
+// Difficulty follows the threat rule: more enemies and tougher kinds further out, never stronger copies.
+const EVENT_NIGHT = 0.5, EVENT_DAY = 0.2;
+const RARITY = { common: 6, uncommon: 3, rare: 1 }; // weights: of 10 picks among one event of each, 6 / 3 / 1
+function eventPool(ph) {
+  const th = threatHere(), bi = biome(Math.floor(player.x / CELL), Math.floor(player.y / CELL)).dir;
+  const here = 'NESW'.split('').reduce((a, k) => (bi[k] || 0) > (bi[a] || 0) ? k : a, 'N');
+  const pool = EVENTS.filter(e => (e.when === 'both' || e.when === ph) && th >= (e.threat || 0) && (!e.biome || e.biome === here) && (!e.ok || e.ok()));
+  const fresh = pool.filter(e => e.id !== eventLast); // not the same event twice running, when there is another
+  return fresh.length ? fresh : pool;
+}
+function startEvent(ev, ph = isNight() || state.cycle >= DAY_LEN - TWILIGHT ? 'night' : 'day') {
+  if (typeof ev === 'string') ev = EVENTS.find(e => e.id === ev);
+  if (!ev || event || !state.ventured || !ev.start()) return false;
+  event = { ev, ph, begun: false }; eventLast = ev.id;
+  save();
+  return true;
+}
+function endEvent(won) {
+  const e = event; if (!e) return;
+  event = null; e.ev.end(!!won); save();
+}
+// the two rolls. chance: whether there is an event at all; then a weighted pick, trying another when one can't start
+function rollEvent(ph, chance = ph === 'night' ? EVENT_NIGHT : EVENT_DAY) {
+  if (event || !state.ventured || Math.random() >= chance) return false;
+  const pool = eventPool(ph);
+  while (pool.length) {
+    let r = Math.random() * pool.reduce((t, e) => t + RARITY[e.rarity], 0), i = 0;
+    while (i < pool.length - 1 && (r -= RARITY[pool[i].rarity]) >= 0) i++;
+    if (startEvent(pool[i], ph)) return true;
+    pool.splice(i, 1);
+  }
+  return false;
+}
+function updateEvents(dt) {
+  if (!event) {
+    if (!state.ventured) return;
+    if (!isNight() && state.cycle >= DAY_LEN - TWILIGHT && eventRolled.n !== state.day) { eventRolled.n = state.day; rollEvent('night'); }
+    else if (!isNight() && state.cycle < 3 && eventRolled.d !== state.day) { eventRolled.d = state.day; rollEvent('day'); }
+    return;
+  }
+  const e = event;
+  if ((e.ph === 'night') === isNight()) e.begun = true; // (a night event starts at sunset, before its night has)
+  else if (e.begun) { endEvent(false); return; } // its night (or day) is over
+  const res = e.ev.update(dt);
+  if (res === true || res === false) endEvent(res);
+}
+function saveEvent() {
+  try {
+    localStorage.setItem('db2_event', JSON.stringify({ n: eventRolled.n, d: eventRolled.d, l: eventLast, c: event ? { id: event.ev.id, ph: event.ph, b: event.begun ? 1 : 0, s: event.ev.save() } : 0 }));
+  } catch (e) {}
+}
+// (called on the script's last lines: the bank and everything an event sets up are declared by then)
+function loadEvent() {
+  try {
+    const d = JSON.parse(localStorage.getItem('db2_event') || 'null'); if (!d) return;
+    eventRolled.n = d.n ?? -1; eventRolled.d = d.d ?? -1; eventLast = d.l || '';
+    const ev = d.c && EVENTS.find(e => e.id === d.c.id);
+    if (ev && state.ventured && ev.restore(d.c.s)) event = { ev, ph: d.c.ph, begun: !!d.c.b };
+  } catch (e) {}
+}
+
 // ---------- stranded beavers ----------
-// The owner's event (the vision's "stranded beavers", first form): every RESCUE_EVERY (4) days, as the sun goes
-// down (RESCUE_LEAD seconds before nightfall), RESCUE_KITS (2) kits cry for help RESCUE_M (100) metres from the
+// The first event of the bank (the owner's; the vision's "stranded beavers", first form; it used to run by itself
+// every 4th night): RESCUE_KITS (2) kits cry for help RESCUE_M (100) metres from the
 // player, held by a pack of wolves the size and kinds of a night pack at that spot. Kill every guard before
 // morning and the kits join the family (as free kits, even past the population limit: they're a reward);
 // at dawn they're gone (so sleeping through that night gives them up).
 // Guard wolves (w.guard) don't follow the player around and don't hold up the night's own packs:
 // they circle the kits and only go for a beaver that comes within RESCUE_AGGRO of the camp, out to RESCUE_LEASH.
-// Not saved (like every foe): reloading mid-event loses it. Nothing happens until the player has ventured forth.
-const RESCUE_EVERY = 4, RESCUE_LEAD = 3, RESCUE_M = 100, RESCUE_KITS = 2, RESCUE_AGGRO = 330, RESCUE_LEASH = 700;
-let rescue = null, rescueDay = -1; // rescue: { x, y, kits: [{x, y, a, ...}], night: has night fallen on it, cryT }
+// Saved with the running event: the place, and each guard's kind and health.
+const RESCUE_M = 100, RESCUE_KITS = 2, RESCUE_AGGRO = 330, RESCUE_LEASH = 700;
+let rescue = null; // { x, y, kits: [{x, y, a, ...}], cryT }
 function rescueSpot() {
   const dist = RESCUE_M / M_PER_CELL * CELL, a0 = Math.random() * Math.PI * 2;
   for (let i = 0; i < 48; i++) { // sweep the compass from a random start, a little nearer or farther each lap
@@ -2506,11 +2587,14 @@ function rescueSpot() {
   }
   return null;
 }
-function startRescue() {
-  if (rescue || !state.ventured) return false;
+function rescueCamp(x, y) {
+  rescue = { x, y, cryT: 0, kits: [] };
+  for (let i = 0; i < RESCUE_KITS; i++) { const a = i / RESCUE_KITS * Math.PI * 2; rescue.kits.push({ job: 'idle', age: 0, x: x + Math.cos(a) * 15, y: y + Math.sin(a) * 15, a: a + Math.PI, walk: 0, moving: false, chomp: 0, jab: 0, carry: 0, logs: 0, down: false }); }
+}
+function rescueStart() {
+  if (rescue) return false;
   const sp = rescueSpot(); if (!sp) return false;
-  rescue = { x: sp.x, y: sp.y, night: isNight(), cryT: 0, kits: [] };
-  for (let i = 0; i < RESCUE_KITS; i++) { const a = i / RESCUE_KITS * Math.PI * 2; rescue.kits.push({ job: 'idle', age: 0, x: sp.x + Math.cos(a) * 15, y: sp.y + Math.sin(a) * 15, a: a + Math.PI, walk: 0, moving: false, chomp: 0, jab: 0, carry: 0, logs: 0, down: false }); }
+  rescueCamp(sp.x, sp.y);
   const th = threatAt(sp.x, sp.y), n = PACK + Math.floor(THREAT.WOLF * th), mix = wolfMix(n, th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     const a = Math.random() * 7;
@@ -2520,26 +2604,31 @@ function startRescue() {
   floatText(player.x, player.y - 86, 'Beat the wolves holding them before morning', '#fff3dc', 15);
   return true;
 }
-function endRescue(saved) {
+function rescueEnd(saved) {
   const r = rescue; if (!r) return; rescue = null;
   for (const w of wolves) if (w.guard === r) { w.guard = null; w.leaving = true; }
   if (saved) {
     for (const k of r.kits) { newKit('idle', k.x, k.y); state.fam.idle++; }
     floatText(r.x, r.y - 56, `🦫 RESCUED! ${r.kits.length} kits join the family`, '#7fffa0', 24);
-    shake = Math.max(shake, 6); refreshUI(); save();
+    shake = Math.max(shake, 6); refreshUI();
   } else floatText(player.x, player.y - 112, '💔 The cries for help have gone quiet...', '#c9d6ff', 18);
 }
-function updateRescue(dt) {
-  if (!rescue) {
-    if (state.ventured && !isNight() && state.cycle >= DAY_LEN - RESCUE_LEAD && (state.day + 1) % RESCUE_EVERY === 0 && rescueDay !== state.day) { rescueDay = state.day; startRescue(); }
-    return;
-  }
-  const r = rescue;
-  if (isNight()) r.night = true; else if (r.night) { endRescue(false); return; } // morning came
-  if (!wolves.some(w => w.guard === r)) { endRescue(true); return; }
+function rescueUpdate(dt) {
+  const r = rescue; if (!r) return false;
+  if (!wolves.some(w => w.guard === r)) return true; // every guard is dead: saved
   if ((r.cryT -= dt) <= 0 && onScreen(r.x, r.y, 0)) { r.cryT = 2.2; const k = r.kits[Math.random() * r.kits.length | 0]; floatText(k.x, k.y - 30, Math.random() < 0.5 ? 'Help!' : 'Over here!', '#ffe14a', 14); }
   for (const k of r.kits) k.a += Math.sin(now * 5 + k.x) * dt * 2; // they fidget
 }
+const rescueSave = () => ({ x: rescue.x, y: rescue.y, w: wolves.filter(w => w.guard === rescue).map(w => [w.k, Math.ceil(w.hp)]) });
+function rescueRestore(d) {
+  if (!d || !d.w || !d.w.length) return false;
+  rescueCamp(d.x, d.y);
+  for (const [k, hp] of d.w) { const a = Math.random() * 7; newWolf(k, d.x + Math.cos(a) * 70, d.y + Math.sin(a) * 70, a, rescue); wolves[wolves.length - 1].hp = hp; }
+  return true;
+}
+const EVENTS = [
+  { id: 'rescue', nm: 'Stranded beavers', ic: '🆘', when: 'night', rarity: 'common', start: rescueStart, update: rescueUpdate, end: rescueEnd, save: rescueSave, restore: rescueRestore },
+];
 
 function beaverTargets() {
   const out = [];
@@ -4583,7 +4672,7 @@ function update(dt) {
   if (!state.ventured) for (const b of buddies) holdKit(b); // nobody ends a frame beyond the safe zone (catch-up jumps, paths round cliffs)
 
   updateCycle(dt);
-  updateRescue(dt);
+  updateEvents(dt);
   updateWolves(dt);
   updateZombies(dt);
   updateArrows(dt);
@@ -6065,6 +6154,7 @@ function frame(t) {
 // build section, and run from there it threw before the first frame whenever a tree cell was in reach of the player
 // (a green screen on every load until the cookie was cleared).
 setBuild(getCookie('db2_build_open') === '1');
+loadEvent(); // (an event that was running when the game was last saved)
 refreshUI();
 // a new game starts with no family at all: point the player at the first thing to do
 if (famSize() === 0 && !state.females.some(f => f.st !== 'wild')) setTimeout(() => { if (famSize() === 0) floatText(player.x, player.y - 70, '💕 Follow a pink arrow: find a female', '#ff9ecf', 17); }, 1500);
@@ -6113,7 +6203,8 @@ window.__beaver = {
   wolves, WOLF_KINDS, wolfMix, kindShares, KIND_X, EAGLE_KINDS, EAGLE_HP, EAGLE_DMG, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
   hunters, camps, shots, huntCamp, campClearing, hitHunter, hitEagle, fireMusket, razeCamp,
   // stranded beavers
-  startRescue, endRescue, get rescue() { return rescue; }, RESCUE_EVERY, RESCUE_AGGRO,
+  startRescue: () => startEvent('rescue'), endRescue: endEvent, get rescue() { return rescue; }, RESCUE_AGGRO,
+  EVENTS, RARITY, EVENT_NIGHT, EVENT_DAY, eventPool, rollEvent, startEvent, endEvent, get event() { return event; }, eventRolled,
   // weather
   beasts, fires, strikes, topples, startStorm, endStorm, stormAt, stormCell, spawnBeast, windV,
   // the map and the screen
