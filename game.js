@@ -3548,13 +3548,11 @@ function updateMate(dt) {
     const pd = Math.hypot(player.x - m.x, player.y - m.y);
     if (m.st === 'wild') {
       m.a += Math.sin(now * 0.7 + m.x) * dt * 0.6;
-      if (pd < 70) {
-        { // any number can follow (the owner's rule; it was 2): what limits them is room at the dam, see nestRoom
-          m.st = 'follow'; m.heart = 2;
-          const n = byState('follow').length;
-          floatText(m.x, m.y - 44, n > 1 ? `💕 She likes you too! (${n} following)` : '💕 She likes you! Lead her home', '#ff9ecf', 17);
-          refreshUI(); save();
-        }
+      if (pd < 70) { // any number can follow (the owner's rule; it was 2): what limits them is room at the dam, see nestRoom
+        m.st = 'follow'; m.heart = 2;
+        const n = byState('follow').length;
+        floatText(m.x, m.y - 44, n > 1 ? `💕 She likes you too! (${n} following)` : '💕 She likes you! Lead her home', '#ff9ecf', 17);
+        refreshUI(); save();
       }
     } else if (m.st === 'follow') {
       // a little line behind you, each following the one ahead
@@ -3620,7 +3618,6 @@ function updateLeavers(dt) {
 
 function updateWolves(dt) {
   const targets = beaverTargets();
-  const zone = damZone();
   for (let i = wolves.length - 1; i >= 0; i--) {
     const w = wolves[i];
     w.biteCd -= dt; w.lungeCd -= dt; w.lungeT -= dt; w.bite = Math.max(0, w.bite - dt * 4); w.hurt = Math.max(0, (w.hurt || 0) - dt);
@@ -3706,7 +3703,6 @@ function fell(t, dir, chained, by) {
     }
   }
   state.felledCount++;
-  woodWindow.push([now, wood]);
   falling.push({ ...t, dir, t0: now, chained, by });
   if (gain + shared > 0) floatText(t.x, t.y - T.r * 2, '+' + fmt(Math.max(1, gain + shared)) + (night ? ' 🧺🌙' : ' 🧺'), chained ? '#ffb347' : '#ffe0b0', 13 + t.t * 3);
   if (spilled > 0.5) floatText(t.x, t.y - T.r * 2 + 22, fmt(spilled) + ' dropped', '#ff8a6b', 13);
@@ -3830,7 +3826,7 @@ function update(dt) {
 
   // family: kits rest at home, workers chop and haul, warriors and archers fight, demolition beavers blast cliffs. You only lead.
   updateNap();
-  const fan = fanNow = workFan(dt);
+  const fan = workFan(dt);
   for (const b of buddies) if (b.hitT > 0) b.hitT -= dt;
   for (const b of buddies) {
     if (b.carry > 0) {
@@ -3865,7 +3861,7 @@ function update(dt) {
     if (b.job === 'archer') { archerAI(b, dt); continue; }
     if (b.job === 'demo') { demoAI(b, dt); continue; }
     const fromP = Math.hypot(b.x - player.x, b.y - player.y);
-    const kcap = capOf(b), load = Math.min(1, (b.carry || 0) / kcap);
+    const kcap = capOf(b);
     if (herding()) {
       // Defensive / Retreat: no chopping or hauling. Hold its place in the herd behind you; the farther it is from
       // its place the faster it runs (up to 2.5× a kit's pace). A load is kept, and stashed if you walk through a dam.
@@ -3979,9 +3975,6 @@ function update(dt) {
   // what the family is carrying, for the HUD bar
   field.load = 0; field.cap = 0;
   for (const b of buddies) if (b.job === 'worker') { field.load += b.carry || 0; field.cap += capOf(b); }
-
-  woodWindow = woodWindow.filter(w => now - w[0] < 5);
-  woodRate = woodWindow.reduce((s, w) => s + w[1], 0) / 5;
 }
 
 // ---------- drawing ----------
