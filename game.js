@@ -2283,12 +2283,12 @@ const graves = [];
 // running tallies in the HUD (saved as kk / kl)
 function tally() { state.kills++; refreshTally(); }
 function refreshTally() { const el = document.getElementById('tally'); if (el) el.textContent = `☠️ ${state.kills.toLocaleString()} killed · 🪦 ${state.lost.toLocaleString()} lost`; }
-function killKit(b, quiet) {
+function killKit(b) {
   const i = buddies.indexOf(b); if (i < 0) return;
   buddies.splice(i, 1); state.lost++; refreshTally();
   state.fam[b.job] = Math.max(0, state.fam[b.job] - 1);
   graves.push({ x: b.x, y: b.y, t0: now });
-  if (!quiet) floatText(b.x, b.y - 44, '💀 ' + JOB_NM[b.job] + ' lost!', '#ff5a4a', 18);
+  floatText(b.x, b.y - 44, '💀 ' + JOB_NM[b.job] + ' lost!', '#ff5a4a', 18);
   for (let k = 0; k < 10; k++) chip(b.x + (Math.random() - .5) * 24, b.y - 8, k % 2 ? '#7d6a5a' : '#ff5a4a');
   shake = Math.max(shake, 5);
   refreshUI(); save();
@@ -2374,7 +2374,7 @@ function updateEagles(dt) {
     pushOutOfZones(e, 20);
   }
 }
-function hitEagle(e, amt, from) {
+function hitEagle(e, amt) {
   e.hp -= amt; e.hurt = 0.18;
   floatText(e.x, e.y - 30, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 4; i++) chip(e.x, e.y - 10, i % 2 ? '#5a3b1f' : '#f2eee0');
@@ -2388,7 +2388,7 @@ function hitEagle(e, amt, from) {
   shake = Math.max(shake, 6);
 }
 
-function hitWolf(w, amt, from) {
+function hitWolf(w, amt) {
   w.hp -= amt; w.hurt = 0.18;
   floatText(w.x, w.y - 30, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 3; i++) chip(w.x, w.y - 8, '#7a7e88');
@@ -2543,8 +2543,8 @@ function updateHunters(dt) {
       for (let i = 0; i < 2; i++) { const h = newHunter(c, i); c.hunters.push(h); hunters.push(h); }
     }
     for (let i = camps.length - 1; i >= 0; i--) {
-      const c = camps[i], far = Math.hypot(c.x - player.x, c.y - player.y);
-      if (far > 3200) { for (const h of c.hunters) hunters.splice(hunters.indexOf(h), 1); camps.splice(i, 1); continue; }
+      const c = camps[i];
+      if (Math.hypot(c.x - player.x, c.y - player.y) > 3200) { for (const h of c.hunters) hunters.splice(hunters.indexOf(h), 1); camps.splice(i, 1); }
     }
     // razed camps are replaced, after a while, by a new camp in an empty chunk elsewhere
     for (let i = campDebt.length - 1; i >= 0; i--) if ((campDebt[i] -= 1) <= 0 && foundCamp()) { campDebt.splice(i, 1); }
@@ -2871,11 +2871,7 @@ function updateArrows(dt) {
     s.t += dt;
     if (d <= step + 8 || s.t > 2) { // there: it hits, or lands where the foe fell
       arrows.splice(i, 1);
-      if (live && s.t <= 2) { // an arrow wounds but doesn't shove: unlike a spear thrust it neither knocks a foe back nor breaks its lunge
-        const f = s.foe, vx = f.vx, vy = f.vy, lt = f.lungeT;
-        hitFoe(f, s.dmg, s.by, true);
-        if (vx !== undefined) { f.vx = vx; f.vy = vy; } if (lt !== undefined) f.lungeT = lt;
-      }
+      if (live && s.t <= 2) hitFoe(s.foe, s.dmg, s.by, true);
       continue;
     }
     s.a = Math.atan2(dy, dx); s.x += dx / d * step; s.y += dy / d * step;
@@ -2919,10 +2915,10 @@ function hitFoe(f, amt, from, air) {
       if (war) f.aggroT = now + AGGRO_T;
     }
   }
-  if (zombies.includes(f)) hitZombie(f, amt, from);
-  else if (wolves.includes(f)) hitWolf(f, amt, from);
+  if (zombies.includes(f)) hitZombie(f, amt);
+  else if (wolves.includes(f)) hitWolf(f, amt);
   else if (hunters.includes(f)) hitHunter(f, amt, from && from !== f ? from : player);
-  else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt, from);
+  else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt);
   else if (beasts.includes(f)) hitBeast(f, amt, from);
   else if (wasps.includes(f)) { wasps.splice(wasps.indexOf(f), 1); tally(); floatText(f.x, f.y - 10, 'splat!', '#ffe14d', 13); } // any hit kills a wasp
 }
@@ -2942,7 +2938,7 @@ function spawnHorde() {
   for (let tries = 0; tries < 20; tries++) {
     const a = Math.random() * Math.PI * 2, dist = 760 + Math.random() * 200;
     const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
-    if (inSafeZone(cx, cy) || damAt(cx, cy) || allDams().some(d => Math.hypot(d.x - cx, d.y - cy) < d.r + 150)) continue;
+    if (inSafeZone(cx, cy) || allDams().some(d => Math.hypot(d.x - cx, d.y - cy) < d.r + 150)) continue;
     let made = 0;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = cx + (Math.random() - .5) * 200, y = cy + (Math.random() - .5) * 200, gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
@@ -2956,7 +2952,7 @@ function spawnHorde() {
     return;
   }
 }
-function hitZombie(z, amt, from) {
+function hitZombie(z, amt) {
   z.hp -= amt; z.hurt = 0.18;
   // no knockback: a horde is fought from one side, so every jab shoved it the same way and the whole fight slid
   // away from the player, sometimes off the screen (the owner saw it). Zombies are heavy: they just take the hit.
@@ -2981,7 +2977,7 @@ function updateZombies(dt) {
     if (z.night && day) {
       z.dust = (z.dust || 0) + dt;
       if (Math.random() < 0.4) parts.push({ x: z.x + (Math.random() - .5) * 16, y: z.y - 10, vx: (Math.random() - .5) * 30, vy: -30, life: 0.6, t: 0, c: '#8a8a7a', s: 4 });
-      if (z.dust > 1.6 || pd > 1700) { zombies.splice(i, 1); continue; }
+      if (z.dust > 1.6 || pd > 1700) zombies.splice(i, 1);
       continue;
     }
     if (z.rise < 1) { // clawing out of the ground
@@ -2997,7 +2993,7 @@ function updateZombies(dt) {
     if (z.target) {
       tx = z.target.x; ty = z.target.y;
       if (Math.hypot(tx - z.x, ty - z.y) < ZOMBIE_REACH && z.biteCd <= 0) { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(z.target, ZOMBIE_DMG, z); }
-    } else if (tx === undefined) { tx = player.x; ty = player.y; sp *= 0.7; } // shamble toward you
+    } else { tx = player.x; ty = player.y; sp *= 0.7; } // shamble toward you
     // shuffle apart a little so a horde reads as a crowd, not a blob
     // (a sideways nudge on its velocity, capped: it used to move the spot the zombie was walking to by 30px for
     // every neighbour, so one in a crowd could be sent walking straight away from its prey)
