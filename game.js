@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797398790;
+const BUILD = 1797398901;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2563,7 +2563,7 @@ function updateSnakes(dt) {
     moveCollide(s, s.x + s.vx * dt, s.y + s.vy * dt, 10);
     pushOutOfZones(s, 12);
     const v = Math.hypot(s.vx, s.vy);
-    if (v > 8) { s.a += angTo(s.a, Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 10); s.walk += dt * v * 0.06; }
+    if (facePrey(s, dt)) { if (v > 25) s.walk += dt * v * 0.06; } else if (v > 8) { s.a += angTo(s.a, Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 10); s.walk += dt * v * 0.06; }
   }
 }
 function hitSnake(s, amt) {
@@ -3157,7 +3157,7 @@ function updateZombies(dt) {
     pushOutOfZones(z, 14);
     const v = Math.hypot(z.vx, z.vy);
     z.moving = v > 8;
-    if (z.moving) { z.a = Math.atan2(z.vy, z.vx); z.walk += dt * v * 0.09; }
+    if (facePrey(z, dt)) { if (z.moving) z.walk += dt * v * 0.09; } else if (z.moving) { z.a = Math.atan2(z.vy, z.vx); z.walk += dt * v * 0.09; }
     // night hordes that fall far behind lurch back in from off-screen
     if (z.night && pd > 1500) { const a = Math.random() * 7; z.x = player.x + Math.cos(a) * 850; z.y = player.y + Math.sin(a) * 850; if (inSafeZone(z.x, z.y)) zombies.splice(i, 1); }
   }
@@ -3451,7 +3451,7 @@ function updateBeasts(dt) {
     if (!e.leaving && e.st !== 'grab') pushOutOfZones(e, B.r + 4);
     const v = Math.hypot(e.vx, e.vy);
     e.moving = v > 8;
-    if (e.moving && e.st !== 'grab') { e.a = Math.atan2(e.vy, e.vx); e.walk += dt * v * 0.08; }
+    if (e.st !== 'grab' && e.st !== 'flee' && facePrey(e, dt)) { if (e.moving) e.walk += dt * v * 0.08; } else if (e.moving && e.st !== 'grab') { e.a = Math.atan2(e.vy, e.vx); e.walk += dt * v * 0.08; }
   }
 }
 const BEAST_LOOK = { wolverine: ['#3a2a1e', '#2a1d14', '#c89a5a', 1], bear: ['#6b4423', '#4a2c14', '#8b5a2b', 1.75], raccoon: ['#8d8d92', '#5d5d62', '#d8d8d8', 0.9] }; // body, dark, accent, scale
@@ -3737,6 +3737,16 @@ function updateLeavers(dt) {
   }
 }
 
+// A melee foe FACES ITS PREY once it is close (within FACE_R px), whichever way it is being nudged. They used to face
+// the way they moved: one standing in reach still drifts, pushed apart from its packmates, so a wolf could bite a
+// warrior with its back to it (the owner saw this). Farther off it faces the way it runs. True when it turned.
+const FACE_R = 70;
+function facePrey(e, dt) {
+  const t = e.target;
+  if (!t || e.leaving || Math.hypot(t.x - e.x, t.y - e.y) > FACE_R) return false;
+  e.a += angTo(e.a, Math.atan2(t.y - e.y, t.x - e.x)) * Math.min(1, dt * 12);
+  return true;
+}
 function updateWolves(dt) {
   if (!wolves.length) return;
   const targets = beaverTargets();
@@ -3787,7 +3797,7 @@ function updateWolves(dt) {
     // wolves won't set foot in the dam's safe zone
     if (!w.leaving) pushOutOfZones(w, 14);
     const v = Math.hypot(w.vx, w.vy);
-    if (v > 10) { w.a = Math.atan2(w.vy, w.vx); w.walk += dt * v * 0.07; }
+    if (facePrey(w, dt)) { if (v > 25) w.walk += dt * v * 0.07; } else if (v > 10) { w.a = Math.atan2(w.vy, w.vx); w.walk += dt * v * 0.07; }
     // wolves that fall far behind catch up from off-screen
     if (!w.leaving && !w.guard && Math.hypot(w.x - player.x, w.y - player.y) > 1400) {
       const a = Math.random() * 7; w.x = player.x + Math.cos(a) * 700; w.y = player.y + Math.sin(a) * 700;
