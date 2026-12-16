@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797451201;
+const BUILD = 1797451638;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -112,6 +112,11 @@ const riverXf = (cy) => Math.sin(cy * 0.08) * 4 + Math.sin(cy * 0.023) * 9;
 const DAM_X = 0.5 * CELL, DAM_Y = 0.5 * CELL;
 // Every dam (home or built) works the same way; these take a dam level (default: the home dam's).
 const damWidth = (lv = state.lv.dam) => (3 + Math.min(lv, 12) * 0.35) * CELL;
+// The logs lie across the lower half of every dam's circle (the owner's layout: the dam below, the family asleep in
+// the water above it). Offsets are from the dam's centre, down the screen; the same for every dam, whatever its pd.
+const damRows = lv => Math.min(14, 1 + Math.floor(Math.sqrt(lv) * 2));
+const damLogY = d => d.r * 0.5;                         // the bottom row of logs
+const damLogTop = d => damLogY(d) - damRows(d.lv) * 7;  // just above the top row
 // A dam's circle: its pond and its safe zone are the same ring.
 const DAM_R0 = 150;
 const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.15 * lv); // +15% of the starting ring a level (it was 10%; the owner's number)
@@ -2071,10 +2076,9 @@ function pondSpot() {
   const x = player.x, y = player.y, d = damAt(x, y), spot = { x, y, ok: false, d };
   if (!d) { spot.why = "Stand inside a dam's circle"; return spot; }
   const cap = NURSERY_PER_LV * d.lv, have = nurseriesAt(d).length, price = nurseryCost();
-  // the dam's logs, in the dam's own frame (u along the logs, v toward the pond side)
-  const rx = x - d.x, ry = y - d.y, v = rx * d.pd[0] + ry * d.pd[1], u = rx * d.pd[1] - ry * d.pd[0];
-  const rows = Math.min(14, 1 + Math.floor(Math.sqrt(d.lv) * 2));
-  const onDam = Math.abs(u) < damWidth(d.lv) / 2 + 26 && v > -40 && v < rows * 7 + 34;
+  // the dam's logs, across the lower half of the circle
+  const rx = x - d.x, ry = y - d.y;
+  const onDam = Math.abs(rx) < damWidth(d.lv) / 2 + 26 && ry > damLogTop(d) - 34 && ry < damLogY(d) + 40;
   const lc = lilyC(d);
   if (have >= cap) spot.why = cap ? `This Lv${d.lv} dam holds ${cap}: grow it for more` : 'Grow this dam to Lv1 first';
   else if (Math.hypot(rx, ry) > d.r - 40) spot.why = 'Move further into the pond';
@@ -4087,17 +4091,16 @@ function updateMate(dt) {
           refreshUI(); save();
           break; // the list changed: carry on next frame
         }
-        // her own nest spot: fan the nests out in an arc beside the dam
+        // her own nest spot: a row along the top of the dam's logs
         const taken = byState('nest').filter(o => Math.hypot(o.nx - home.x, o.ny - home.y) < home.r + 60).length;
-        const ang = -0.5 + taken * 0.55;
-        m.st = 'nest'; m.t = 0; m.nx = home.x + Math.cos(ang) * 92; m.ny = home.y + 30 + Math.sin(ang) * 40;
+        m.st = 'nest'; m.t = 0; [m.nx, m.ny] = nestSpot(home, taken);
         const room = nestHasRoom(m), quick = home.main && state.quick < QUICK_KITS && room;
         if (quick) { state.quick++; m.t = GESTATION; }
         floatText(home.x, home.y - 60 - taken * 22, quick ? `🪺 She's nesting! A kit right away` : !room ? `🪺 She'll wait: her kit starts when there's room` : taken ? `🪺 Nest #${taken + 1}! More kits on the way` : `🪺 She's nesting! A kit in ${GESTATION} seconds`, '#ff9ecf', 20);
         refreshUI(); save();
       }
     } else if (m.st === 'nest') {
-      if (m.nx === undefined) { const nd = nearestDam(m.x, m.y); const ang = -0.5 + byState('nest').indexOf(m) * 0.55; m.nx = nd.x + Math.cos(ang) * 92; m.ny = nd.y + 30 + Math.sin(ang) * 40; }
+      if (m.nx === undefined) { [m.nx, m.ny] = nestSpot(nearestDam(m.x, m.y), byState('nest').indexOf(m)); }
       const hx = m.nx, hy = m.ny, dx = hx - m.x, dy = hy - m.y, d = Math.hypot(dx, dy);
       if (d > 4) { const sp = Math.min(d / dt, 120); m.a = Math.atan2(dy, dx); m.x += dx / d * sp * dt; m.y += dy / d * sp * dt; m.moving = true; m.walk += dt * 10; }
       if (nestHasRoom(m)) m.t += dt;
@@ -4442,6 +4445,7 @@ function update(dt) {
 
   // family: kits rest at home, workers chop and haul, warriors and archers fight, demolition beavers blast cliffs. You only lead.
   updateNap();
+  const beds = napSpots();
   const fan = workFan(dt);
   for (const b of buddies) if (b.hitT > 0) b.hitT -= dt;
   for (let bi = 0; bi < buddies.length; bi++) {
@@ -4461,13 +4465,11 @@ function update(dt) {
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
     if (b.down || napDam || b.job === 'idle') {
       // go home to a dam: wounded kits until fully healed, unassigned ones until given work (both to the nearest dam),
-      // and everyone else while you are inside a dam (to that dam: see the nap)
-      const ang = bi * 2.4 + 0.6, rr = 20 + (bi % 4) * 13;
-      const hd = b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
+      // and everyone else while you are inside a dam (to that dam: see the nap). Each has a place in its job's huddle.
+      const bed = beds.get(b);
       b.foe = null;
-      const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
       b.target = null;
-      kitWalk(b, hx, hy, b.down ? 140 : SPEED, dt);
+      kitWalk(b, bed.x, bed.y, b.down ? 140 : SPEED, dt);
       continue;
     }
     if (b.job === 'warrior') { warriorAI(b, dt); continue; }
@@ -5581,6 +5583,43 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
 // ring, so standing on the edge doesn't flip them back and forth. Sleep comes before the strategy modes.
 const NAP_OUT = 16;
 let napDam = null;
+// Where everyone sleeps (the owner's layout): in the water above the dam's logs, one huddle to a job, side by side
+// across the upper half of the circle in NAP_ORDER. A huddle is a round pack (a sunflower spiral, NAP_C px a beaver,
+// wider for teens and adults), the biggest beavers in the middle; when the family is too big for the water the
+// huddles all tighten together. Free kits (which rest at the dam nearest them) are the last huddle.
+const NAP_ORDER = ['worker', 'warrior', 'archer', 'demo', 'idle'], NAP_C = 20, NAP_GAP = 40;
+const napHome = b => b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
+function napSpots() {
+  const beds = new Map(), byDam = new Map();
+  for (const b of buddies) {
+    if (!(b.down || napDam || b.job === 'idle')) continue;
+    const d = napHome(b);
+    let g = byDam.get(d); if (!g) byDam.set(d, g = {});
+    (g[b.job] || (g[b.job] = [])).push(b);
+  }
+  for (const [d, g] of byDam) {
+    const huddles = NAP_ORDER.filter(j => g[j]).map(j => {
+      const list = g[j].slice().sort((a, b) => b.age - a.age); // stable: the same beaver keeps its place
+      const c = NAP_C * list.reduce((s, b) => s + AGE_SC[b.age], 0) / list.length / AGE_SC[0];
+      return { list, c, R: c * Math.sqrt(list.length) };
+    });
+    const total = huddles.reduce((s, h) => s + 2 * h.R, 0) + NAP_GAP * (huddles.length - 1);
+    const big = Math.max(...huddles.map(h => h.R));
+    const f = Math.min(1, d.r * 1.5 / total, d.r * 0.4 / big); // tighten to fit the water above the logs
+    let x = -total * f / 2;
+    for (const h of huddles) {
+      const hx = x + h.R * f, hy = -d.r * 0.47 + hx * hx / d.r * 0.35; // the row droops at its ends, with the circle
+      x += (2 * h.R + NAP_GAP) * f;
+      h.list.forEach((b, k) => {
+        const rad = h.c * f * Math.sqrt(k + 0.5), a = k * 2.39996;
+        beds.set(b, { x: d.x + hx + Math.cos(a) * rad, y: d.y + hy + Math.sin(a) * rad });
+      });
+    }
+  }
+  return beds;
+}
+// a nesting female's place: a row along the top of the logs, from the middle outward
+const nestSpot = (d, i) => [d.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 36, d.y + damLogTop(d) - 22];
 function updateNap() {
   const d = damAt(player.x, player.y), was = !!napDam;
   if (d) napDam = d;
@@ -5633,11 +5672,11 @@ function drawNight(camX, camY) {
 
 function drawDam(d) {
   const L = d.lv;
-  const rows = Math.min(14, 1 + Math.floor(Math.sqrt(L) * 2));
+  const rows = damRows(L);
   const width = damWidth(L);
-  // logs lie across the water: drawn in the dam's own frame, rotated so the pond is "up"
-  ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(Math.atan2(d.pd[1], d.pd[0]) + Math.PI / 2);
-  const baseY = 14;
+  // logs lie across the lower half of the circle, rows stacking up the screen; the water above them is where the family sleeps
+  ctx.save(); ctx.translate(d.x, d.y);
+  const baseY = damLogY(d);
   for (let r = 0; r < rows; r++) {
     const w = width * (1 - r * 0.03);
     const n = Math.max(3, Math.round(w / 34));
@@ -5660,7 +5699,7 @@ function drawDam(d) {
     ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 4; ctx.strokeStyle = '#3b2412';
     const s = `${named ? damName(d) : d.main ? 'THE DAM' : 'DAM ' + d.n}${L > 0 ? ' · LV ' + L : ''}`;
-    outText(s, d.x, d.y + 40, '#ffd98a');
+    outText(s, d.x, d.y + damLogY(d) + 26, '#ffd98a');
   }
 }
 
