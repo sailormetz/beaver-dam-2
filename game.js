@@ -1198,7 +1198,7 @@ addEventListener('pointerdown', keepAwake);
 keepAwake();
 
 if (isCliff(Math.floor(state.px / CELL), Math.floor(state.py / CELL))) { state.px = (START_CX + 0.5) * CELL; state.py = 0.5 * CELL; }
-const player = { x: state.px, y: state.py, a: 0, moving: false, chomp: 0, chompT: 0, walk: 0, hp: state.hp };
+const player = { x: state.px, y: state.py, a: 0, moving: false, chomp: 0, walk: 0, hp: state.hp }; // chomp stays 0: drawBeaver reads it on every beaver
 const maxHpOf = b => Math.round((b.job === 'warrior' ? armorHp() : b.job === 'archer' ? garbHp() : BUDDY_HP) * ageHp(b));
 function newKit(job, x, y, age = 0) {
   const b = { job, age, hp: 0, down: false, carry: 0, logs: 0, x, y, a: Math.random() * 7, target: null, chompT: Math.random(), chomp: 0, jab: 0, jabCd: 0, walk: 0, moving: false };
