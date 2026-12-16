@@ -144,7 +144,7 @@ const lilyR = lv => Math.min(125, 78 + 5 * lv);       // the lily cove's radius,
 // home), about a third of it inside the ring. It is water and part of the dam's safe zone. Memoised per dam and level.
 const coveMemo = new Map();
 function coveOf(d) { // d: anything with cx, cy, lv (a dam from allDams(), an outpost, or the home dam's cell)
-  const k = d.cx + ',' + d.cy + ',' + d.lv; let c = coveMemo.get(k);
+  const k = (d.cx * 100003 + d.cy) * 512 + d.lv; let c = coveMemo.get(k); // a number key (a dam's level is far below 512), not a string: this runs for every dam on every isWater and treeAt
   if (!c) {
     const side = d.cx >= Math.round(riverXf(d.cy)) ? 1 : -1, a = side > 0 ? 0.3 : Math.PI - 0.3, r = lilyR(d.lv), k2 = damZone(d.lv) + r * 0.35;
     c = { x: (d.cx + 0.5) * CELL + Math.cos(a) * k2, y: (d.cy + 0.5) * CELL + Math.sin(a) * k2, r, a };
