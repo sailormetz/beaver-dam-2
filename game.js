@@ -607,9 +607,9 @@ function treeAt(cx, cy) {
 // tier-up must not hand out a level), so a tier is TIER_N (6) values of l.
 const TIER_L = 5, TIER_N = TIER_L + 1, WOOD_TIERS = 5; // 5 since the owner asked for a fifth tier on every ladder (it was 4)
 const TRACKS = [
-  // Chop's tier 1 is the owner's by hand: 50 for the first level (base 40 x UP_X), then g1 1.5x each (50, 75, 113,
-  // 169, 254); the other ladders' tier 1 still rises TRACK_G (10%).
-  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 40, g1: 1.5, up: 1800,
+  // Chop's tier 1 is the owner's by hand: 100 for the first level (base 80 x UP_X; it was 50), then g1 1.5x each (100, 150,
+  // 225, 338, 507); the other ladders' tier 1 still rises TRACK_G (10%).
+  { id: 'chop', job: 'worker', ic: '🪓', nm: 'Chop', base: 80, g1: 1.5, up: 1800,
     tiers: [['🦷', 'Teeth'], ['🪨', 'Flint hatchet'], ['🪓', 'Bronze axe'], ['🪓', 'Iron axe'], ['🪚', 'Bow saw'], ['🪚', 'Crosscut saw'], ['⚙️', 'Chainsaw']] },
   { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 75, up: 1800,
     tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
