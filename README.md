@@ -48,7 +48,7 @@ Every job has its own ladders, and every ladder is the same shape: **7 tiers of 
 | 🧣 **Armor** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
 | 🧨 **Blast** (demolition) | Firecracker | Dynamite stick | Twin sticks | Dynamite bundle | Powder keg | Nitro flask | Nitro barrel |
 
-**The workers' Health ladder is the short one: 3 tiers only.** A worker has 100 health in Fur, 200 in a Thick coat and 400 in a Work vest, and each of the 5 levels adds 10% of that (150, 300 and 600 at 5/5), before maturity. It costs what Chop costs: 100, 150, 225, 338, 507, then 1,800 for the Thick coat (levels 540 to 2,734) and 10,800 for the Work vest (levels 3,240 to 16,403); 59,770 in all. Free kits and demolition beavers stay at 100.
+**The workers' Health ladder is the short one: 3 tiers only.** A worker has 100 health in Fur, 200 in a Thick coat and 400 in a Work vest, and each of the 5 levels adds 10% of that (150, 300 and 600 at 5/5), before maturity. Its first level costs 300 and each after it 1.5× the last (300, 450, 675, 1,013, 1,519), then 1,800 for the Thick coat (levels 540 to 2,734) and 10,800 for the Work vest (levels 3,240 to 16,403); 66,407 in all. Free kits and demolition beavers stay at 100.
 
 **Every level adds 10% of what its tool starts with**, so a tool at 5/5 is one and a half times as good as when it was new (teeth chop 1, then 1.1, 1.2 … 1.5; the flint hatchet 3, 3.3 … 4.5).
 

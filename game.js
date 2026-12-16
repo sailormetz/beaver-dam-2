@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797456146;
+const BUILD = 1797456317;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -792,8 +792,9 @@ const TRACKS = [
   { id: 'haul', job: 'worker', ic: '🧺', nm: 'Haul', base: 75, up: 1800,
     tiers: [['👝', 'Cheek pouch'], ['🧺', 'Bark basket'], ['🎒', 'Pack frame'], ['🪵', 'Travois'], ['🛒', 'Wheelbarrow'], ['🛞', 'Hand cart'], ['🛷', 'Log cart']] },
   // Workers' health (the owner's): a modest ladder of 3 tiers only, 100 / 200 / 400 health (W_HP), 5 levels of 10% each
-  // as everywhere. Prices are Chop's (my choice: the owner gave none).
-  { id: 'coat', job: 'worker', ic: '🧥', nm: 'Health', base: 80, g1: 1.5, up: 1800,
+  // as everywhere. The first level costs 300 (the owner's: base 240 x UP_X), rising 1.5x; the tier steps are Chop's (my
+  // choice: the owner gave none).
+  { id: 'coat', job: 'worker', ic: '🧥', nm: 'Health', base: 240, g1: 1.5, up: 1800,
     tiers: [['🦫', 'Fur'], ['🧥', 'Thick coat'], ['🦺', 'Work vest']] },
   // The fighters' four ladders follow Chop's formula exactly (the owner's rule): stats double each tier, a level adds
   // 10%, tier 1 levels rise 1.5x in price, later tiers start at 30% of the step and rise 1.5x. The owner's prices:
