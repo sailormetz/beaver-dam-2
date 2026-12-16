@@ -62,7 +62,7 @@ What the wood tiers do, and what they cost. The table shows tiers 1 to 4; **tier
 | 🛡️ Armor (warriors) | 150 / 300 / 600 / 1,200 HP | +15 / 30 / 60 / 120 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
 | 🏹 Weapon (archers) | 20 / 40 / 80 / 160 a shot | +2 / 4 / 8 / 16 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
 | 🧣 Armor (archers) | 50 / 100 / 200 / 400 HP | +5 / 10 / 20 / 40 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
-| 🧨 Blast | 5 / 10 / 20 / 40 cliff damage a throw (a low block has 1,000 health); 0 / 25 / 50 / 75% of it spills into the blocks beside | +0.5 / 1 / 2 / 4 | 200 (rising 1.5×) · 600 · 3,600 · 21,600 | 2,000 · 12,000 · 72,000 | 427,729 |
+| 🧨 Blast | 5 / 10 / 20 / 40 cliff damage a throw (a low block has 1,000 health); 0 / 25 / 50 / 75% of it spills into the blocks beside | +0.5 / 1 / 2 / 4 | 200 (rising 1.5×) · 600 · 3,600 · 21,600 | 2,000 · 12,000 · 72,000 | 428,876 |
 
 Each Chop tier also adds a 3% chance that a falling tree knocks the next one over.
 
