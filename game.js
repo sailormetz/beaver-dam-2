@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797456317;
+const BUILD = 1797456501;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3315,6 +3315,34 @@ function warriorAI(b, dt) {
 const ARCHER_BACK = 0.9, ARCHER_IN = 0.95, ARCHER_HELP = 90;
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
 const foeAlive = f => zombies.includes(f) || wolves.includes(f) || snakes.includes(f) || wilds.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
+// Archers in a fight never stand on top of each other (the owner's rule: they used to end up in one heap, since
+// each walks to the same foe and stops at the same range, and all fall back to the same place when hit). Each one
+// is pushed away from any other fighting archer nearer than ARCHER_GAP px (for kits; wider for teens and adults),
+// harder the nearer they are, up to ARCHER_PUSH px/s; two on exactly one spot part by their place in the family.
+// Any pair nearer than ARCHER_MIN of the gap is moved apart at once.
+const ARCHER_GAP = 30, ARCHER_PUSH = 320, ARCHER_MIN = 0.7;
+function archerApart(b, dt) {
+  let px = 0, py = 0, hx = 0, hy = 0;
+  for (const o of buddies) {
+    if (o === b || o.job !== 'archer' || !o.fighting) continue;
+    const gap = ARCHER_GAP * (AGE_SC[b.age || 0] + AGE_SC[o.age || 0]) / 2 / AGE_SC[0];
+    let dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy);
+    if (d >= gap) continue;
+    if (d < 0.01) { const a = buddies.indexOf(b) * 2.4; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
+    const real = Math.hypot(b.x - o.x, b.y - o.y), k = (1 - real / gap) / d;
+    px += dx * k; py += dy * k;
+    // and never nearer than ARCHER_MIN of the gap, however they came together (one joining a fight from its rank
+    // can walk into another): step the whole shortfall at once
+    const min = gap * ARCHER_MIN;
+    if (real < min) { hx += dx / d * (min - real); hy += dy / d * (min - real); }
+  }
+  if (hx || hy) { b.x += hx; b.y += hy; }
+  const p = Math.hypot(px, py);
+  if (p < 0.001 && !hx && !hy) return;
+  if (p >= 0.001) { const sp = ARCHER_PUSH * Math.min(1, p * 2) * dt; b.x += px / p * sp; b.y += py / p * sp; }
+  cliffPush(b, 12);
+  if (!state.ventured) holdKit(b);
+}
 function archerAI(b, dt) {
   const [foe, kind] = noFight() ? [null] : pickFoe(b, true);
   b.following = !foe; b.foe = null;
@@ -3330,8 +3358,9 @@ function archerAI(b, dt) {
     // until the foe is out of reach again (BOW_RANGE + 12, as far as a shot goes), so it doesn't dither at the edge.
     if (fd > BOW_RANGE + 12 || !los) b.closing = true; else if (fd < BOW_RANGE * ARCHER_IN) b.closing = false;
     b.backT = (b.backT || 0) - dt;
-    if (b.backT > 0) { kitWalk(b, player.x, player.y, SPEED, dt, 40); return; } // just been hit: fall back toward you
+    if (b.backT > 0) { kitWalk(b, player.x, player.y, SPEED, dt, 40); archerApart(b, dt); return; } // just been hit: fall back toward you
     if (b.closing) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, 30); else b.moving = false;
+    archerApart(b, dt);
     if (!b.moving || fd < BOW_RANGE) b.a += angTo(b.a, Math.atan2(foe.y - b.y, foe.x - b.x)) * Math.min(1, 12 * dt);
     if (b.jabCd <= 0 && fd < BOW_RANGE + 12 && los) {
       b.jabCd = BOW_CD / ageSpd(b); b.jab = 1;
