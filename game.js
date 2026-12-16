@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797390727;
+const BUILD = 1797391026;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -110,6 +110,8 @@ const damZone = (lv = state.lv.dam) => DAM_R0 * (1 + 0.15 * lv); // +15% of the 
 const canals = new Set();          // 'cx,cy'
 const outposts = [];               // built dams: { cx, cy, x, y, lv, pd: [dx, dy] pond direction }
 const campOver = new Map();       // hunter camps changed by the player (see huntCamp)
+const MATE_RESPAWN = 90;           // seconds before a wild female you picked up is replaced (see wild females)
+let mateDebt = [];                 // seconds left on each of those waits (declared up here because load() fills it)
 let campDebt = [];                 // seconds until each razed camp is replaced somewhere new
 let campsDirty = false;
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
@@ -1163,6 +1165,8 @@ function load() {
     state.mates = s.mates || 0;
     // females: compact [st, x, y, t] (st 0 wild, 1 follow, 2 nest)
     if (Array.isArray(s.fem)) state.females = s.fem.filter(f => Array.isArray(f) && typeof f[1] === 'number').map(f => ({ st: SAVE_FEM[f[0]] || 'wild', x: f[1], y: f[2], t: f[3] || 0 }));
+    // the waits before the next wild females appear (a save without `fd` has none running)
+    if (Array.isArray(s.fd)) mateDebt = s.fd.filter(t => typeof t === 'number' && t > 0).map(t => Math.min(t, MATE_RESPAWN));
     state.stance = SAVE_STANCE[s.sm | 0] || 'natural';
     // a save from before v6 kept time on a 120s day + 60s night: keep its place in the day or the night
     if (v < 6 && typeof s.cycle === 'number') { const c = s.cycle % 180; s.cycle = c < 120 ? c * 1.5 : DAY_LEN + (c - 120) * 3; }
@@ -1186,7 +1190,7 @@ function save() {
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: perJob(j => state.fam[j]), fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: SAVE_STANCE.indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
-    fem: state.females.map(f => [SAVE_FEM.indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), px: Math.round(state.px), py: Math.round(state.py),
+    fem: state.females.map(f => [SAVE_FEM.indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), fd: mateDebt.map(t => Math.ceil(t)), px: Math.round(state.px), py: Math.round(state.py),
   })));
   // beavers growing up always tick, so this is written every save
   try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], g: growing.map(g => [g.key, g.age, JOBS.indexOf(g.job), Math.round(g.t), r(g.carry)]) })); } catch (e) {}
@@ -3463,6 +3467,11 @@ function drawStormSky() {
 // cells, then 9.2 to 18.4-27.6 growing with each litter) and cut the wild ones to 3 at a time (was 4), to slow how
 // fast a family grows. (Led ones were capped at 3, then 2; that cap is gone: see nestRoom.)
 const WILD_N = 3, MATE_NEAR = 15, MATE_FAR = 65 / 3, MATE_DROP = 4.6;
+// A female you pick up isn't replaced at once (the owner's rule): the next wild one appears MATE_RESPAWN seconds
+// later. mateDebt holds one timer (secs left) for each place waiting, saved in the cookie as `fd`. A wild one moved
+// nearer because you left her behind (MATE_DROP) is not a respawn and comes back at once.
+// (MATE_RESPAWN and mateDebt are declared at the top of the file, beside campDebt: load() fills mateDebt, and it
+// runs long before this line.)
 const mateFar = () => MATE_FAR;
 const mateSide = f => Math.floor(((Math.atan2(f.y - player.y, f.x - player.x) + Math.PI * 2.25) % (Math.PI * 2)) / (Math.PI / 2)); // 0 E, 1 S, 2 W, 3 N
 const onScreen = (x, y, pad = 120) => Math.abs(x - player.x) < VW() / 2 + pad && Math.abs(y - player.y) < VH() / 2 + pad;
@@ -3501,7 +3510,8 @@ function updateMate(dt) {
   // a wild one you've left far behind is taken away (the loop below puts her back near you), unless you can see her
   const lim = (mateFar() + MATE_DROP) * CELL;
   state.females = state.females.filter(f => f.st !== 'wild' || Math.hypot(f.x - player.x, f.y - player.y) <= lim || onScreen(f.x, f.y));
-  let wild = byState('wild').length;
+  for (let i = mateDebt.length - 1; i >= 0; i--) if ((mateDebt[i] -= dt) <= 0) mateDebt.splice(i, 1);
+  let wild = byState('wild').length + mateDebt.length; // a place whose timer is running stays empty
   while (wild++ < WILD_N) spawnMate();
   let lead = player, k = 0;
   for (const m of state.females.slice()) {
@@ -3512,6 +3522,7 @@ function updateMate(dt) {
       m.a += Math.sin(now * 0.7 + m.x) * dt * 0.6;
       if (pd < 70) { // any number can follow (the owner's rule; it was 2): what limits them is room at the dam, see nestRoom
         m.st = 'follow'; m.heart = 2;
+        mateDebt.push(MATE_RESPAWN); // her place in the wild stays empty for a while
         const n = byState('follow').length;
         floatText(m.x, m.y - 44, n > 1 ? `💕 She likes you too! (${n} following)` : '💕 She likes you! Lead her home', '#ff9ecf', 17);
         refreshUI(); save();
@@ -5130,7 +5141,7 @@ window.__beaver = {
   // demolition and cliffs
   demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
-  spawnMate, mateFar, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
+  spawnMate, mateFar, MATE_RESPAWN, get mateDebt() { return mateDebt; }, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries
   allDams, outposts, damAt, damZone, inSafeZone, damGrowCost, damBuildCost, outpostCost, outpostSpot, placeOutpost, damNames, damName, nameDam,
   canals, canalSpot, digCanal, setDigging, canalArt, DIG_R, CANAL_SEEK, waterDist, haulRoute,
