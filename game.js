@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797459965;
+const BUILD = 1797461260;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -812,7 +812,7 @@ const TRACKS = [
     tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Leather jerkin'], ['📌', 'Studded leather'], ['🦺', 'Brigandine'], ['🪶', 'Feather mantle']] },
   // demolition beavers: one track. Only they break cliffs: the workers' Rock track (picks, hammers, drills) and
   // their chipping were removed when the owner asked for cliffs to be the demolition beavers' job alone.
-  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', base: 300, up: 5000,
+  { id: 'blast', job: 'demo', ic: '🧨', nm: 'Blast', base: 160, g1: 1.5, up: 2000, // (the owner's: the first level 200 rising 1.5x, tier 2 for 2,000, then Chop's rules; it was 375 rising 10% and 5,000)
     tiers: [['🧨', 'Firecracker'], ['🧨', 'Dynamite stick'], ['🧨', 'Twin sticks'], ['🎇', 'Dynamite bundle'], ['💣', 'Powder keg'], ['🧪', 'Nitro flask'], ['🛢️', 'Nitro barrel']] },
 ];
 // number keys: the dam keeps 6, where it has always been; the archers' tracks come after it. 3 was the workers'
@@ -868,13 +868,16 @@ const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round
 // more (BURDEN, the wheelbarrow's "half the slowdown" and the separate RETURN_X speeds were removed: the owner
 // wanted drop-offs and returns fast and equal, for more action).
 const HAUL_SPEED = [260, 350, 430]; // px/s by age, to the dam and back: what the old 1.5 / 2 / 2.5 x a kit's 173 gave, held when the base speeds were re-cut
-// Blast, per tier: cliff damage one stick of dynamite does (a low block has CLIFF_HP 100, higher ones 200 and 400), × the thrower's age; a level
-// adds LV_X of it, as on every ladder. A kit at level 0 does 20, so a block takes 5 throws. What a blast has left
-// over after its block spills into the cliff blocks around it, nearest first, as far as blastReach() blocks out
-// (1 at first, +1 a tier).
-const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600];
+// Blast, per tier: cliff damage one stick of dynamite does, × the thrower's age; a level adds LV_X of it, as on every
+// ladder, and each tier doubles the last (the owner's numbers: 5, 10, 20; 40 and on are that rule carried on). A low
+// block has CLIFF_HP 1,000 and higher ones 2,000 and 4,000, so a kit with no upgrades needs 200 throws. (It was 20
+// against 100: "I can just put 10 kits on demo and blow up anything".)
+// Spill, per tier (the owner's: none, 25%, 50%; 75% and 100% carry the step on): that share of a throw's damage also
+// goes into each cliff block sharing a side with the one it hits (my reading of "spill": up to four blocks). What a
+// throw has left over when its block breaks is lost.
+const BLAST_DMG = [5, 10, 20, 40, 80, 160, 320], BLAST_SPILL = [0, 0.25, 0.5, 0.75, 1, 1, 1];
+const blastSpill = (l = state.lv.blast) => BLAST_SPILL[Math.floor(handLv('blast', l) / TIER_N)];
 const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * lvX(l); };
-const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
 const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; // seconds as m:ss, rounded down (countdowns)
 // Your own health (the owner's upgrade, the leader's only one): HEART_TIERS 5 tiers and no levels, the one you
 // start with included, so 4 to buy. Each doubles your health (100, 200, 400, 800, 1,600) and costs 3× the last
@@ -935,9 +938,9 @@ const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'arc
 // target, so nobody chases anybody. There is NO knockback anywhere, no lunge, and no ring of slots round a foe
 // (ringSlot is gone: it made fights wander). FOE_GUARD still caps jabs on one foe to about six a second.
 const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
-const CLIFF_HP = 100;                                        // a low cliff block's HP (only a demolition beaver's dynamite takes it off)
-const cliffHp = (cx, cy) => CLIFF_HP * 2 ** Math.max(0, cliffLv(cx, cy)); // each height level doubles it: 100, 200, 400
-const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (not saved: a half-eaten block heals on reload)
+const CLIFF_HP = 1000;                                       // a low cliff block's HP (only a demolition beaver's dynamite takes it off)
+const cliffHp = (cx, cy) => CLIFF_HP * 2 ** Math.max(0, cliffLv(cx, cy)); // each height level doubles it: 1,000, 2,000, 4,000 (the owner's; 100, 200, 400 before)
+const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (saved in db2_build.h, so a half-blasted block keeps its damage over a reload)
 // what the next Grow costs at dam d (an allDams() entry)
 // The home dam breaks the pattern on purpose (the owner's call): its Grows triple (HOME_G), since 1.5x made it
 // far too cheap for too long; every built dam's rise GROW_G (1.5).
@@ -1345,6 +1348,7 @@ function load() {
       if (bd) {
         for (const k of bd.c || []) canals.add(k);
         for (const k of bd.x || []) blasted.add(k);
+        for (const [k, d] of bd.h || []) cliffDmg.set(k, d); // damage on blocks still standing (saved since blocks got 10x the health)
         for (const [cx, cy, lv, px, py] of bd.d || []) outposts.push({ cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, lv: lv || 1, pd: px === undefined ? pondDir(cx, cy) : [px, py] });
         for (const [x, y, t] of bd.n || []) nurseries.push({ x, y, t: t || 0 });
         // fisheries are gone (lily ponds replaced them): their wood comes back, once (`f` is never written again)
@@ -1461,7 +1465,7 @@ function save() {
     fem: state.females.map(f => [SAVE_FEM.indexOf(f.st), Math.round(f.x), Math.round(f.y), Math.round(f.t || 0)]), fd: mateDebt.map(t => Math.ceil(t)), px: Math.round(state.px), py: Math.round(state.py),
   })));
   // beavers growing up always tick, so this is written every save
-  try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], g: growing.map(g => [g.key, g.age, JOBS.indexOf(g.job), Math.round(g.t), r(g.carry)]) })); } catch (e) {}
+  try { localStorage.setItem('db2_build', JSON.stringify({ c: [...canals], x: [...blasted], h: [...cliffDmg].map(([k, d]) => [k, Math.round(d * 10) / 10]), d: outposts.map(o => [o.cx, o.cy, o.lv, o.pd[0], o.pd[1]]), n: nurseries.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.t)]), nm: [...damNames], g: growing.map(g => [g.key, g.age, JOBS.indexOf(g.job), Math.round(g.t), r(g.carry)]) })); } catch (e) {}
   saveEvent();
   if (homesDirty) { // (a home's timer runs while it is dirty, so this is written until every one has run out)
     const out = {}; let ticking = false;
@@ -1642,7 +1646,7 @@ damNameRow.querySelector('button').onclick = () => $damNmIn.blur(); // blur save
 function refreshStats() {
   const n1 = v => v >= 100 ? fmt(Math.round(v)) : String(Math.round(v * 10) / 10), sec = v => (Math.round(v * 100) / 100) + 's';
   const A3 = f => [0, 1, 2].map(a => f({ age: a }, a));
-  const c = chopHand(), R = blastReach();
+  const c = chopHand();
   const units = [
     ['worker', '🪓 Workers', `${TR.chop.tiers[tierOf('chop')][1]} ${stepOf('chop')}/${TIER_L} · ${TR.haul.tiers[tierOf('haul')][1]} ${stepOf('haul')}/${TIER_L} · ${TR.coat.tiers[tierOf('coat')][1]} ${stepOf('coat')}/${TIER_L}`, [
       ['Health', A3(b => Math.round(workerHp() * ageHp(b)))],
@@ -1667,7 +1671,7 @@ function refreshStats() {
       ['Cliff damage a throw', A3(b => n1(demoDmg() * ageX(b)))],
       ['A throw every', A3(b => sec(DEMO_CD / ageSpd(b)))],
       ['Throws to open a low block', A3(b => Math.ceil(CLIFF_HP / (demoDmg() * ageX(b))))],
-      ['Spills out', A3(() => R + (R > 1 ? ' blocks' : ' block'))],
+      ['Spill to blocks beside it', A3(() => Math.round(blastSpill() * 100) + '%')],
       ['Ore carried', A3(() => ORE_CAP)]]],
   ];
   statsEl.innerHTML = units.map(([job, title, tools, rows]) => `<div class="stCard"><div class="stHd"><b>${title}</b><small>${tools}</small></div><table class="stTb">
@@ -1722,7 +1726,7 @@ function trackDesc(id, l) {
   if (id === 'arms') return `jab ${spearDmg(l)} dmg`;
   if (id === 'armor') return `warriors have ${armorHp(l)} HP`;
   if (id === 'bow') return `${T ? 'arrow' : 'stone'} ${bowDmg(l)} dmg, from range`;
-  if (id === 'blast') { const d = demoDmg(l), R = blastReach(l); return `${dmgStr(d)} dmg a stick · ${Math.ceil(CLIFF_HP / d)} to a low block · spills ${R} block${R > 1 ? 's' : ''} out`; }
+  if (id === 'blast') { const d = demoDmg(l), sp = blastSpill(l); return `${dmgStr(d)} dmg a throw · ${Math.ceil(CLIFF_HP / d)} to a low block · ${sp ? Math.round(sp * 100) + '% spills to blocks beside it' : 'no spill'}`; }
   return `archers have ${garbHp(l)} HP`;
 }
 const trackCards = TRACKS.map(tr => {
@@ -3682,7 +3686,7 @@ function archerAI(b, dt) {
 // and are slower than you, so a block you walked past was dropped before anyone got in range: no throw at all.)
 // A stick does demoDmg() × its age; see blastAt for the spill. In Defensive and Retreat they hold their ranks and
 // blast nothing; in a dam they nap with everyone else. They have a worker's health (BUDDY_HP) and no way to fight.
-const DEMO_RANGE = 120, DEMO_CD = 3, DEMO_SEEK = 190, DEMO_FLY = 0.55;
+const DEMO_RANGE = 120, DEMO_CD = 4, DEMO_SEEK = 190, DEMO_FLY = 0.55;
 const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the workers' leash (keep it above DEMO_SEEK)
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
@@ -3744,20 +3748,13 @@ function demoAI(b, dt) {
   }
   if (fromP > 800) { rejoin(b); b.rockT = null; }
 }
-// A blast: dmg goes into the block it lands on; whatever is left over after that block is gone carries on into the
-// cliff blocks around it, nearest first, out to blastReach() blocks.
+// A blast: dmg goes into the block it lands on, and blastSpill() of it into each cliff block sharing a side with
+// that one. Whatever is left over when a block breaks is lost.
 function blastAt(cx, cy, dmg, who) {
-  const R = blastReach(), cells = [];
-  for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) {
-    const d = Math.hypot(dx, dy);
-    if (d <= R + 0.5 && isCliff(cx + dx, cy + dy)) cells.push([cx + dx, cy + dy, d]);
-  }
-  cells.sort((p, q) => p[2] - q[2]);
-  for (const [x, y] of cells) {
-    if (dmg <= 0.01) break;
-    const use = Math.min(dmg, cliffHp(x, y) - (cliffDmg.get(x + ',' + y) || 0));
-    chewCliff(x, y, use, 5, who); dmg -= use;
-  }
+  const sp = blastSpill(), near = sp > 0 ? NEAR4.map(([dx, dy]) => [cx + dx, cy + dy]).filter(([x, y]) => isCliff(x, y)) : [];
+  const hit = (x, y, d) => { if (isCliff(x, y)) chewCliff(x, y, Math.min(d, cliffHp(x, y) - (cliffDmg.get(x + ',' + y) || 0)), 5, who); };
+  hit(cx, cy, dmg);
+  for (const [x, y] of near) hit(x, y, dmg * sp);
 }
 function updateDynas(dt) {
   for (let i = dynas.length - 1; i >= 0; i--) {
@@ -3770,7 +3767,7 @@ function updateDynas(dt) {
     const left = (blastPend.get(s.key) || 0) - s.dmg;
     if (left > 0.01) blastPend.set(s.key, left); else blastPend.delete(s.key);
     blastAt(s.cx, s.cy, s.dmg, s.by);
-    booms.push({ x: s.tx, y: s.ty, t0: now, r: 30 + 8 * blastReach() });
+    booms.push({ x: s.tx, y: s.ty, t0: now, r: 38 + 8 * tierOf('blast') });
     for (let j = 0; j < 8; j++) { const a = Math.random() * 7, v = 60 + Math.random() * 160; parts.push({ x: s.tx, y: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.4 + Math.random() * 0.3, t: 0, c: j % 2 ? '#ffb347' : '#ffe9a8', s: 2 + Math.random() * 4 }); }
     shake = Math.max(shake, 3);
   }
@@ -6399,7 +6396,7 @@ window.__beaver = {
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
-  demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
+  demoAI, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
   spawnMate, mateFar, MATE_RESPAWN, get mateDebt() { return mateDebt; }, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries
