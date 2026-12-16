@@ -3055,7 +3055,7 @@ function updateZombies(dt) {
 //   N ❄️ Blizzard:     -25% speed on land, water freezes (no swim boost), white-out haze. Wolverines.
 //   E ⛈️ Thunderstorm: telegraphed lightning (40) that sets trees ablaze. Bears.
 //   S 🌫️ Flood & fog:  the river swells 2 cells each side, thick fog, dam healing halved. Gators.
-//   W 🌬️ Windstorm:    wind shoves you around, your pouch leaks 1%/s, trees blow over (30). Raccoons.
+//   W 🌬️ Windstorm:    wind shoves you around, the workers' loads leak 1%/s, trees blow over (30). Raccoons.
 const STORM_EVERY = 7, STORM_LEN = 60;
 const STORMS = {
   N: { ic: '❄️', nm: 'Blizzard', where: 'the snowy north', foe: 'wolverine' },
@@ -3063,10 +3063,10 @@ const STORMS = {
   S: { ic: '🌫️', nm: 'Flood & Fog', where: 'the southern marsh', foe: 'gator' },
   W: { ic: '🌬️', nm: 'Windstorm', where: 'the autumn west', foe: 'raccoon' },
 };
-// storm foes, next to the regulars (wolf 120 HP / 15 bite, zombie 220 / 6, eagle 260 / 25, hunter 420 / 40):
+// storm foes, next to the regulars (brown wolf 150 HP / 20 bite, zombie 220 / 6, eagle 300 / 80, hunter 420 / 40):
 const BEAST = {
   wolverine: { ic: '🦡', hp: 180, dmg: 8,  cd: ATK_CD, sp: 205, aggro: 600, r: 12, every: 35 }, // fast, relentless nibbles
-  bear:      { ic: '🐻', hp: 600, dmg: 35, cd: ATK_CD, sp: 115, aggro: 520, r: 22, every: 55 }, // the tankiest foe, knocks you back
+  bear:      { ic: '🐻', hp: 600, dmg: 35, cd: ATK_CD, sp: 115, aggro: 520, r: 22, every: 55 }, // the tankiest foe (no knockback any more)
   gator:     { ic: '🐊', hp: 300, dmg: 30, cd: 4,   sp: 150, aggro: 420, r: 16, every: 12 }, // lurks underwater, grabs swimmers
   raccoon:   { ic: '🦝', hp: 90,  dmg: 0,  cd: 0,   sp: 235, aggro: 900, r: 11, every: 30 }, // steals wood and runs
 };
@@ -3119,7 +3119,7 @@ function spawnBeast(kind, x, y) {
   beasts.push(e);
   return e;
 }
-// a pack (or one gator) appears off-screen, deep in the storm
+// a pack (or one gator, or one bear) appears off-screen, deep in the storm
 function stormSpawn() {
   const k = state.storm.k, kind = STORMS[k].foe, B = BEAST[kind], th = threatHere(); // more of them the farther out, never by family size
   const want = kind === 'bear' ? Math.min(3, 1 + Math.floor(th / 4)) : kind === 'wolverine' ? Math.min(6, 3 + Math.floor(th / 2))
@@ -3185,7 +3185,7 @@ function updateStorm(dt) {
       for (let j = 0; j < 14; j++) chip(f.x + (Math.random() - .5) * 30, f.y - Math.random() * 20, j % 2 ? '#333' : '#6b4423');
     }
   }
-  // 🌬️ wind: shoves you, empties your pouch, blows trees over
+  // 🌬️ wind: shoves you, leaks the workers' loads, blows trees over
   if (k === 'W') {
     if ((windCd -= dt) <= 0) { windCd = 14 + Math.random() * 8; windTo = windA + (Math.random() - .5) * 2.6; }
     windA += (windTo - windA) * Math.min(1, dt * 0.6);
@@ -3290,14 +3290,14 @@ function updateBeasts(dt) {
           tx = e.target.x; ty = e.target.y; sp = B.sp;
           if (Math.hypot(tx - e.x, ty - e.y) < 30 && e.biteCd <= 0 && !inSafeZone(tx, ty)) {
             e.st = 'grab'; e.hold = e.target; e.holdT = 0; e.taken = 0; e.bite = 1;
-            hurtBeaver(e.target, e.target === player ? B.dmg : 10, e); // you take the full bite; a kit gets ~6s to be rescued
+            hurtBeaver(e.target, e.target === player ? B.dmg : 10, e); // you take the full bite; a kit takes 10, then 6 a second while held (up to 8s to rescue it)
             floatText(e.x, e.y - 44, e.target === player ? '🐊 CHOMP! Got you!' : '🐊 A gator grabbed a kit! Help!', '#ff8a6b', 17);
             shake = Math.max(shake, 5);
           }
         } else { e.walk += dt; tx = e.hx + Math.cos(e.walk * 0.3) * 120; ty = e.hy + Math.sin(e.walk * 0.4) * 120; }
       }
     } else if (e.kind === 'raccoon') {
-      // sneak up on the fullest pouch (yours, a worker's) or a dam's stash, grab some wood, run for the trees
+      // sneak up on the nearest beaver carrying wood (failing that, a dam's stash), grab some, run for the trees
       if (e.st === 'flee') {
         tx = e.x + (e.x - player.x); ty = e.y + (e.y - player.y); sp = B.sp;
         if (pd > 1150) { beasts.splice(i, 1); floatText(player.x, player.y - 70, `🦝 A raccoon got away with ${fmt(e.loot)} 🪵`, '#ff8a6b', 15); continue; }
@@ -3490,7 +3490,7 @@ function drawStormSky() {
 
 // ---------- wild females ----------
 // WILD_N females wait out in the woods at a time, around YOU: each spawns MATE_NEAR to mateFar() cells from the
-// player (the far limit grows a little with every litter), in the emptiest quarter of the compass around the player
+// player, in the emptiest quarter of the compass around the player
 // (mateSide), so they sit on different sides. One you've left more than mateFar() + MATE_DROP cells behind is taken
 // away and the top-up loop puts her back in the ring, so they keep up as you explore. Nobody appears or vanishes on
 // screen. (History: they first spawned 14 to 22–60 cells around a random dam and never moved; then around a centre
@@ -3498,8 +3498,8 @@ function drawStormSky() {
 // Touch one and she follows you; any number can follow at once. Inside a dam ring each takes her own nest spot
 // while there is spare population for her kit (nestRoom); one with no room goes back to the wild. After GESTATION each has LITTER kits (one) and wanders off.
 // The ring is 45 to 65 m from you (a cell is 3 m), the same all game. The owner has pushed it out twice (it was 8-16
-// cells, then 9.2 to 18.4-27.6 growing with each litter) and cut the numbers: 3 wild at a time (was 4), 2 led at
-// once (was 3), to slow how fast a family grows.
+// cells, then 9.2 to 18.4-27.6 growing with each litter) and cut the wild ones to 3 at a time (was 4), to slow how
+// fast a family grows. (Led ones were capped at 3, then 2; that cap is gone: see nestRoom.)
 const WILD_N = 3, MATE_NEAR = 15, MATE_FAR = 65 / 3, MATE_DROP = 4.6;
 const mateFar = () => MATE_FAR;
 const mateSide = f => Math.floor(((Math.atan2(f.y - player.y, f.x - player.x) + Math.PI * 2.25) % (Math.PI * 2)) / (Math.PI / 2)); // 0 E, 1 S, 2 W, 3 N
@@ -3880,15 +3880,16 @@ function update(dt) {
       continue;
     }
     b.hauling = false; b.routeT = 0;
-    // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace
+    // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace.
+    // Otherwise a kit's pace, faster once it has fallen behind (catching up takes real time, so hauls do too)
     const wsp = b.back ? KIT_SPEED * HAUL_X[b.age || 0] : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
-    // far behind (you fainted, or ran off): catch up fast instead of teleporting, so hauls take real time
+    // left very far behind (you fainted, or ran off): it turns up near you
     if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; b.target = null; }
     // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
     const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
     if (b.back && ds < 90) b.back = false; // back with the crew: the return run is over
     if (b.target) {
-      // drop a tree that's felled or that you've left far behind
+      // drop a tree that's felled or that you've left far behind, and any tree while its tail still blinks from a hit (HIT_T)
       const tx = b.target.x - player.x, ty = b.target.y - player.y;
       if (state.felled.has(b.target.key) || b.hitT > 0 || Math.hypot(tx, ty) > FAN_LEASH + fan.r) { b.target = null; b.pickT = 0; } // look for the next one at once, no step back first
     }
@@ -3924,7 +3925,7 @@ function update(dt) {
       } else {
         b.chompT -= dt;
         if (b.chompT <= 0) {
-          // a swing of the tool: saws and chainsaws cut the trees next to it too
+          // a swing of the tool (one with n > 1 would cut the trees next to it too; no tier has that now)
           const c = chopHand(), tg = b.target, dmg = c.dmg * ageX(b);
           b.chompT = c.cd / ageSpd(b); b.chomp = 1;
           damage(tg, dmg, b.x, b);
