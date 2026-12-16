@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797455858;
+const BUILD = 1797456146;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2555,7 +2555,7 @@ function biteBeaver(w, t) {
 // A hit beaver's tail blinks red for HIT_T seconds, and each new hit restarts the count (b.hitT). The owner's: with a
 // long leash a worker can be bitten out of sight, so the blink is the alarm, and a worker that's been hit leaves
 // its tree and runs back to its place in the fan until the blinking stops (a hauling one keeps running to its dam).
-const HIT_T = 5;
+const HIT_T = 5, FIGHT_BLINK = 3; // FIGHT_BLINK: how long a fighter's tail goes on blinking after its fight ends (the owner's)
 function hurtBeaver(t, amt, src) {
   if (t === player) { hurtPlayer(amt); return; }
   t.hp -= amt;
@@ -4491,7 +4491,15 @@ function update(dt) {
   updateNap();
   const beds = napSpots();
   const fan = workFan(dt);
-  for (const b of buddies) if (b.hitT > 0) b.hitT -= dt;
+  for (const b of buddies) {
+    if (b.hitT > 0) b.hitT -= dt;
+    // a fighter's tail blinks from the moment it has a foe until FIGHT_BLINK seconds after the fight ends (b.fighting
+    // is last frame's: the fighters' AIs set it further down). A hit keeps it on for those seconds too, not HIT_T.
+    if (isFighter(b)) {
+      if (b.fighting) b.fightT = FIGHT_BLINK; else if (b.fightT > 0) b.fightT -= dt;
+      if (b.hitT > FIGHT_BLINK) b.hitT = FIGHT_BLINK;
+    } else b.fightT = 0;
+  }
   for (let bi = 0; bi < buddies.length; bi++) {
     const b = buddies[bi], dd = damAt(b.x, b.y); // the dam whose ring (or cove) it is in, if any
     if (b.carry > 0 && dd) {
@@ -5110,7 +5118,7 @@ function drawBeaver(b, scale, tint) {
   // tail
   const tailWag = b.moving ? Math.sin(b.walk * 0.7) * 0.25 : 0;
   ctx.save(); ctx.rotate(tailWag);
-  const hitBlink = b.hitT > 0 && Math.floor(b.hitT * 6) % 2 === 0; // just hit: the tail blinks red, 3 times a second
+  const hitBlink = (b.hitT > 0 || b.fightT > 0) && Math.floor(now * 6) % 2 === 0; // just hit, or a fighter in a fight: the tail blinks red, 3 times a second
   ctx.fillStyle = hitBlink ? '#ff2a1a' : '#4a3020';
   ctx.beginPath(); ctx.ellipse(-26, 0, 13, 9, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = hitBlink ? '#9a0f08' : '#3a2418'; ctx.lineWidth = 1;
@@ -5617,7 +5625,7 @@ function draw() {
 // player to it leaves the screen, so the glow slides along the edge as the player moves. It fades in over the
 // first GLOW_IN px past the edge, grows a little with the number fighting, and blinks. The owner tuned it by eye on a staged fight: smaller and
 // more solid than the first cut (80 + 9 a fighter up to 150px, at 0.4), and a quicker blink (2.6, then 5.5 rad/s).
-const GLOW_JOIN = 260, GLOW_IN = 90, GLOW_A = 0.52, GLOW_BLINK = 9; // GLOW_BLINK: the pulse, in rad/s (a blink every 0.7s; it was 2.6, then 5.5)
+const GLOW_JOIN = 260, GLOW_IN = 90, GLOW_A = 0.62, GLOW_BLINK = 13; // GLOW_BLINK: the pulse, in rad/s (a blink every 0.5s; it was 2.6, then 5.5, then 9); GLOW_A was 0.4, then 0.52
 function fightsOff() {
   const hw = VW() / 2, hh = VH() / 2, fights = [];
   for (const b of buddies) {
