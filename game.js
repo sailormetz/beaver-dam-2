@@ -2682,13 +2682,12 @@ function escortSpot(b) {
 const heading = () => fanA === null ? player.a : fanA; // the way the family faces: the work fan's heading
 // Nothing to fight or blast: walk to its place in the ranks, and once there turn to face the way you face. The
 // farther it has dropped behind its place, the faster it runs (up to 1.7×), so the ranks keep up with you.
-// far: the 1.6× every fighter gets when it is more than 350px from you. Returns the heading.
+// far: the 1.6× every fighter gets when it is more than 350px from you.
 function holdRank(b, dt, far) {
   const [tx, ty, ha] = escortSpot(b);
   const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
   kitWalk(b, tx, ty, FIGHTER_SPEED * far * (1 + 0.7 * lag), dt, 6);
   if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
-  return ha;
 }
 // a fighter or demolition beaver that has been left far behind turns up beside you
 function rejoin(b) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
@@ -2699,7 +2698,7 @@ function warriorAI(b, dt) {
   b.foe = wasp ? null : foe;
   // (warriors used to run to guard whoever a high eagle was hunting; it looked like running away from the eagle, and
   // the owner had it removed: they hold their ranks until it swoops)
-  if (!foe) b.escortA = holdRank(b, dt, far);
+  if (!foe) holdRank(b, dt, far);
   else {
     kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, wasp ? 30 : MELEE_STOP); // walk straight at it and stop in reach
     if (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
@@ -2911,7 +2910,7 @@ function splat(w) { wasps.splice(wasps.indexOf(w), 1); tally(); floatText(w.x, w
 // ---------- zombies ----------
 function spawnZombie(x, y, extra) {
   if (zombies.length >= ZOMBIE_MAX) return null;
-  const z = Object.assign({ x, y, vx: 0, vy: 0, a: Math.random() * 7, walk: 0, hp: ZOMBIE_HP, mhp: ZOMBIE_HP, hurt: 0, biteCd: 1, bite: 0, rise: 0, moving: false, chomp: 0, lurch: Math.random() * 7, target: null }, extra);
+  const z = Object.assign({ x, y, vx: 0, vy: 0, a: Math.random() * 7, walk: 0, hp: ZOMBIE_HP, mhp: ZOMBIE_HP, hurt: 0, biteCd: 1, bite: 0, rise: 0, moving: false, lurch: Math.random() * 7, target: null }, extra);
   zombies.push(z);
   return z;
 }
