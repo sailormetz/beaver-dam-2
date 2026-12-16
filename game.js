@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797457204;
+const BUILD = 1797457478;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1017,7 +1017,8 @@ const ageN = (job, age) => { let n = 0; for (const b of buddies) if (b.job === j
 const wolves = [];
 // Zombies: slow, tanky undead beavers that come in hordes. Lots of HP, weak bites, shamble at well
 // under half your speed. Two hordes rise each night (at dusk and at midnight) and crumble at dawn.
-const ZOMBIE_HP = 220, ZOMBIE_DMG = 6, ZOMBIE_BITE_CD = ATK_CD, ZOMBIE_SPEED = 70, ZOMBIE_AGGRO = 650, ZOMBIE_MAX = 90;
+const ZOMBIE_HP = 200, ZOMBIE_DMG = 3, // (the owner's: 220 and 6 made hordes too strong; the horde's size was kept)
+   ZOMBIE_BITE_CD = ATK_CD, ZOMBIE_SPEED = 70, ZOMBIE_AGGRO = 650, ZOMBIE_MAX = 90;
 const zombies = [];
 // (Treasure chests and the warrior gear they held are gone: a fighter is what its two tracks make it.)
 const jabDmg = () => spearDmg();
