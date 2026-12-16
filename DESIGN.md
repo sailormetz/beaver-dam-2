@@ -105,7 +105,7 @@ Any tool cuts any tree. There is no "this tree needs that tool" rule: the life o
 
 | Tree | Life | Wood | Starts at threat | Reaches its half at threat |
 |---|---|---|---|---|
-| Sapling | 10 | 3 | home | |
+| Sapling | 10 | 2 | home | |
 | Pine | 35 | 13 | home, at 20% | 1.67 |
 | Birch | 125 | 45 | 0.83 | 3.33 |
 | Oak | 440 | 170 | 2.5 | 5 |

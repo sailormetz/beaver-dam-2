@@ -68,7 +68,7 @@ Workers can't break rock: cliffs are the demolition beavers' job alone. There ar
 
 ## Trees
 
-Seven land squares in ten hold a tree. There are seven kinds, and **any tool cuts any of them**: nothing is locked, but the bigger kinds have so much life that the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and slightly more for each bite too (0.30 wood per point of life for a Sapling, rising to 0.50 for an Ancient), so the forest pays better the further out you work.
+Seven land squares in ten hold a tree. There are seven kinds, and **any tool cuts any of them**: nothing is locked, but the bigger kinds have so much life that the wrong tool is just hopelessly slow. A bigger tree gives more wood in total and slightly more for each bite too (0.20 wood per point of life for a Sapling, 0.36 for a Birch, rising to 0.50 for an Ancient), so the forest pays better the further out you work.
 
 | Tree | Life | Wood | First appears | At its most common around |
 |---|---|---|---|---|
