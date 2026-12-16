@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797451015;
+const BUILD = 1797451201;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -79,8 +79,10 @@ const TRUNK_W0 = 6, TRUNK_W1 = 21.3;
 TYPES.forEach((T, k) => { T.tw = TRUNK_W0 + k * (TRUNK_W1 - TRUNK_W0) / (TYPES.length - 1); T.mid = mixHex(T.dark, T.leaf, 0.5); });
 function mixHex(a, b, t) { return '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join(''); }
 
-// Where each kind grows follows the threat curve (landThreat). The kinds are spread evenly from the home dam to
-// TREE_TOP (threat 10), where the Ancient is TREE_FULL (half) of the forest: with seven kinds that is a kind every
+// Where each kind grows follows the land's own curve (landThreat). EVERY NUMBER HERE IS ON THAT CURVE, WHICH IS ONE
+// LOWER THAN THE THREAT ENEMIES GO BY AND THE SCREEN SHOWS (foeThreat = landThreat + 1): land 10 is "threat 11" to
+// the player. The kinds are spread evenly from the home dam to
+// TREE_TOP (land 10), where the Ancient is TREE_FULL (half) of the forest: with seven kinds that is a kind every
 // TREE_STEP = 1.67 points (Pine 1.67, Birch 3.33, Oak 5, Cedar 6.67, Redwood 8.33, Ancient 10). A kind grows toward
 // its half steadily over the TREE_RAMP points before (1.5 steps), so the next kind is already creeping in while
 // this one is still spreading. The other half is every smaller kind: working down from the biggest, each takes its
@@ -89,7 +91,7 @@ function mixHex(a, b, t) { return '#' + [1, 3, 5].map(i => Math.round(parseInt(a
 // Adding a kind keeps the ends where they were and makes the steps between smaller, so the forest gets tougher
 // with distance at the same pace as before, in finer steps.
 // History, all the owner's calls: kinds at 1 / 2 / 4 / 6 over two points each with half Pines at home ("way too
-// many"); then one kind to each whole threat level ("too steep": small trees went too fast, big ones came too
+// many"); then one kind to each whole point of the curve ("too steep": small trees went too fast, big ones came too
 // soon); then six kinds 2 points apart, growing in over 3.
 const TREE_FULL = 0.5, TREE_TOP = 10, TREE_STEP = TREE_TOP / (TYPES.length - 1), TREE_RAMP = TREE_STEP * 1.5, PINE_HOME = 0.2;
 function treeKind(cx, cy) {
@@ -228,18 +230,20 @@ const terrainMemo = new Map(); // cell → 0 open ground, else the cliff block's
 //   N  the same, plus mountain ranges that grow in by CLIFF_FULL: thick massifs with passes, highest along the spine (16 in 100)
 //   E  mesas: separate flat-topped plateaus on open plain, each one height, and the odd pile of boulders (11 in 100)
 //   S  short rocks, never a wall: no piece longer than 8 cells (5 in 100)
-// A block has one of three heights (CLIFF_HP × 1, 2, 4), and higher ones come in slowly with the land's threat, as tree kinds do.
+// A block has one of three heights (CLIFF_HP × 1, 2, 4), and higher ones come in slowly with the land's own curve
+// (landThreat), as tree kinds do. Like the trees' numbers, the ones in CLIFF_HIGH are on that curve, one lower than
+// the threat the screen shows at the same place ("half at 4" below is half where the player reads threat 5).
 const CLIFF_FROM = 200 / 3, CLIFF_FULL = 600 / 3;
 const CLIFF_RANGE = { size: 24, thick: 0.15, pass: 14, cut: 0.64 };            // north: the ranges' noise scale, how thick they get, the passes' scale and how often they cut
 const CLIFF_ROCKS = { dR: -0.17, dG: -0.09, tile: 10 };                        // south: looser cut-offs (the rocks keep little of it) and the square a rock lives in
 const CLIFF_MESA = { tile: 20, some: 0.85, min: 2.6, max: 5.6, pile: 0.5 };    // east: the square a mesa lives in, the share that have one, its half-width, the share of the rest with boulders
 const clamp01 = v => Math.max(0, Math.min(1, v));
-// how high the blocks stand, by the land's threat: the share at the second height or more, and the share at the third
+// how high the blocks stand, by landThreat (th): the share at the second height or more, and the share at the third
 const CLIFF_HIGH = {
-  N: th => [Math.min(0.85, 0.25 * (th - 2)), Math.min(0.4, (th - 4) / 15)],     // half at threat 4, where the third height starts too
-  W: th => [Math.min(0.8, 0.5 * (th - 2) / 3), Math.min(0.2, 0.1 * (th - 8))],  // half at threat 5; the third only deep, from threat 8
-  E: th => [Math.min(0.75, 0.125 * (th - 2)), 0],                               // a whole mesa is one height, most of them tall by threat 8
-  S: th => [Math.min(0.3, 0.075 * (th - 4)), 0],                                // low: from threat 4, never past 3 in 10
+  N: th => [Math.min(0.85, 0.25 * (th - 2)), Math.min(0.4, (th - 4) / 15)],     // half at land 4, where the third height starts too
+  W: th => [Math.min(0.8, 0.5 * (th - 2) / 3), Math.min(0.2, 0.1 * (th - 8))],  // half at land 5; the third only deep, from land 8
+  E: th => [Math.min(0.75, 0.125 * (th - 2)), 0],                               // a whole mesa is one height, most of them tall by land 8
+  S: th => [Math.min(0.3, 0.075 * (th - 4)), 0],                                // low: from land 4, never past 3 in 10
 };
 // one uneven shape to a square of T cells, a cell clear of the square's edge, so shapes never join: is this cell in it?
 function tileShape(cx, cy, T, seed, rMin, rMax, pow) {
@@ -275,7 +279,7 @@ function rawCliff(cx, cy) {
     if (m < 0) return -1;
   }
   const th = landThreat(cx, cy);
-  if (th < 1) return 0; // inside threat 1 (and so inside CLIFF_FROM) every block is low
+  if (th < 1) return 0; // inside the first circle (threat 1 on screen, and inside CLIFF_FROM) every block is low
   let s2 = 0, s3 = 0;
   for (const b in CLIFF_HIGH) { const [a, c] = CLIFF_HIGH[b](th); s2 += w[b] * clamp01(a); s3 += w[b] * clamp01(c); }
   return m > 1 - s3 ? 2 : m > 1 - s2 ? 1 : 0;
@@ -954,7 +958,7 @@ const SLOW_SP = 150, MED_SP = 180, FAST_SP = 200;
 const SPEED = 210;
 const KIT_SPEED = SLOW_SP, FIGHTER_SPEED = MED_SP, MATE_SPEED = SPEED;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 a point of threat: 5 in threat 1 (the owner's; it was 3 + 1)
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, BUDDY_HP = 100; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant while RETREAT_HURT is off); at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
@@ -1038,7 +1042,7 @@ function pushOutOfZones(e, pad) {
 // THE SAFE ZONE NOW (the owner's rework): a circle 160 m across (PEACE_R 26.67 cells from the start) that the player
 // cannot walk out of. At its edge a popup offers "Stay safe" or "Venture forth" (see `// ---------- venture forth`).
 // Until the player ventures forth (state.ventured) NOTHING spawns anywhere: no pack, horde, storm beast or wasp
-// nest. Venturing ends the zone for good: the land inside it, and everything else below threat 1, becomes threat 1.
+// nest. Venturing ends the zone for good: the land inside it becomes threat 1 like the rest of the first circle.
 // Eagle territories and hunter camps are fixed features of the world, so they keep the distances they had (46 and 49
 // cells: moving them would move camps, and their clearings, in existing worlds).
 const PEACE_R = 80 / 3;                                                        // cells from the start: 80 m, at 3 m a cell (160 m across)
@@ -1058,16 +1062,18 @@ function holdKit(p) {
 }
 
 // ---------- the threat curve ----------
-// One number says how dangerous a place is: 0 inside the safe zone, then
-// ((cells from the start - SAFE) / SPAN) ^ CURVE. It never changes what one enemy of a kind can do: a brown wolf is
+// One number says how dangerous a place is. THREAT 1 IS THE WHOLE INSIDE OF THE FIRST CIRCLE (SAFE + SPAN cells, 200 m)
+// and threat 2 the band beyond it: 1 + ((cells from the start - SAFE) / SPAN) ^ CURVE, and 1 inside SAFE (foeThreat;
+// 0 until the player ventures forth). The land has the same curve without the 1 (landThreat), for trees and
+// cliffs only. It never changes what one enemy of a kind can do: a brown wolf is
 // the same brown wolf everywhere, so a player is never killed by something that looks like what they just beat.
 // Threat does two things: it sends MORE (bigger packs and hordes), and past a milestone it brings in a tougher KIND
 // that looks different (WOLF_KINDS). Nothing scales with the size of the family. These are knobs for the owner to
 // turn: each can be set from the URL (?span=50&curve=0.7&gray=3 ...). The top-right readout (#where) shows the
 // player's distance from the start in metres (a cell is 3 m, as on the dam arrows) and the threat there.
 const THREAT = {
-  SAFE: PEACE_R, // cells: where threat starts
-  SPAN: 40,      // cells past SAFE where threat reaches 1 (bigger = gentler everywhere). 30 until the owner asked for
+  SAFE: PEACE_R, // cells: out to here threat is exactly 1; it climbs from here
+  SPAN: 40,      // cells past SAFE where threat 2 begins (bigger = gentler everywhere). 30 until the owner asked for
                  // threat 1 to reach 30 m further (200 m from the start) and every level after it to scale from that
   CURVE: 0.75,   // 1 = a straight line; below 1 the climb slows with distance
   WOLF: 1,       // + wolves in the night's pack per point of threat
@@ -1208,7 +1214,7 @@ function wolfMix(n, th) {
   return out;
 }
 // Kinds of eagle, the same three levels: a brown eagle (white head), a gray one and a white one, each bigger. An
-// eagle is alone, so its territory has one kind for good: eagleTerritory picks it from the land's threat there.
+// eagle is alone, so its territory has one kind for good: eagleTerritory picks it from the threat there (foeThreat, the place's own, so it never changes).
 const EAGLE_KINDS = [
   { nm: 'Brown eagle', sc: 1,    body: '#5a3b1f', wing: '#3a2410', head: '#f7f4ea', tail: '#f2eee0', hurt: '#e8e0d0' },
   { nm: 'Gray eagle',  sc: 1.15, body: '#6a6f7a', wing: '#3d414a', head: '#c9ccd4', tail: '#9a9eaa', hurt: '#f0e8d8' },
@@ -2550,7 +2556,7 @@ function killKit(b) {
 function eagleTerritory(kx, ky) {
   const t = homeSite('eagle', kx, ky, (cx, cy) => Math.hypot(cx, cy) >= PEACE_EAGLE);
   if (!t) return null;
-  // its level, fixed for this home area: a roll against the levels' shares at the land's threat here
+  // its level, fixed for this home area: a roll against the levels' shares at the threat here
   const sh = kindShares(foeThreat(t.cx, t.cy)), roll = hash(kx, ky, 73);
   t.k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
   return t;
@@ -3463,7 +3469,7 @@ function spawnZombie(x, y, extra) {
 // a horde rises out of the ground off-screen, in one clump, and shambles toward you
 function spawnHorde() {
   const th = threatHere();
-  if (th < THREAT.UNDEAD) return; // threat 1 has wolves, eagles and wasps only
+  if (th < THREAT.UNDEAD) return; // threat 1 (inside the first circle) has wolves, eagles, snakes and wasps only
   const n = Math.min(45, 6 + Math.round(THREAT.ZOMBIE * th)); // the farther out, the bigger the horde
   for (let tries = 0; tries < 20; tries++) {
     const a = Math.random() * Math.PI * 2, dist = 760 + Math.random() * 200;
