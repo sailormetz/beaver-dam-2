@@ -3764,6 +3764,7 @@ function moveCollide(e, nx, ny, rad) {
   cliffPush(e, rad);
 }
 
+const skipTree = b => { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; }; // a worker gives up on its tree, and won't pick it again
 function update(dt) {
   now += dt;
   // movement
@@ -3830,28 +3831,26 @@ function update(dt) {
   updateNap();
   const fan = workFan(dt);
   for (const b of buddies) if (b.hitT > 0) b.hitT -= dt;
-  for (const b of buddies) {
-    if (b.carry > 0) {
-      const dd = damAt(b.x, b.y);
-      if (dd) {
-        const paid = b.carry * damMult(dd.lv);
-        state.wood += paid; state.total += paid; b.carry = 0;
-        if (b.hauling) b.back = true; // dumped: now it runs back to the crew (HAUL_X)
-        floatText(b.x, b.y - 36, '+' + fmt(Math.max(1, paid)) + ' 🪵', '#7fffa0', 15);
-        for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
-      }
+  for (let bi = 0; bi < buddies.length; bi++) {
+    const b = buddies[bi], dd = damAt(b.x, b.y); // the dam whose ring (or cove) it is in, if any
+    if (b.carry > 0 && dd) {
+      const paid = b.carry * damMult(dd.lv);
+      state.wood += paid; state.total += paid; b.carry = 0;
+      if (b.hauling) b.back = true; // dumped: now it runs back to the crew (HAUL_X)
+      floatText(b.x, b.y - 36, '+' + fmt(Math.max(1, paid)) + ' 🪵', '#7fffa0', 15);
+      for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
     }
     b.logs = !(b.carry > 0) ? 0 : Math.max(1, Math.ceil(Math.min(1, b.carry / capOf(b)) * 4));
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
-    if (inSafeZone(b.x, b.y)) b.hp = Math.min(MX, b.hp + 25 * floodHeal(b.x, b.y) * dt);
+    if (dd) b.hp = Math.min(MX, b.hp + 25 * floodHeal(b.x, b.y) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
     if (b.job === 'forager') { forageAI(b, dt); continue; } // foragers stay at their pond: no nap, no stance
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
     if (b.down || napDam || b.job === 'idle') {
       // go home to a dam: wounded kits until fully healed, unassigned ones until given work (both to the nearest dam),
       // and everyone else while you are inside a dam (to that dam: see the nap)
-      const idx = buddies.indexOf(b), ang = idx * 2.4 + 0.6, rr = 20 + (idx % 4) * 13;
+      const ang = bi * 2.4 + 0.6, rr = 20 + (bi % 4) * 13;
       const hd = b.down || b.job === 'idle' || !napDam ? nearestDam(b.x, b.y) : napDam;
       b.foe = null;
       const hx = hd.x + Math.cos(ang) * rr * 1.4, hy = hd.y + 8 + Math.sin(ang) * rr * 0.6;
@@ -3876,15 +3875,16 @@ function update(dt) {
       continue;
     }
     // full: waddle to the nearest dam and stash it there
+    const haulSp = KIT_SPEED * HAUL_X[b.age || 0]; // its pace to the dam and back, by age
     if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
       if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
-      haulHome(b, KIT_SPEED * HAUL_X[b.age || 0], dt);
+      haulHome(b, haulSp, dt);
       continue;
     }
     b.hauling = false; b.routeT = 0;
     // b.back: it has just dumped a load at a dam and is running back to the crew, at its age's return pace.
     // Otherwise a kit's pace, faster once it has fallen behind (catching up takes real time, so hauls do too)
-    const wsp = b.back ? KIT_SPEED * HAUL_X[b.age || 0] : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
+    const wsp = b.back ? haulSp : KIT_SPEED * (fromP > 350 ? 1.8 : 1);
     // left very far behind (you fainted, or ran off): it turns up near you
     if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; b.target = null; }
     // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
@@ -3901,10 +3901,10 @@ function update(dt) {
       if (b.skip && b.skip.size > 40) b.skip.clear();
       // the nearest tree to its spot that nobody has yet; failing that, lend a tooth on a neighbour's
       let best = null, bs = 1e9;
+      const ca = Math.cos(fan.a), sa = Math.sin(fan.a), behind = player.moving ? 0 : -0.33 * fan.r - FAN_BACK; // walking: only what's ahead. Standing: beside and a little behind you too
       for (const t of nearbyTrees(slot.x, slot.y, fan.idle ? FAN_REACH_IDLE : FAN_REACH)) {
         if ((b.skip && b.skip.has(t.key)) || !inZone(t.x, t.y)) continue; // (while the safe zone stands, only trees inside it)
-        const fwd = (t.x - player.x) * Math.cos(fan.a) + (t.y - player.y) * Math.sin(fan.a);
-        if (player.moving ? fwd < 0 : fwd < -0.33 * fan.r - FAN_BACK) continue; // walking: only what's ahead. Standing: beside and a little behind you too
+        if ((t.x - player.x) * ca + (t.y - player.y) * sa < behind) continue;
         const n = fan.claim.get(t.key) || 0;
         if (n >= TREE_CREW[t.t]) continue;
         const sc = t.d + n * 1000;
@@ -3918,13 +3918,13 @@ function update(dt) {
       let gx = b.target.x, gy = b.target.y, want = TYPES[b.target.t].r * 0.4 + 18, stop = want;
       if (b.treeSlot >= 0) { const sa = b.treeSlot / TREE_CREW[b.target.t] * Math.PI * 2, R = treeRing(b.target, b); gx += Math.cos(sa) * R; gy += Math.sin(sa) * R; want = 8; stop = 6; }
       const d = Math.hypot(gx - b.x, gy - b.y);
-      if (d <= want) { b.back = false; b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x); }
       if (d > want) {
-        if (!kitWalk(b, gx, gy, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, stop)) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } // walled in by cliffs
+        if (!kitWalk(b, gx, gy, wsp * (!b.back && d > 60 ? 1.5 : 1), dt, stop)) skipTree(b); // walled in by cliffs
         // still stuck (path too long, squeezed by other kits)? give up on that tree
         b.stuck = (b.stuck || 0) + dt;
-        if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) { (b.skip || (b.skip = new Set())).add(b.target.key); b.target = null; } b.stuck = 0; b.sx = b.x; b.sy = b.y; }
+        if (b.stuck > 2.5) { if (b.target && Math.hypot(b.x - (b.sx || 0), b.y - (b.sy || 0)) < 25) skipTree(b); b.stuck = 0; b.sx = b.x; b.sy = b.y; }
       } else {
+        b.back = false; b.a = Math.atan2(b.target.y - b.y, b.target.x - b.x);
         b.chompT -= dt;
         if (b.chompT <= 0) {
           // a swing of the tool (one with n > 1 would cut the trees next to it too; no tier has that now)
