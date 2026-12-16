@@ -121,7 +121,6 @@ const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
 const DAM_BASE = 2000, HOME_GROW = 50, GROW_G = 1.5;
 const damBuildCost = i => DAM_BASE * Math.pow(2, i);        // the i-th dam you build (0-based)
 const outpostCost = () => damBuildCost(outposts.length);
-let buildDirty = false;
 // Nurseries: beaver lodges built in a dam's pond. Each one raises a kit every NURSERY_T (5 minutes)
 // while there's room in the family for it; a dam holds 2 per level.
 const nurseries = [];              // { x, y, t } t = seconds toward the next kit
@@ -172,7 +171,7 @@ const cleanDamName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, D
 function nameDam(d, s) {
   const nm = cleanDamName(s), k = damKey(d);
   if (nm && nm !== damDefault(d)) damNames.set(k, nm); else damNames.delete(k);
-  buildDirty = true; save(); refreshUI();
+  save(); refreshUI();
 }
 const ponds = new Map();           // dam 'cx,cy' -> { t: secs toward the next lily, lilies: [{a, f, hp, born}], bud: {a, f} | null }
 let pondLoad = null, fisheryRefund = 0; // from the save: foragers per pond, and wood owed for the removed fisheries
@@ -364,7 +363,6 @@ const FAN_R0 = 84, FAN_RING = 46, FAN_GAP = 46, FAN_HALF = 1.9, FAN_REACH = 170,
 // FAN_LEASH: a worker stays on its tree until the tree is more than FAN_LEASH + the fan's radius from you, in any
 // direction: 448px = 24 m with one ring of workers (the owner's number). It was 340, and a walking player's crew also dropped any tree about 70px behind them (the "past" rule,
 // gone): the owner asked for it larger and more generous, since Natural is the stance for when nothing threatens.
-let fanNow = null; // the fan as of this frame
 // How many workers can chop one tree at a time, by tree type (Sapling → Ancient): the bigger the tree, the more fit
 // round it. It was 2 for every tree; the owner asked for more. A worker still takes a tree nobody has first, and
 // joins the least crowded one in reach when there isn't one.
@@ -429,7 +427,7 @@ function workFan(dt) {
 
 // a cliff block that's gone: open ground (rubble) from now on, saved with the build
 function openCliff(cx, cy) {
-  blasted.add(cx + ',' + cy); buildDirty = true; cliffDmg.delete(cx + ',' + cy);
+  blasted.add(cx + ',' + cy); cliffDmg.delete(cx + ',' + cy);
   for (const k of buddies) k.nav = null; // re-plan routes: there's a new way through
   for (const h of hunters) h.nav = null;
 }
@@ -706,8 +704,9 @@ const HAUL_X = [1.5, 2, 2.5]; // the owner's numbers (they were 1.25 / 1.75 / 2.
 const BLAST_DMG = [20, 36, 65, 115, 200, 350, 600];
 const demoDmg = (l = state.lv.blast) => { l = handLv('blast', l); return BLAST_DMG[Math.floor(l / TIER_N)] * lvX(l); };
 const blastReach = (l = state.lv.blast) => 1 + Math.floor(handLv('blast', l) / TIER_N);
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; // seconds as m:ss, rounded down (countdowns)
+const mmss = s => fmtT(Math.round(s));                                                    // the same, to the nearest second
 // Upgrades that aren't a kit track (only the dam: the old Zoomies speed upgrade is gone, see SPEED)
-const mmss = s => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
 const UPS = [
   { id: 'dam',    ic: '🏗️', nm: 'Grow the Dam',  ds: l => `This dam: +${POP_PER} population · wood ×${damMult(l).toFixed(1)} → ×${damMult(l + 1).toFixed(1)}` + (pondLv(l + 1) > pondLv(l) ? ` · 🪷 a lily every ${mmss(lilyGrowT(l))} → ${mmss(lilyGrowT(l + 1))} · pond holds ${pondSize(l)} → ${pondSize(l + 1)}` : ''), max: 9999 }, // its price: damGrowCost
 ];
@@ -792,7 +791,6 @@ const parts = [];
 const texts = [];
 const buddies = [];
 let shake = 0, now = 0;
-let woodRate = 0, woodWindow = [];
 const field = { load: 0, cap: 0 }; // everything being carried right now, and how much could be (the HUD 🧺 bar)
 
 // ---------- wasps ----------
@@ -1224,6 +1222,7 @@ function syncBuddies() {
   }
 }
 syncBuddies();
+let lockNag = -9; // when nag() last spoke
 const nag = (msg) => { if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, msg, '#ffd678', 15); } };
 // You hand out the jobs: + makes a free kit a worker, a warrior, an archer, a demolition beaver or a forager, − sends one home to rest.
 const onFoot = (job, age) => buddies.filter(b => b.job === job && (b.age || 0) === age).sort((p, q) => (p.down - q.down) || (inSafeZone(q.x, q.y) - inSafeZone(p.x, p.y)));
@@ -1400,7 +1399,6 @@ const famEl = document.createElement('div');
 famEl.className = 'fam';
 // One kit budget: every kit is free (resting at a dam) or has one of the jobs below. + only ever uses free kits,
 // − always frees one, so the big "free" number is all you need to watch.
-const BAND_W = 5.25;
 const KJOBS = [ // ds: what the row says while nobody has the job
   { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040', ds: 'chop and haul near you' },
   { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a', ds: 'tough: fight up close' },
@@ -1526,7 +1524,6 @@ function refreshTracks(safeNow) {
     c.$buy.disabled = maxed || state.wood < price || !safeNow;
   }
 }
-let lockNag = -9; // when nag() last spoke
 const btns = UPS.map(u => {
   const b = document.createElement('button');
   b.className = 'up';
@@ -1564,7 +1561,7 @@ function buy(u) {
   const l = lvOf(u);
   if (l >= u.max) return;
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Upgrades only in a safe zone');
-  const c = cost(u, l);
+  const c = cost();
   if (state.wood < c) return;
   state.wood -= c;
   if (u.id === 'dam') {
@@ -1584,7 +1581,7 @@ function refreshUI() {
   const safeNow = inSafeZone(player.x, player.y);
   if (!safeNow && panelOpen()) setPanel(true);
   for (const { u, b, $lv, $ds, $cost } of btns) {
-    const l = lvOf(u), maxed = l >= u.max, c = cost(u, l);
+    const l = lvOf(u), maxed = l >= u.max, c = cost();
     $lv.textContent = l ? `Lv${l}` : '';
     $ds.textContent = maxed ? 'MAXED' : u.ds(l);
     $cost.textContent = maxed ? '—' : '🪵' + fmt(c);
@@ -1868,7 +1865,6 @@ function updateNurseries(dt) {
     refreshUI(); save();
   }
 }
-const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 // ---------- lily ponds ----------
 // where a dam's lily pond is: its cove on the bank (coveOf), which is part of the safe zone
 function lilyC(d) { return coveOf(d); } // a declaration: syncBuddies runs before this section
@@ -2024,9 +2020,8 @@ function drawNursery(n, ghost) {
   ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🍼', x, y - 43); ctx.textBaseline = 'alphabetic';
   const lbl = n.full ? '🦫 no room: grow a dam' : fmtT(NURSERY_T - n.t);
   ctx.font = '900 11px Trebuchet MS, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b2412';
-  ctx.strokeText(lbl, x, y - 62); ctx.fillStyle = n.full ? '#7fd3ff' : '#fff3dc'; ctx.fillText(lbl, x, y - 62);
+  outText(lbl, x, y - 62, n.full ? '#7fd3ff' : '#fff3dc');
 }
-const BLAST_R = 100; // default explosion flash radius
 const booms = []; // explosion flashes
 const $digTag = $('digTag'), $bCanal = $('bCanal'), $bDam = $('bDam'), $bNursery = $('bNursery');
 function setBuild(open) {
@@ -2263,7 +2258,8 @@ function beaverTargets() {
   for (const b of buddies) if (!inSafeZone(b.x, b.y)) out.push(b); // wounded kits limping home can still be finished off
   return out;
 }
-// the nearest of `targets` to (x, y) that is closer than max (and that ok() accepts, when given), or null
+// The nearest of `targets` to (x, y) that is closer than max (and that ok() accepts, when given), or null; the first
+// wins a tie. It is how every foe picks the beaver it then stays locked on.
 function nearestTarget(targets, x, y, max, ok) {
   let best = null;
   for (const t of targets) { const d = Math.hypot(t.x - x, t.y - y); if (d < max && (!ok || ok(t))) { max = d; best = t; } }
@@ -2633,7 +2629,7 @@ function pickFoe(b, swat) {
     const ground = (f, kind) => { if (far(f)) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, 0, d); };
     for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
     for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
-    for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk')) ground(e, 'beast');
+    for (const e of beasts) if (!e.leaving && !lurking(e)) ground(e, 'beast');
     for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260)) see(h, 'hunter', 1, d); }
     for (const e of eagles) { if (e.st === 'circle' || (war && e.alt >= 0.5) || far(e)) continue; const d = dist(e); if (d < 380) see(e, 'eagle', 2, d); }
   };
@@ -2762,7 +2758,6 @@ const DEMO_RANGE = 120, DEMO_CD = 3, DEMO_SEEK = 190, DEMO_FLY = 0.55;
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
 const doomed = key => (cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= CLIFF_HP; // as good as gone: the damage it has taken and what's in the air will open it
-const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 function demoPick(b) {
   const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL);
   const ha = heading(), ca = Math.cos(ha), sa = Math.sin(ha);
@@ -2775,7 +2770,7 @@ function demoPick(b) {
     if (doomed(key)) continue;
     // somewhere to stand: the open cell beside it that's nearest this beaver (none = it's buried inside the cliff)
     let sx = 0, sy = 0, sd = 1e9;
-    for (const [dx, dy] of SIDES) {
+    for (const [dx, dy] of NEAR4) {
       const ox = (cx + dx + 0.5) * CELL, oy = (cy + dy + 0.5) * CELL;
       if (isCliff(cx + dx, cy + dy) || !inZone(ox, oy)) continue;
       const d = Math.hypot(ox - b.x, oy - b.y);
@@ -2874,7 +2869,7 @@ function foesNear(x, y, r) {
   for (const w of wolves) if (!w.leaving && Math.hypot(w.x - x, w.y - y) < r) out.push(w);
   for (const h of hunters) if (Math.hypot(h.x - x, h.y - y) < r) out.push(h);
   for (const e of eagles) if (e.alt < 0.5 && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
-  for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk') && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
+  for (const e of beasts) if (!e.leaving && !lurking(e) && Math.hypot(e.x - x, e.y - y) < r) out.push(e);
   return out;
 }
 // Targeting, kept simple (the owner's rules), the same for every enemy:
@@ -2896,7 +2891,7 @@ function hitFoe(f, amt, from, air) {
     const war = from.job === 'warrior';
     if (war || !(f.aggroT > now)) {
       const gator = beasts.includes(f) && f.kind === 'gator', hunter = hunters.includes(f);
-      const ok = gator ? !f.hold && isWater(Math.floor(from.x / CELL), Math.floor(from.y / CELL)) : hunter ? shooting(f) && !f.locked : true;
+      const ok = gator ? !f.hold && wetAt(from.x, from.y) : hunter ? shooting(f) && !f.locked : true;
       if (ok) {
         f.target = from;
         if (eagles.includes(f) && f.st === 'circle') { f.st = 'hunt'; f.cd = Math.max(f.cd, 0.7); }
@@ -2908,7 +2903,7 @@ function hitFoe(f, amt, from, air) {
   else if (wolves.includes(f)) hitWolf(f, amt);
   else if (hunters.includes(f)) hitHunter(f, amt, from || player);
   else if (eagles.includes(f) && (air || f.alt < 0.5)) hitEagle(f, amt);
-  else if (beasts.includes(f)) hitBeast(f, amt, from);
+  else if (beasts.includes(f)) hitBeast(f, amt);
   else if (wasps.includes(f)) splat(f);
 }
 function splat(w) { wasps.splice(wasps.indexOf(w), 1); tally(); floatText(w.x, w.y - 10, 'splat!', '#ffe14d', 13); } // any hit kills a wasp
@@ -3090,7 +3085,7 @@ function stormSpawn() {
   for (let tries = 0; tries < 40; tries++) {
     const a = Math.random() * 7, dist = kind === 'gator' ? 380 + Math.random() * 400 : 700 + Math.random() * 250;
     const x = player.x + Math.cos(a) * dist, y = player.y + Math.sin(a) * dist, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-    if (stormCell(cx, cy) < 0.5 || isCliff(cx, cy) || inSafeZone(x, y) || allDams().some(d => Math.hypot(d.x - x, d.y - y) < d.r + 120)) continue;
+    if (stormCell(cx, cy) < 0.5 || isCliff(cx, cy) || inSafeZone(x, y) || damWithin(x, y, 120)) continue;
     if (kind === 'gator' ? !isWater(cx, cy) : isWater(cx, cy)) continue;
     for (let i = 0; i < n; i++) spawnBeast(kind, x + (Math.random() - .5) * 70, y + (Math.random() - .5) * 70);
     if (kind !== 'gator') floatText(player.x, player.y - 90, `${B.ic} ${n > 1 ? n + ' ' + kind + 's' : 'A ' + kind} in the storm!`, '#ffd0a0', 18);
@@ -3197,8 +3192,9 @@ function igniteTree(t) {
   fires.set(t.key, { x: t.x, y: t.y, t: 0 });
 }
 // ---------- storm foes ----------
-function hitBeast(e, amt, from) {
-  if (e.kind === 'gator' && e.st === 'lurk') return; // underwater: can't be reached
+const lurking = e => e.kind === 'gator' && e.st === 'lurk'; // a gator under the water: only its eyes show, and nothing can reach it
+function hitBeast(e, amt) {
+  if (lurking(e)) return; // underwater: can't be reached
   e.hp -= amt; e.hurt = 0.18; e.taken = (e.taken || 0) + amt;
   floatText(e.x, e.y - 34, '-' + fmt(amt), '#ffd0a0', 13);
   for (let i = 0; i < 2; i++) chip(e.x, e.y - 8, e.kind === 'gator' ? '#4f6b3a' : '#6b4a2a');
@@ -3217,13 +3213,6 @@ function release(e) {
   e.hold = null; e.st = 'rest'; e.restT = 3; e.biteCd = BEAST.gator.cd;
 }
 const wetAt = (x, y) => isWater(Math.floor(x / CELL), Math.floor(y / CELL)); // water, frozen or not (inWaterAt says no to ice)
-// The nearest of `targets` within `reach` of e, among those `ok` passes when it is given (the first wins a tie):
-// how wolves and storm beasts pick the beaver they then stay locked on.
-function nearestPrey(e, targets, reach, ok) {
-  let pick = null, best = reach;
-  for (const t of targets) { const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < best && (!ok || ok(t))) { best = d; pick = t; } }
-  return pick;
-}
 function updateBeasts(dt) {
   if (!beasts.length) return;
   const targets = beaverTargets();
@@ -3251,7 +3240,7 @@ function updateBeasts(dt) {
         }
       } else {
         // locked, until its prey leaves the water; swimmers only
-        if (!e.target || !targets.includes(e.target) || !wetAt(e.target.x, e.target.y)) e.target = nearestPrey(e, targets, B.aggro, t => wetAt(t.x, t.y));
+        if (!e.target || !targets.includes(e.target) || !wetAt(e.target.x, e.target.y)) e.target = nearestTarget(targets, e.x, e.y, B.aggro, t => wetAt(t.x, t.y));
         if (e.target) {
           tx = e.target.x; ty = e.target.y; sp = B.sp;
           if (Math.hypot(tx - e.x, ty - e.y) < 30 && e.biteCd <= 0 && !inSafeZone(tx, ty)) {
@@ -3268,7 +3257,7 @@ function updateBeasts(dt) {
         tx = e.x + (e.x - player.x); ty = e.y + (e.y - player.y); sp = B.sp;
         if (pd > 1150) { beasts.splice(i, 1); floatText(player.x, player.y - 70, `🦝 A raccoon got away with ${fmt(e.loot)} 🪵`, '#ff8a6b', 15); continue; }
       } else {
-        let goal = nearestPrey(e, buddies, B.aggro, b => b.carry > 5 && !inSafeZone(b.x, b.y));
+        let goal = nearestTarget(buddies, e.x, e.y, B.aggro, b => b.carry > 5 && !inSafeZone(b.x, b.y));
         const dm = nearestDam(e.x, e.y);
         if (!goal && state.wood > 50 && Math.hypot(dm.x - e.x, dm.y - e.y) < 1500) goal = dm;
         if (goal) {
@@ -3286,7 +3275,7 @@ function updateBeasts(dt) {
         }
       }
     } else { // wolverines and bears hunt beavers, but won't follow them out of the storm
-      if (!e.target || !targets.includes(e.target)) e.target = nearestPrey(e, targets, B.aggro, t => stormAt(t.x, t.y) > 0.05);
+      if (!e.target || !targets.includes(e.target)) e.target = nearestTarget(targets, e.x, e.y, B.aggro, t => stormAt(t.x, t.y) > 0.05);
       if (e.target) {
         tx = e.target.x; ty = e.target.y; sp = B.sp;
         if (Math.hypot(tx - e.x, ty - e.y) < B.r + 16 && e.biteCd <= 0) {
@@ -3312,7 +3301,7 @@ function drawBeast(e) {
   ctx.save(); ctx.globalAlpha = Math.max(0, e.alpha);
   ctx.translate(e.x, e.y);
   const B = BEAST[e.kind], st = Math.sin(e.walk) * (e.moving ? 4 : 0);
-  if (e.kind === 'gator' && e.st === 'lurk') { // just eyes and a wake
+  if (lurking(e)) { // just eyes and a wake
     ctx.rotate(e.a);
     ctx.strokeStyle = 'rgba(220,240,255,0.5)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-34, -12); ctx.lineTo(6, 0); ctx.lineTo(-34, 12); ctx.stroke();
@@ -3360,7 +3349,7 @@ function drawBeast(e) {
   }
   if (e.kind === 'raccoon' && e.loot > 0) {
     ctx.font = '900 11px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b2412';
-    const l = `🪵${fmt(e.loot)}`; ctx.strokeText(l, e.x, e.y - 30); ctx.fillStyle = '#ffd98a'; ctx.fillText(l, e.x, e.y - 30);
+    const l = `🪵${fmt(e.loot)}`; outText(l, e.x, e.y - 30, '#ffd98a');
   }
 }
 // world-space storm marks: ice and floods on the ground, lightning circles, fires, toppling-tree warnings
@@ -3598,7 +3587,7 @@ function updateWolves(dt) {
       // hunt the closest exposed beaver
       const g = w.guard; // a guard only goes for beavers near the stranded kits, and lets go past its leash
       if (g && w.target && Math.hypot(w.target.x - g.x, w.target.y - g.y) > RESCUE_LEASH) w.target = null;
-      if (!w.target || !targets.includes(w.target)) w.target = nearestPrey(w, targets, 1100, g && (t => !(Math.hypot(t.x - g.x, t.y - g.y) > RESCUE_AGGRO)));
+      if (!w.target || !targets.includes(w.target)) w.target = nearestTarget(targets, w.x, w.y, 1100, g && (t => !(Math.hypot(t.x - g.x, t.y - g.y) > RESCUE_AGGRO)));
       if (w.target) {
         tx = w.target.x; ty = w.target.y;
         const d = Math.hypot(tx - w.x, ty - w.y);
@@ -4299,6 +4288,7 @@ function drawHunterSight() {
     ctx.fillStyle = `rgba(255,220,120,${f})`; ctx.beginPath(); ctx.arc(sh.x1, sh.y1, 9 * f + 3, 0, 7); ctx.fill();
   }
 }
+const BAND_W = 5.25; // how wide a job's head band is drawn
 function drawBeaver(b, scale, tint) {
   ctx.save();
   ctx.translate(b.x, b.y);
@@ -4724,7 +4714,7 @@ function draw() {
   for (const w of wolves) sprites.push({ y: w.y, f: () => drawWolf(w) });
   for (const z of zombies) if (Math.abs(z.x - player.x) < VW() / 2 + 60 && Math.abs(z.y - player.y) < VH() / 2 + 60) sprites.push({ y: z.y, f: () => drawZombie(z) });
   for (const w of wasps) sprites.push({ y: w.y + 30, f: () => drawWasp(w) });
-  for (const e of beasts) if (Math.abs(e.x - player.x) < VW() / 2 + 80 && Math.abs(e.y - player.y) < VH() / 2 + 80) sprites.push({ y: e.kind === 'gator' && e.st === 'lurk' ? e.y - 40 : e.y, f: () => drawBeast(e) });
+  for (const e of beasts) if (Math.abs(e.x - player.x) < VW() / 2 + 80 && Math.abs(e.y - player.y) < VH() / 2 + 80) sprites.push({ y: lurking(e) ? e.y - 40 : e.y, f: () => drawBeast(e) });
   for (const e of eagles) {
     const sw = 22 + e.alt * 10;
     shadow(e.x, e.y, sw, sw * 0.35, 0.35 - e.alt * 0.2);
@@ -4820,7 +4810,7 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
   ctx.restore();
 }
 
-// ---------- the nap, and the dam's UPGRADES button ----------
+// ---------- the nap ----------
 // There are no SLEEP / WORK buttons any more (the owner asked for them out): the family sleeps while you are inside
 // a dam's ring and works while you are outside. napDam is the dam you're in; everyone on a job walks to it and
 // dozes (wounded and free kits go to the dam nearest them, as always). You're "inside" until NAP_OUT px past the
@@ -4906,7 +4896,7 @@ function drawDam(d) {
     ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 4; ctx.strokeStyle = '#3b2412';
     const s = `${named ? damName(d) : d.main ? 'THE DAM' : 'DAM ' + d.n}${L > 0 ? ' · LV ' + L : ''}`;
-    ctx.strokeText(s, d.x, d.y + 40); ctx.fillStyle = '#ffd98a'; ctx.fillText(s, d.x, d.y + 40);
+    outText(s, d.x, d.y + 40, '#ffd98a');
   }
 }
 
@@ -4916,14 +4906,14 @@ function drawZoneRing(x, y, r) {
     ctx.strokeStyle = `rgba(255,214,120,${0.35 + 0.3 * darkness()})`; ctx.setLineDash([4, 10]);
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     ctx.lineWidth = 4; ctx.strokeStyle = '#1b1b3b';
-    ctx.strokeText('SAFE ZONE', x, y - r - 8); ctx.fillStyle = '#ffd678'; ctx.fillText('SAFE ZONE', x, y - r - 8);
+    outText('SAFE ZONE', x, y - r - 8, '#ffd678');
   } else {
     const pz = 1 + Math.sin(now * 4) * 0.04;
     ctx.strokeStyle = 'rgba(127,255,160,0.7)'; ctx.setLineDash([10, 8]);
     ctx.beginPath(); ctx.arc(x, y, r * pz, 0, 7); ctx.stroke(); ctx.setLineDash([]);
     ctx.lineWidth = 4; ctx.strokeStyle = '#1b3b20';
     const lbl = 'DROP WOOD · SAFE ZONE';
-    ctx.strokeText(lbl, x, y - r - 8); ctx.fillStyle = '#7fffa0'; ctx.fillText(lbl, x, y - r - 8);
+    outText(lbl, x, y - r - 8, '#7fffa0');
   }
 }
 function drawJoystick() {
@@ -5045,8 +5035,8 @@ function setMap(open) {
   mapOpen = open;
   mapEl.classList.toggle('hidden', !open);
   if (open) {
-    if (!document.getElementById('panel').classList.contains('hidden')) setPanel(true);
-    document.getElementById('help').classList.add('hidden');
+    if (panelOpen()) setPanel(true);
+    helpEl.classList.add('hidden');
     mapCx = player.x / CELL; mapCy = player.y / CELL; mapBufs = []; mapRender();
     for (const k in keys) keys[k] = false;
   }
