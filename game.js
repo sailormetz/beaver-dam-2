@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797396923;
+const BUILD = 1797398790;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2774,13 +2774,19 @@ function pickFoe(b, swat) {
   //  1. hunters within 460px, once they're after someone or when they're within 260px
   //  2. eagles within 380px that have left their circle. A spear can't reach an eagle up high, so a warrior leaves it
   //     alone until it swoops; archers shoot it at any height.
+  // AN ARCHER SPOTS FROM RANGE (the owner: they ran at things instead of shooting from where they stood). It shoots
+  // anything inside its range, and only walks toward a foe that is already on somebody (within ARCHER_HELP px of
+  // its prey, to back that fight up) or is shooting (a hunter). A foe still on its way it waits for, in its rank,
+  // and one minding its own business out of range (a coiled snake, a hunter on watch, a guard wolf) it leaves alone.
+  const arch = b.job === 'archer';
+  const idleFar = (f, d) => arch && d > BOW_RANGE + 12 && !(hunters.includes(f) ? shooting(f) : f.target && Math.hypot(f.target.x - f.x, f.target.y - f.y) < ARCHER_HELP);
   const scan = see => {
-    const ground = (f, kind) => { if (far(f)) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, 0, d); };
+    const ground = (f, kind) => { if (far(f) || idleFar(f, dist(f))) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, 0, d); };
     for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
     for (const n of snakes) ground(n, 'snake');
     for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
     for (const e of beasts) if (!e.leaving && !lurking(e)) ground(e, 'beast');
-    for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260)) see(h, 'hunter', 1, d); }
+    for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260) && !idleFar(h, d)) see(h, 'hunter', 1, d); }
     for (const e of eagles) { if (e.st === 'circle' || (war && e.alt >= 0.5) || far(e)) continue; const d = dist(e); if (d < 380) see(e, 'eagle', 2, d); }
   };
   let foe = null, kind = 'wolf', best = Infinity, rank = 3;
@@ -2796,7 +2802,6 @@ function pickFoe(b, swat) {
   // otherwise the nearest of the first rank that has anyone in it
   scan((f, k, r, d) => { if (r < rank || (r === rank && d < best)) { rank = r; best = d; foe = f; kind = k; } });
   if (!foe && swat) { // wasps, when there's nothing bigger. An archer skips one that already has a shot on its way, so a volley isn't spent on a single wasp
-    const arch = b.job === 'archer';
     best = 240;
     for (const w of wasps) {
       if ((arch && arrows.some(s => s.foe === w)) || far(w)) continue;
@@ -2870,7 +2875,7 @@ function warriorAI(b, dt) {
 // An archer walks in until the foe is in range and in a clear line, then stands and shoots. It gives ground only
 // when something lands a hit on it: hurtBeaver sets b.backT, and for ARCHER_BACK seconds it runs toward the player
 // (never away from the family), then turns and shoots again.
-const ARCHER_BACK = 0.9;
+const ARCHER_BACK = 0.9, ARCHER_IN = 0.95, ARCHER_HELP = 90;
 const arrows = []; // { x, y, tx, ty, foe, dmg, by, a, t, stone }
 const foeAlive = f => zombies.includes(f) || wolves.includes(f) || snakes.includes(f) || hunters.includes(f) || eagles.includes(f) || beasts.includes(f) || wasps.includes(f);
 function archerAI(b, dt) {
@@ -2882,8 +2887,10 @@ function archerAI(b, dt) {
     b.closing = false;
   } else {
     const fd = Math.hypot(foe.x - b.x, foe.y - b.y), los = clearLine(b.x, b.y, foe.x, foe.y, 4);
-    // walk in until well inside range, then hold until the foe gets out of it again (so it doesn't dither at the edge)
-    if (fd > BOW_RANGE || !los) b.closing = true; else if (fd < BOW_RANGE * 0.8) b.closing = false;
+    // It shoots from where it stands. Out of range or with a cliff in the way it walks in, and stops the moment it is
+    // just inside range (ARCHER_IN of it; it was 0.8, so archers ran a long way in before the first shot), then holds
+    // until the foe is out of reach again (BOW_RANGE + 12, as far as a shot goes), so it doesn't dither at the edge.
+    if (fd > BOW_RANGE + 12 || !los) b.closing = true; else if (fd < BOW_RANGE * ARCHER_IN) b.closing = false;
     b.backT = (b.backT || 0) - dt;
     if (b.backT > 0) { kitWalk(b, player.x, player.y, FIGHTER_SPEED * 1.2, dt, 40); return; } // just been hit: fall back toward you
     if (b.closing) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, 30); else b.moving = false;
