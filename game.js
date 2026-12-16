@@ -3984,8 +3984,8 @@ function foeBar(f, y, w, h, col) { if (f.hp < f.mhp) hpBar(f.x - w / 2, y, w, h,
 // outlined text in col (set the font, lineWidth and strokeStyle first)
 function outText(s, x, y, col) { ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y); }
 
-function drawTree(t, x, y, alpha, hitAgo) {
-  const T = treeLook(t), r = T.r;
+function drawTree(t, alpha, hitAgo) {
+  const T = treeLook(t), r = T.r, x = t.x, y = t.y;
   let wob = 0;
   if (hitAgo < 0.15) wob = Math.sin(hitAgo * 80) * 2.5 * (1 - hitAgo / 0.15);
   ctx.save();
@@ -4011,7 +4011,7 @@ function drawTree(t, x, y, alpha, hitAgo) {
       const w = r * (1.15 - i * 0.28), yy = -th - i * r * 0.55;
       ctx.fillStyle = i % 2 ? T.leaf : T.dark;
       ctx.beginPath(); ctx.moveTo(-w, yy + r * 0.2); ctx.lineTo(w, yy + r * 0.2); ctx.lineTo(0, yy - r * 0.9); ctx.closePath(); ctx.fill();
-      if (T.snow) { // snow caps on each tier
+      if (T.snow) { // snow caps on each tier (the snowy north's trees are all pines: see treeLook)
         const sh = r * 1.1 * 0.42, tipY = yy - r * 0.9, sw = w * 0.42;
         ctx.fillStyle = '#f4f8fb';
         ctx.beginPath(); ctx.moveTo(0, tipY); ctx.lineTo(sw, tipY + sh); ctx.lineTo(sw * 0.3, tipY + sh * 0.8); ctx.lineTo(-sw * 0.2, tipY + sh * 1.05); ctx.lineTo(-sw, tipY + sh); ctx.closePath(); ctx.fill();
@@ -4040,7 +4040,6 @@ function drawTree(t, x, y, alpha, hitAgo) {
     ctx.beginPath(); ctx.arc(0, cy0 - r * 0.1, r * 0.75, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.beginPath(); ctx.arc(-r * 0.25, cy0 - r * 0.35, r * 0.3, 0, 7); ctx.fill();
-    if (T.snow) { ctx.fillStyle = '#f4f8fb'; ctx.beginPath(); ctx.ellipse(0, cy0 - r * 0.6, r * 0.55, r * 0.22, 0, 0, 7); ctx.fill(); }
   }
   if (alpha === 1 && hasNest(t)) {
     const nx = r * 0.5, ny = -th + 2;
@@ -4714,7 +4713,7 @@ function draw() {
     if (t) sprites.push({ y: t.y, f: () => {
       const R = TYPES[t.t].r;
       shadow(t.x + 4, t.y, R * 0.8, R * 0.35, 0.18);
-      drawTree(t, t.x, t.y, 1, hitT.has(t.key) ? now - hitT.get(t.key) : 9);
+      drawTree(t, 1, hitT.has(t.key) ? now - hitT.get(t.key) : 9);
     } });
   }
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
@@ -4725,7 +4724,7 @@ function draw() {
     const p = Math.min(1, (now - f.t0) / 0.7), e = p * p;
     const fade = Math.max(0, 1 - Math.max(0, (now - f.t0) / 0.7 - 1) / 0.6);
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.dir * e * Math.PI / 2 * 0.95); ctx.translate(-f.x, -f.y);
-    drawTree(f, f.x, f.y, fade, 9);
+    drawTree(f, fade, 9);
     ctx.restore();
   } });
   for (let i = graves.length - 1; i >= 0; i--) if (now - graves[i].t0 > 60) graves.splice(i, 1);
@@ -4836,7 +4835,7 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
     const fs = size < 0.7 ? 10 : 12, off = size < 0.7 ? 20 : 30;
     ctx.font = `900 ${fs}px Trebuchet MS, sans-serif`; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = '#1b2b3b';
-    outText(`${name} ${fmt(dd / CELL * 3)}m`, ax, ay + off, col);
+    outText(`${name} ${fmt(dd / CELL * M_PER_CELL)}m`, ax, ay + off, col);
   }
   ctx.restore();
 }
