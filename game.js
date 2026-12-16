@@ -3577,7 +3577,7 @@ function updateWolves(dt) {
   const targets = beaverTargets();
   for (let i = wolves.length - 1; i >= 0; i--) {
     const w = wolves[i];
-    w.biteCd -= dt; w.lungeCd -= dt; w.lungeT -= dt; w.bite = Math.max(0, w.bite - dt * 4); w.hurt = Math.max(0, (w.hurt || 0) - dt);
+    w.biteCd -= dt; w.bite = Math.max(0, w.bite - dt * 4); w.hurt = Math.max(0, (w.hurt || 0) - dt);
     let tx, ty, sp = WOLF_SPEED;
     if (w.leaving) {
       const dx = w.x - player.x, dy = w.y - player.y, d = Math.hypot(dx, dy) || 1;
