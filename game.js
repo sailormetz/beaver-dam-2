@@ -4092,7 +4092,6 @@ function drawWolf(w) {
   ctx.translate(0, -6);
   ctx.rotate(w.a);
   const st = Math.sin(w.walk) * 5;
-  ctx.scale(1, 1); // the lunge used to stretch the wolf here; wolves don't lunge any more
   // legs
   ctx.fillStyle = K.dark;
   ctx.fillRect(-14 + st, -11, 6, 4); ctx.fillRect(-14 - st, 7, 6, 4);
