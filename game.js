@@ -1535,7 +1535,7 @@ const btns = UPS.map(u => {
   (u.id === 'dam' ? secDam : secFam).appendChild(b);
   return { u, b, $lv: b.querySelector('.lv'), $ds: b.querySelector('.ds'), $cost: b.querySelector('.cost') };
 });
-// The Family & Upgrades panel only opens inside a dam's safe ring (UPGRADES button under the dam, or U),
+// The Family & Upgrades panel only opens inside a dam's safe ring (the Family and Upgrades buttons, or G / U),
 // and closes itself as soon as you walk out.
 function setPanel(hidden) {
   if (!hidden && !inSafeZone(player.x, player.y)) hidden = true;
@@ -1824,7 +1824,7 @@ function placeOutpost() {
 }
 // ---------- nursery ----------
 const nurseriesAt = d => nurseries.filter(n => Math.hypot(n.x - d.x, n.y - d.y) < d.r);
-// a lodge goes where you're standing, inside a dam's circle, off the dam itself and its buttons
+// a lodge goes where you're standing, inside a dam's circle, off the dam itself and its lily pond
 function pondSpot() {
   const x = player.x, y = player.y, d = damAt(x, y), spot = { x, y, ok: false, d };
   if (!d) { spot.why = "Stand inside a dam's circle"; return spot; }
@@ -1870,7 +1870,7 @@ function updateNurseries(dt) {
 }
 const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 // ---------- lily ponds ----------
-// where a dam's lily pond is: a small circle behind the logs, overlapping them a little, inside the safe ring
+// where a dam's lily pond is: its cove on the bank (coveOf), which is part of the safe zone
 function lilyC(d) { return coveOf(d); } // a declaration: syncBuddies runs before this section
 function lilyXY(d, l) { const c = lilyC(d), R = lilyR(d.lv) - 20; return { x: c.x + Math.cos(l.a) * l.f * R, y: c.y + Math.sin(l.a) * l.f * R }; }
 function pondOf(d) { const k = damKey(d); let p = ponds.get(k); if (!p) ponds.set(k, p = { t: 0, lilies: [], bud: null }); return p; }
@@ -2033,7 +2033,7 @@ function setBuild(open) {
   buildEl.classList.toggle('open', open);
   // digging keeps running with the menu collapsed so you can see where you walk; the Build button shows it's on
   setCookie('db2_build_open', open ? '1' : '0');
-  // small screens: the build menu and the upgrades panel share the bottom, so only one is open at a time
+  // the panel is full screen, so only one of the two is open at a time
   if (open && panelOpen()) setPanel(true);
   refreshBuild();
 }
