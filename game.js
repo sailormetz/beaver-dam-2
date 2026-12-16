@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797432721;
+const BUILD = 1797438630;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -66,11 +66,18 @@ const TYPES = [
   { name: 'Sapling', hp: 10,    wood: 2,    r: 13, leaf: '#6dbb4f', dark: '#4f9a3a', shape: 'round' },
   { name: 'Pine',    hp: 35,    wood: 13,   r: 18, leaf: '#2f7d44', dark: '#235f33', shape: 'pine' },
   { name: 'Birch',   hp: 125,   wood: 45,   r: 21, leaf: '#9ccf5e', dark: '#78ad40', shape: 'round', bark: '#e9e4d6' },
-  { name: 'Oak',     hp: 440,   wood: 170,  r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round' },
-  { name: 'Cedar',   hp: 1500,  wood: 630,  r: 29, leaf: '#4c9488', dark: '#34706a', shape: 'pine', bark: '#6e5a48' },
+  { name: 'Oak',     hp: 440,   wood: 170,  r: 26, leaf: '#3f8f35', dark: '#2e7128', shape: 'round', plumes: 5 },
+  { name: 'Cedar',   hp: 1500,  wood: 630,  r: 29, leaf: '#4c9488', dark: '#34706a', shape: 'pine', bark: '#6e5a48', flare: true },
   { name: 'Redwood', hp: 5400,  wood: 2500, r: 33, leaf: '#2b6a3a', dark: '#1f4f2b', shape: 'pine', bark: '#8b3a1e' },
-  { name: 'Ancient', hp: 19000, wood: 9500, r: 40, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
+  { name: 'Ancient', hp: 19000, wood: 9500, r: 46, leaf: '#1f5a4a', dark: '#153f34', shape: 'round', bark: '#4a3526' },
 ];
+// Looks only (the owner's, settled on a design sheet): plumes 5 = the Oak's crown is five clumps in three layers, so
+// it doesn't read as a Birch; flare = the Cedar's trunk spreads a little at the foot; the Ancient's r is 46 (15% up
+// from 40). Trunk width (tw) rises in even steps from the Sapling's 6 px to the Ancient's 21.3. mid = the shade
+// between dark and leaf, for the Oak's middle layer.
+const TRUNK_W0 = 6, TRUNK_W1 = 21.3;
+TYPES.forEach((T, k) => { T.tw = TRUNK_W0 + k * (TRUNK_W1 - TRUNK_W0) / (TYPES.length - 1); T.mid = mixHex(T.dark, T.leaf, 0.5); });
+function mixHex(a, b, t) { return '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join(''); }
 
 // Where each kind grows follows the threat curve (landThreat). The kinds are spread evenly from the home dam to
 // TREE_TOP (threat 10), where the Ancient is TREE_FULL (half) of the forest: with seven kinds that is a kind every
@@ -556,9 +563,10 @@ function kitWalk(b, tx, ty, sp, dt, stop = 6) {
 }
 
 // ---------- biomes (purely visual) ----------
-// The world drifts into a different look in each direction: north = snow, east = pine forest,
-// south = marsh, west = colorful autumn woods. Blending starts ~18 cells out and is complete
-// by ~90 cells; the boundaries between directions wobble with noise so they aren't straight lines.
+// The world drifts into a different look in each direction: north = snow and tundra, east = dry
+// savanna, south = rainforest, west = autumn woodland (the American east coast). Blending starts
+// ~18 cells out and is complete by ~90 cells; the boundaries between directions wobble with noise
+// so they aren't straight lines.
 const biomeMemo = new Map();
 function biome(cx, cy) {
   const key = cx * 100003 + cy;
@@ -586,7 +594,7 @@ function pickBiome(cx, cy, seed) {
   if (r < b.N + b.E + b.S + b.W) return 'W';
   return 'base';
 }
-const GROUND = { base: [110, 170, 82], N: [226, 234, 240], E: [66, 112, 70], S: [94, 118, 84], W: [150, 160, 78] };
+const GROUND = { base: [110, 170, 82], N: [226, 234, 240], E: [198, 172, 98], S: [28, 74, 46], W: [136, 162, 78] };
 const groundMemo = new Map();
 function groundCol(cx, cy) {
   const key = cx * 100003 + cy;
@@ -600,6 +608,53 @@ function groundCol(cx, cy) {
   return c;
 }
 const AUTUMN = [['#e8892b', '#b8621c'], ['#d4452c', '#a12f1d'], ['#f0c23a', '#c99a1f'], ['#e0a040', '#b07a25'], ['#c2552e', '#8f3a1c'], ['#a8c24a', '#7f9a30']];
+// How each of the seven kinds looks in each biome: a patch over its TYPES entry (seven entries a biome, Sapling to
+// Ancient). The owner's rule: in every biome the seven kinds are seven recognisable trees. A kind keeps its home
+// design where it fits, dressed for the place; one that doesn't fit is replaced by a tree of that biome's own. Every
+// design here was settled with the owner on a design sheet, tree by tree: keep them simple (a clear trunk under a
+// solid crown). The jungle's crowns are wide flat slabs in the Cedar's cool blue-green, 10% bigger, on dark ground;
+// the savanna's are domes and umbrellas.
+// Fields: shape, leaf, dark, bark; leafs (colour pairs, one picked per tree); th / trunk / cr (trunk height, trunk
+// width and crown size multipliers); cs (the whole crown scaled from the top of the trunk); snow (2 = heavy); thick
+// (a crown of more clumps); layers (slabs in a 'tiers' crown); moss (hanging from the bark), mossFoot (a sprinkle
+// at the foot); stripes (bark marks, in that colour).
+const LOOKS = {
+  N: [
+    { leaf: '#8fae8a', dark: '#6f8f74', snow: 1 },                  // frosted sapling
+    { leaf: '#2d5e5a', dark: '#1e4542', snow: 1, bark: '#5a4636' }, // snowy pine
+    { leaf: '#a58458', dark: '#80623c', snow: 1 },                  // birch: dead brown leaves with snow in them
+    { leaf: '#a2603a', dark: '#7a4426', snow: 1, bark: '#4a3b30' }, // russet winter oak
+    { leaf: '#4a7f93', dark: '#33606f', snow: 1 },                  // blue spruce
+    { snow: 1 },                                                    // redwood in snow
+    { leaf: '#1f4f48', dark: '#153a36', snow: 2 },                  // the Ancient under heavy snow
+  ],
+  W: [
+    {}, {},                                                         // sapling and pine as at home
+    { leafs: AUTUMN },                                              // birch in every autumn colour
+    { leafs: [['#d4452c', '#a12f1d'], ['#c2552e', '#8f3a1c'], ['#e8892b', '#b8621c'], ['#d9a93a', '#b0842a']] }, // autumn oak
+    {},                                                             // cedar as at home
+    { shape: 'tall', leafs: [['#d4452c', '#a12f1d'], ['#e8612b', '#b3431c'], ['#f0a53a', '#c47a1f']], bark: '#7a3b22', th: 1.15 }, // red maple: a tall oval crown
+    { leafs: [['#f0c23a', '#c99a1f'], ['#e0a040', '#b07a25'], ['#f5d45a', '#cfa52c']] }, // the golden Ancient, three shades
+  ],
+  S: [
+    { leaf: '#5ccaa4', dark: '#2f9a7a', bark: '#6e5a48', th: 1.5, cs: 1.1 },                                   // jungle sapling
+    { shape: 'tiers', layers: 2, leaf: '#48c09a', dark: '#258f74', bark: '#8a6a4a', th: 1.7, mossFoot: true, cs: 1.1 }, // a small Cedar-shaped canopy
+    { shape: 'tiers', layers: 1, leaf: '#62cdaa', dark: '#30997c', bark: '#b39a7a', stripes: '#5e4a36', moss: true, th: 1.5, cs: 1.1 }, // one wide flat slab, tan striped bark
+    { leaf: '#36a585', dark: '#1c7862', bark: '#6e5a48', mossFoot: true, cs: 1.1 },                              // jungle oak
+    { shape: 'tiers', layers: 2, leaf: '#3fb894', dark: '#218a70', th: 1.7, cs: 1.1 },                           // layered canopy
+    { shape: 'round', thick: true, plumes: 0, leaf: '#3aaa8c', dark: '#1f7c66', moss: true, th: 1.8, cr: 0.8, cs: 1.1 }, // tall emergent on a red trunk
+    { shape: 'kapok', leaf: '#2f9a80', dark: '#18705c', bark: '#6a5a48', th: 1.5, trunk: 1.17, moss: true, cs: 1.1 }, // kapok: buttress roots, vast crown
+  ],
+  E: [
+    { leaf: '#b5b04e', dark: '#8f8a38' },                                                        // dry bush
+    { shape: 'acacia', leaf: '#86a23e', dark: '#5f7c2c', bark: '#6a5238', th: 1.2 },             // small acacia
+    { leaf: '#b4cc52', dark: '#8ea63a', bark: '#dbd88e', th: 1.2 },                              // fever tree: yellow bark
+    { leaf: '#74923a', dark: '#567428', bark: '#5a4030' },                                       // dry-leaf oak
+    { shape: 'acacia', leaf: '#74a084', dark: '#527c66', th: 1.25 },                             // umbrella acacia
+    { shape: 'baobab', leaf: '#7c9a40', dark: '#5a7830', bark: '#9a5a40', trunk: 1.3, th: 1.2 }, // baobab
+    { shape: 'round', leaf: '#2f5a30', dark: '#1f4022', bark: '#5a4a3a', trunk: 1.1, cr: 1.15 }, // giant fig
+  ],
+};
 const styleMemo = new Map();
 // a tree keeps its type (HP, wood, size); only the look changes with the biome
 function treeLook(t) {
@@ -608,11 +663,13 @@ function treeLook(t) {
   if (st) return st;
   if (styleMemo.size > 40000) styleMemo.clear();
   const T = TYPES[t.t], bi = pickBiome(t.cx, t.cy, 95), h = hash(t.cx, t.cy, 98);
-  if (bi === 'E') st = { ...T, shape: 'pine', leaf: h < 0.5 ? '#2f6e44' : '#3a7a4a', dark: h < 0.5 ? '#1f5232' : '#275c36', bark: T.bark === '#e9e4d6' ? '#6b4423' : T.bark };
-  else if (bi === 'N') st = { ...T, shape: 'pine', leaf: '#2d5e5a', dark: '#1e4542', snow: true, bark: '#5a4636' };
-  else if (bi === 'S') st = { ...T, shape: 'willow', leaf: h < 0.5 ? '#7f9c4c' : '#6f8f44', dark: '#566f33', bark: '#5a4a3a' };
-  else if (bi === 'W') { const p = AUTUMN[Math.floor(h * AUTUMN.length)]; st = { ...T, shape: 'round', leaf: p[0], dark: p[1] }; }
-  else st = T;
+  const L = bi === 'base' ? null : LOOKS[bi][t.t];
+  if (!L) st = T;
+  else {
+    st = { ...T, ...L };
+    if (L.leafs) { const p = L.leafs[Math.min(L.leafs.length - 1, Math.floor(h * L.leafs.length))]; st.leaf = p[0]; st.dark = p[1]; }
+    st.mid = mixHex(st.dark, st.leaf, 0.5);
+  }
   styleMemo.set(k, st);
   return st;
 }
@@ -3879,8 +3936,8 @@ function fell(t, dir, chained, by) {
 }
 
 function onFallLanded(f) {
-  const T = TYPES[f.t];
-  for (let i = 0; i < 8 + f.t * 4; i++) chip(f.x + f.dir * T.r * 1.6 * Math.random(), f.y - Math.random() * 10, i % 2 ? '#8b5a2b' : T.name === 'Birch' ? '#e9e4d6' : '#5fa04a');
+  const T = TYPES[f.t], leafCol = treeLook(f).leaf; // leaves fly in the colour the tree wore
+  for (let i = 0; i < 8 + f.t * 4; i++) chip(f.x + f.dir * T.r * 1.6 * Math.random(), f.y - Math.random() * 10, i % 2 ? '#8b5a2b' : T.name === 'Birch' ? '#e9e4d6' : leafCol);
   if (f.storm) return; // blown over by the wind: no TIMBER chain, no wood
   // TIMBER! domino
   if (Math.random() < timberChance()) {
@@ -4170,6 +4227,29 @@ function foeBar(f, y, w, h, col) { if (f.hp < f.mhp) hpBar(f.x - w / 2, y, w, h,
 // outlined text in col (set the font, lineWidth and strokeStyle first)
 function outText(s, x, y, col) { ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y); }
 
+// a filled ellipse (the trees' leaves are made of these)
+function blob(x, y, a, b, rot = 0) { ctx.beginPath(); ctx.ellipse(x, y, a, b, rot, 0, 7); ctx.fill(); }
+
+// a clean cap of snow on top of one clump of leaves (an ellipse), cropped to it; k = how deep it lies
+function snowOn(cx, cy, rx, ry, k = 1, lean = 0) {
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.clip();
+  ctx.fillStyle = '#f4f8fb';
+  ctx.beginPath(); ctx.ellipse(cx + lean * rx, cy - ry * (1.0 - 0.12 * k), rx * 1.1, ry * (0.42 + 0.1 * k), 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
+// moss hanging from the bark: each patch is flat along its top and ragged underneath, in two greens
+const MOSS = [[-0.5, 0.8, 0.75, [0.5, 1, 0.65]], [-0.1, 0.52, 0.6, [1, 0.55]], [-0.5, 0.27, 0.5, [0.7, 1]]]; // left edge and height up the trunk, width, how far each tuft hangs
+function moss(tw, th) {
+  MOSS.forEach(([x0, yf, wf, tufts], i) => {
+    const y = -th * yf, w = tw * wf, seg = w / tufts.length;
+    tufts.forEach((d, k) => {
+      ctx.fillStyle = (i + k) % 2 ? '#5d8a34' : '#7aa83e';
+      ctx.beginPath(); ctx.ellipse(tw * x0 + seg * (k + 0.5), y, seg * 0.62, th * 0.13 * d, 0, 0, Math.PI); ctx.fill();
+    });
+  });
+}
+
 function drawTree(t, alpha, hitAgo) {
   const T = treeLook(t), r = T.r, x = t.x, y = t.y;
   let wob = 0;
@@ -4178,55 +4258,103 @@ function drawTree(t, alpha, hitAgo) {
   ctx.translate(x + wob, y);
   ctx.globalAlpha = alpha;
   // trunk
-  const th = r * 0.9, tw = Math.max(5, r * 0.32);
-  ctx.fillStyle = T.bark || '#6b4423';
-  ctx.fillRect(-tw / 2, -th, tw, th);
-  if (T.bark === '#e9e4d6') { ctx.fillStyle = '#333'; ctx.fillRect(-tw / 2, -th * 0.6, tw * 0.6, 2); ctx.fillRect(0, -th * 0.3, tw / 2, 2); }
+  const th = r * 0.9 * (T.th || 1), tw = T.tw * (T.trunk || 1), S = T.shape, bark = T.bark || '#6b4423';
+  ctx.fillStyle = bark;
+  if (S === 'baobab') {
+    ctx.beginPath(); ctx.moveTo(-tw * 0.6, 0); ctx.lineTo(tw * 0.6, 0); ctx.quadraticCurveTo(tw * 0.55, -th * 0.6, tw * 0.36, -th); ctx.lineTo(-tw * 0.36, -th); ctx.quadraticCurveTo(-tw * 0.55, -th * 0.6, -tw * 0.6, 0); ctx.fill();
+  } else if (S === 'kapok' || T.flare) { // trunk and its spreading foot as one shape (drawn apart, a seam shows between them)
+    const out = S === 'kapok' ? tw * 1.25 : tw * 0.95, up = th * (S === 'kapok' ? 0.55 : 0.5), k = S === 'kapok' ? 0.5 : 0.56; // k: where the curve's corner sits, as a share of tw
+    ctx.beginPath(); ctx.moveTo(-out, 0); ctx.quadraticCurveTo(-tw * k, -up * 0.2, -tw / 2, -up); ctx.lineTo(-tw / 2, -th); ctx.lineTo(tw / 2, -th); ctx.lineTo(tw / 2, -up); ctx.quadraticCurveTo(tw * k, -up * 0.2, out, 0); ctx.closePath(); ctx.fill();
+  } else ctx.fillRect(-tw / 2, -th, tw, th);
+  if (T.bark === '#e9e4d6' || T.stripes) { ctx.fillStyle = T.stripes || '#333'; ctx.fillRect(-tw / 2, -th * 0.6, tw * 0.6, 2); ctx.fillRect(0, -th * 0.3, tw / 2, 2); }
+  if (T.moss) moss(tw, th);
+  if (T.mossFoot) { // a sprinkle of moss where the bark meets the ground
+    for (const [fx, fw, fh, c] of [[-0.58, 0.26, 0.2, '#7aa83e'], [-0.2, 0.2, 0.13, '#5d8a34'], [0.22, 0.18, 0.1, '#7aa83e'], [0.56, 0.24, 0.17, '#5d8a34']]) {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(fx * tw, 0.5, fw * tw, fh * tw + 3, 0, Math.PI, Math.PI * 2); ctx.fill();
+    }
+  }
   // bite marks if damaged
   const left = hp.get(t.key);
   if (left !== undefined) {
     const frac = 1 - left / T.hp;
     ctx.fillStyle = '#f3d29a';
     ctx.beginPath(); ctx.ellipse(0, -4, tw / 2 + 0.5, 3 + frac * 3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = T.bark || '#6b4423';
+    ctx.fillStyle = bark;
     ctx.fillRect(-tw / 2 * (1 - frac * 0.7), -6 - frac * 2, tw * (1 - frac * 0.7), 4 + frac * 4);
   }
-  // canopy
-  if (T.shape === 'pine') {
+  // canopy. Every size comes from r, so nothing here can go negative
+  let cw = 0, ch = 0, cyc = 0;
+  ctx.lineCap = 'round';
+  if (T.cs) { ctx.save(); ctx.translate(0, -th); ctx.scale(T.cs, T.cs); ctx.translate(0, th); } // a bigger crown, grown from the top of the trunk
+  if (S === 'pine') {
     for (let i = 0; i < 3; i++) {
       const w = r * (1.15 - i * 0.28), yy = -th - i * r * 0.55;
       ctx.fillStyle = i % 2 ? T.leaf : T.dark;
       ctx.beginPath(); ctx.moveTo(-w, yy + r * 0.2); ctx.lineTo(w, yy + r * 0.2); ctx.lineTo(0, yy - r * 0.9); ctx.closePath(); ctx.fill();
-      if (T.snow) { // snow caps on each tier (the snowy north's trees are all pines: see treeLook)
+      if (T.snow) {
         const sh = r * 1.1 * 0.42, tipY = yy - r * 0.9, sw = w * 0.42;
         ctx.fillStyle = '#f4f8fb';
         ctx.beginPath(); ctx.moveTo(0, tipY); ctx.lineTo(sw, tipY + sh); ctx.lineTo(sw * 0.3, tipY + sh * 0.8); ctx.lineTo(-sw * 0.2, tipY + sh * 1.05); ctx.lineTo(-sw, tipY + sh); ctx.closePath(); ctx.fill();
       }
     }
-  } else if (T.shape === 'willow') {
-    const cy0 = -th - r * 0.45;
+  } else if (S === 'acacia') { // a thick flat-bottomed umbrella on a forked trunk
+    const y0 = -th - r * 0.3, w = r * 1.3;
+    ctx.strokeStyle = bark; ctx.lineWidth = Math.max(3, tw * 0.55);
+    ctx.beginPath(); ctx.moveTo(0, -th + 2); ctx.lineTo(-r * 0.7, y0); ctx.moveTo(0, -th + 2); ctx.lineTo(r * 0.7, y0); ctx.stroke();
     ctx.fillStyle = T.dark;
-    ctx.beginPath(); ctx.ellipse(0, cy0 + r * 0.1, r * 1.05, r * 0.62, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, y0, w, r * 0.75, 0, Math.PI, Math.PI * 2); ctx.ellipse(0, y0, w, r * 0.2, 0, 0, Math.PI); ctx.fill();
     ctx.fillStyle = T.leaf;
-    ctx.beginPath(); ctx.ellipse(0, cy0 - r * 0.12, r * 0.8, r * 0.5, 0, 0, 7); ctx.fill();
-    // drooping strands
-    ctx.strokeStyle = T.leaf; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    const sway = Math.sin(now * 1.3 + x * 0.01) * 2;
-    ctx.beginPath();
-    for (let i = 0; i < 7; i++) {
-      const sx = -r * 0.95 + (i / 6) * r * 1.9, sy = cy0 + r * 0.1 + Math.sqrt(Math.max(0, 1 - (sx / (r * 1.05)) ** 2)) * r * 0.55;
-      ctx.moveTo(sx, sy - 4); ctx.quadraticCurveTo(sx + sway * 0.5, sy + r * 0.3, sx + sway, sy + r * 0.55);
+    ctx.beginPath(); ctx.ellipse(0, y0 - r * 0.12, w * 0.85, r * 0.55, 0, Math.PI, Math.PI * 2); ctx.ellipse(0, y0 - r * 0.12, w * 0.85, r * 0.12, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; blob(-w * 0.3, y0 - r * 0.42, w * 0.3, r * 0.12);
+  } else if (S === 'baobab') { // a fat trunk under a low, wide crown
+    const y0 = -th - r * 0.3;
+    ctx.strokeStyle = bark; ctx.lineWidth = Math.max(3, tw * 0.2);
+    ctx.beginPath(); for (const dx of [-0.75, -0.3, 0.3, 0.75]) { ctx.moveTo(dx * tw * 0.3, -th + 2); ctx.lineTo(dx * r, y0); } ctx.stroke();
+    ctx.fillStyle = T.dark; blob(-r * 0.55, y0 - r * 0.05, r * 0.6, r * 0.45); blob(r * 0.55, y0 - r * 0.05, r * 0.6, r * 0.45);
+    ctx.fillStyle = T.leaf; blob(0, y0 - r * 0.25, r * 0.85, r * 0.48);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; blob(-r * 0.25, y0 - r * 0.42, r * 0.3, r * 0.14);
+  } else if (S === 'tiers') { // wide flat slabs of canopy
+    const n = T.layers || 2;
+    for (let i = 0; i < n; i++) {
+      const w = r * (1.45 - i * 0.45), yy = n === 1 ? -th - r * 0.25 : -th * (0.62 + i * 0.42) - r * 0.1, hh = r * (n === 1 ? 0.55 : 0.42);
+      ctx.fillStyle = T.dark; ctx.beginPath(); ctx.roundRect(-w, yy - hh * 0.55, w * 2, hh * 1.5, hh * 0.6); ctx.fill();
+      ctx.fillStyle = T.leaf; ctx.beginPath(); ctx.roundRect(-w * 0.9, yy - hh * 0.8, w * 1.8, hh * 1.05, hh * 0.5); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; blob(-w * 0.4, yy - hh * 0.45, w * 0.35, hh * 0.18);
     }
-    ctx.stroke();
+  } else if (S === 'tall') {
+    cyc = -th - r * 0.85; cw = r * 0.72; ch = r * 1.2;
+    ctx.fillStyle = T.dark; blob(0, cyc, cw, ch);
+    ctx.fillStyle = T.leaf; blob(-r * 0.06, cyc - r * 0.15, r * 0.55, r * 0.95);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; blob(-r * 0.2, cyc - r * 0.5, r * 0.2, r * 0.35);
+  } else if (S === 'kapok') {
+    cyc = -th - r * 0.35; cw = r * 1.3; ch = r * 0.7;
+    ctx.strokeStyle = bark; ctx.lineWidth = Math.max(3, tw * 0.3);
+    ctx.beginPath(); ctx.moveTo(0, -th + 2); ctx.lineTo(-r * 0.8, cyc + r * 0.1); ctx.moveTo(0, -th + 2); ctx.lineTo(r * 0.8, cyc + r * 0.1); ctx.stroke();
+    ctx.fillStyle = T.dark; blob(-r * 0.75, cyc + r * 0.12, r * 0.6, r * 0.5); blob(r * 0.75, cyc + r * 0.12, r * 0.6, r * 0.5);
+    blob(0, cyc + r * 0.2, r * 0.9, r * 0.5);
+    blob(0, cyc - r * 0.05, r * 1.3, r * 0.7);
+    ctx.fillStyle = T.leaf; blob(0, cyc - r * 0.32, r * 1.05, r * 0.45); blob(-r * 0.7, cyc - r * 0.2, r * 0.45, r * 0.36); blob(r * 0.7, cyc - r * 0.2, r * 0.45, r * 0.36);
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'; blob(-r * 0.35, cyc - r * 0.45, r * 0.4, r * 0.18);
+    cyc += r * 0.1;
   } else {
-    const cy0 = -th - r * 0.55;
-    ctx.fillStyle = T.dark;
-    ctx.beginPath(); ctx.arc(-r * 0.45, cy0 + r * 0.2, r * 0.65, 0, 7); ctx.arc(r * 0.45, cy0 + r * 0.2, r * 0.65, 0, 7); ctx.fill();
-    ctx.fillStyle = T.leaf;
-    ctx.beginPath(); ctx.arc(0, cy0 - r * 0.1, r * 0.75, 0, 7); ctx.fill();
+    const rc = r * (T.cr || 1), cy0 = -th - rc * 0.55;
+    const five = T.plumes === 5;
+    cyc = cy0 - rc * 0.05; cw = rc * (T.thick ? 1.35 : five ? 1.2 : 1.08); ch = rc * 0.82;
+    // the crown is clumps of leaves in layers, back to front: [x, y, radius, shade 0 dark .. 1 light]. Snow caps each
+    const clumps = T.thick ? [[-0.8, 0.3, 0.55, 0], [0.8, 0.3, 0.55, 0], [-0.45, 0.2, 0.65, 0], [0.45, 0.2, 0.65, 0], [0, 0.4, 0.5, 0], [-0.55, -0.22, 0.42, 1], [0.55, -0.22, 0.42, 1], [0, -0.28, 0.62, 1]]
+      : five ? [[-0.66, 0.3, 0.52, 0], [0.66, 0.3, 0.52, 0], [0, 0.32, 0.5, 0], [-0.36, -0.08, 0.52, 0.5], [0.36, -0.08, 0.52, 0.5], [0, -0.42, 0.5, 1]] // three layers: two low, two mid, one on top
+      : [[-0.45, 0.2, 0.65, 0], [0.45, 0.2, 0.65, 0], [0, -0.1, 0.75, 1]];
+    for (const [lx, ly, lr, sh] of clumps) {
+      ctx.fillStyle = sh === 0 ? T.dark : sh === 1 ? T.leaf : T.mid;
+      blob(lx * rc, cy0 + ly * rc, lr * rc, lr * rc);
+      if (T.snow && five) { if (sh === 1) snowOn(lx * rc, cy0 + ly * rc, lr * rc, lr * rc, T.snow + 2.5); } // the oak: one deeper cap on its top plume (caps on all five were lost against the snow)
+      else if (T.snow) snowOn(lx * rc, cy0 + ly * rc, lr * rc, lr * rc, T.snow, sh < 1 ? Math.sign(lx) * 0.25 : 0);
+    }
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.beginPath(); ctx.arc(-r * 0.25, cy0 - r * 0.35, r * 0.3, 0, 7); ctx.fill();
+    if (five) blob(-rc * 0.14, cy0 - rc * 0.6, rc * 0.2, rc * 0.2);
+    else blob(-rc * 0.25, cy0 - rc * 0.35, rc * 0.3, rc * 0.3);
   }
+  if (T.cs) ctx.restore();
   if (alpha === 1 && hasNest(t)) {
     const nx = r * 0.5, ny = -th + 2;
     ctx.strokeStyle = '#4a3526'; ctx.lineWidth = 1.5;
@@ -4782,12 +4910,13 @@ function drawMate(m) {
   }
 }
 
-// The colour of the water (pass 1) or of the sandy bank round it (pass 0) in biome blend bi: icy up north, murky down south.
+// The colour of the water (pass 1) or of the sandy bank round it (pass 0) in biome blend bi: icy up north, clear green in the southern rainforest, a little muddy between ochre banks in the eastern savanna.
 const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 function waterCol(pass, bi) {
   let col = pass ? [61, 143, 196] : [201, 178, 122];
   col = mixRgb(col, pass ? [150, 200, 228] : [232, 238, 244], bi.N);
-  col = mixRgb(col, pass ? [70, 112, 104] : [112, 104, 72], bi.S);
+  col = mixRgb(col, pass ? [52, 150, 140] : [92, 80, 54], bi.S);
+  col = mixRgb(col, pass ? [92, 142, 156] : [216, 172, 98], bi.E);
   return `rgb(${col.join(',')})`;
 }
 
@@ -4814,7 +4943,7 @@ function draw() {
   }
   // ground decorations, per biome
   for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
-    const h = hash(cx, cy, 9), bi = pickBiome(cx, cy, 96);
+    const h = hash(cx, cy, 9), bi = pickBiome(cx, cy, 96), w = bi === 'base' ? 0 : biome(cx, cy)[bi]; // w: how deep into the biome (0 to 1); cover thickens with it
     const px = (cx + hash(cx, cy, 10)) * CELL, py = (cy + hash(cx, cy, 11)) * CELL;
     if (bi === 'base') {
       if (h < 0.35) { ctx.fillStyle = 'rgba(30,70,20,0.13)'; ctx.beginPath(); ctx.ellipse(px, py, 20 + h * 40, 12 + h * 20, 0, 0, 7); ctx.fill(); }
@@ -4824,27 +4953,36 @@ function draw() {
         ctx.fillStyle = 'rgba(150,175,200,0.35)'; ctx.beginPath(); ctx.ellipse(px + 3, py + 4, 22 + h * 30, 8 + h * 10, 0, 0, 7); ctx.fill();
         ctx.fillStyle = '#f7fafc'; ctx.beginPath(); ctx.ellipse(px, py, 22 + h * 30, 8 + h * 10, 0, 0, 7); ctx.fill();
       } else if (h > 0.88) { ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 1, py - 4, 2, 8); ctx.fillRect(px - 4, py - 1, 8, 2); }
-    } else if (bi === 'E') {
-      if (h < 0.35) { ctx.fillStyle = 'rgba(110,75,35,0.25)'; ctx.beginPath(); ctx.ellipse(px, py, 18 + h * 30, 10 + h * 14, h * 3, 0, 7); ctx.fill(); }
-      else if (h > 0.9) { ctx.fillStyle = '#6b4423'; ctx.beginPath(); ctx.ellipse(px, py, 3, 4.5, 0.4, 0, 7); ctx.fill(); ctx.fillStyle = '#8a5a2e'; ctx.beginPath(); ctx.ellipse(px + 7, py + 3, 2.5, 4, -0.3, 0, 7); ctx.fill(); }
+    } else if (bi === 'E') { // savanna: dry grass that grows tall deeper in, dust, stones, the odd termite mound
+      if (h < 0.14 + 0.34 * w) {
+        const gh = 7 + 11 * w;
+        ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+        for (let k = 0; k < 6; k++) {
+          const gx = px + (k - 2.5) * 4.5, lean = (hash(cx, cy, 150 + k) - 0.5) * 8;
+          ctx.strokeStyle = k % 2 ? '#dcc56e' : '#b3964a';
+          ctx.beginPath(); ctx.moveTo(gx, py); ctx.lineTo(gx + lean, py - gh * (0.6 + hash(cx, cy, 160 + k) * 0.6)); ctx.stroke();
+        }
+      } else if (h > 0.5 && h < 0.64) { ctx.fillStyle = 'rgba(150,108,58,0.24)'; blob(px, py, 16 + h * 22, 8 + h * 10, h * 3); }
+      else if (h > 0.97) { // termite mound
+        ctx.fillStyle = '#9a6238'; ctx.beginPath(); ctx.moveTo(px - 8, py + 3); ctx.quadraticCurveTo(px - 4, py - 16, px, py - 20); ctx.quadraticCurveTo(px + 5, py - 12, px + 8, py + 3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#b87a48'; blob(px - 2, py - 8, 2.5, 6, 0.15);
+      } else if (h > 0.9) { ctx.fillStyle = '#a89a80'; blob(px, py, 4, 2.8, 0.3); ctx.fillStyle = '#8f826a'; blob(px + 7, py + 3, 2.6, 2, -0.3); }
     } else if (bi === 'W') {
-      if (h < 0.4) { // fallen leaves
-        for (let k = 0; k < 4; k++) {
+      if (h < 0.22 + 0.3 * w) { // fallen leaves, thicker deeper in
+        for (let k = 0, n = 3 + Math.round(3 * w); k < n; k++) {
           const p = AUTUMN[Math.floor(hash(cx, cy, 100 + k) * AUTUMN.length)];
           ctx.fillStyle = p[0]; ctx.beginPath();
           ctx.ellipse(px + (hash(cx, cy, 110 + k) - 0.5) * 34, py + (hash(cx, cy, 120 + k) - 0.5) * 24, 4, 2.2, hash(cx, cy, 130 + k) * 6, 0, 7); ctx.fill();
         }
       } else if (h > 0.93) { ctx.fillStyle = h > 0.965 ? '#e86aa8' : '#b58ce0'; ctx.beginPath(); ctx.arc(px, py, 3, 0, 7); ctx.fill(); }
-    } else if (bi === 'S') {
-      if (h < 0.22) { // murky puddle
-        ctx.fillStyle = 'rgba(55,95,105,0.6)'; ctx.beginPath(); ctx.ellipse(px, py, 18 + h * 50, 9 + h * 22, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = 'rgba(200,230,235,0.25)'; ctx.beginPath(); ctx.ellipse(px - 6, py - 3, 7, 2, 0, 0, 7); ctx.fill();
-      } else if (h < 0.4) { // reeds and cattails
-        ctx.strokeStyle = '#6f8a3c'; ctx.lineWidth = 1.6;
-        for (let k = 0; k < 5; k++) {
-          const rx = px + (k - 2) * 4, rh = 14 + hash(cx, cy, 140 + k) * 10;
-          ctx.beginPath(); ctx.moveTo(rx, py); ctx.lineTo(rx + (k - 2), py - rh); ctx.stroke();
-          if (k % 2 === 0) { ctx.fillStyle = '#6b4423'; ctx.beginPath(); ctx.ellipse(rx + (k - 2), py - rh + 3, 1.8, 4, 0, 0, 7); ctx.fill(); }
+    } else if (bi === 'S') { // rainforest floor, one motif like the west's leaves: dull ferns on dark, mossy ground
+      if (h < 0.1 + 0.2 * w) { ctx.fillStyle = 'rgba(8,36,22,0.32)'; blob(px, py, 22 + h * 50, 12 + h * 26); }
+      else if (h > 0.5 && h < 0.6 + 0.22 * w) {
+        ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        for (let k = 0; k < 7; k++) {
+          const a = -Math.PI / 2 + (k - 3) * 0.42, L = 15 + hash(cx, cy, 140 + k) * 5;
+          ctx.strokeStyle = k % 2 ? '#2c6c4c' : '#235a40';
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + Math.cos(a) * L * 0.6, py + Math.sin(a) * L, px + Math.cos(a) * L * 1.2, py + Math.sin(a) * L * 0.55); ctx.stroke();
         }
       }
     }
@@ -4900,7 +5038,7 @@ function draw() {
     if (hash(cx, cy, 1) > TREE_DENSITY || isWater(cx, cy)) continue;
     const x = (cx + 0.2 + hash(cx, cy, 2) * 0.6) * CELL, y = (cy + 0.2 + hash(cx, cy, 3) * 0.6) * CELL;
     const t = treeKind(cx, cy);
-    const tw = Math.max(5, TYPES[t].r * 0.32);
+    const tw = TYPES[t].tw;
     ctx.fillStyle = TYPES[t].bark || '#6b4423';
     ctx.beginPath(); ctx.ellipse(x, y - 2, tw / 2 + 1, tw / 3 + 1, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#e8c48a';

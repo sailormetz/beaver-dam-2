@@ -243,6 +243,7 @@ From the owner's list, against the current build:
 - Events
 - More beaver tiers
 - More fighter units
+- A deeper biome inside each primary biome (for instance red-rock badlands far out in the eastern savanna)
 
 ## Where the build stands
 
