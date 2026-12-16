@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797464669;
+const BUILD = 1797465167;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -130,6 +130,9 @@ let homesDirty = false;
 // the running event, the last one's id and the days whose night and day rolls are done (see events). Up here because save() reads them.
 let event = null, eventLast = '', eventRolled = { n: -1, d: -1 };
 const MATE_RESPAWN = 90;           // seconds before a wild female you picked up is replaced (see wild females)
+// THE FORMATION TEST: the address ?formtest opens the real game as a test bench for formations (see `// ----------
+// formation test`). Declared up here because load() and save() check it: the test never reads or writes a save.
+const FORMTEST = /[?&]formtest\b/.test(location.search);
 let mateDebt = [];                 // seconds left on each of those waits (declared up here because load() fills it)
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
 const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
@@ -1316,6 +1319,7 @@ const hasNest = t => { if (!(t.t > 0) || !state.ventured || nestPopped.has(t.key
 // ---------- save (browser cookies) ----------
 const COOKIE_AGE = 60 * 60 * 24 * 365 * 2; // 2 years
 function setCookie(name, val) {
+  if (FORMTEST) return; // (the formation test never writes a save)
   document.cookie = `${name}=${val}; max-age=${COOKIE_AGE}; path=/; SameSite=Lax`;
 }
 function getCookie(name) {
@@ -1360,6 +1364,7 @@ const SAVE_STANCE = ['natural', 'defensive', 'retreat'], SAVE_FEM = ['wild', 'fo
 // what level l cost on the ladders before save v4 (10 levels a tier, 10% more each, the tenth 3x), for load()'s refunds
 const oldCost = (tiers, l, x) => Math.ceil(x * tiers[Math.floor(l / 10)] * Math.pow(1.1, l % 10) * (l % 10 === 9 ? 3 : 1));
 function load() {
+  if (FORMTEST) return; // the formation test starts from nothing and leaves the save alone
   if (/[?&]reset\b/.test(location.search)) {
     delCookie('db2_save'); delCookie('db2_build_open');
     for (const k of ['db2_forest', 'db2_build', 'db2_camps', 'db2_homes', 'db2_secs', 'db2_event']) localStorage.removeItem(k);
@@ -1485,6 +1490,7 @@ function load() {
 }
 const roleN = j => state.fam[j]; // kits in a role
 function save() {
+  if (FORMTEST) return;
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
     v: 10, vf: state.ventured ? 1 : 0, wood: r(state.wood), or: state.ore, total: r(state.total), felledCount: state.felledCount,
@@ -1662,7 +1668,7 @@ function section(id, title, openByDefault) {
   el.innerHTML = `<button class="secHead"><span class="secT">${title}</span><span class="secB" id="sb_${id}"></span><span class="secArr">▸</span></button><div class="secBody"></div>`;
   el.querySelector('.secHead').onclick = () => {
     el.classList.toggle('open'); secOpen[id] = el.classList.contains('open');
-    try { localStorage.setItem('db2_secs', JSON.stringify(secOpen)); } catch (e) {}
+    if (!FORMTEST) try { localStorage.setItem('db2_secs', JSON.stringify(secOpen)); } catch (e) {}
   };
   upsEl.appendChild(el);
   return el.querySelector('.secBody');
@@ -2626,6 +2632,7 @@ function saveEvent() {
 }
 // (called on the script's last lines: the bank and everything an event sets up are declared by then)
 function loadEvent() {
+  if (FORMTEST) return;
   try {
     const d = JSON.parse(localStorage.getItem('db2_event') || 'null'); if (!d) return;
     eventRolled.n = d.n ?? -1; eventRolled.d = d.d ?? -1; eventLast = d.l || '';
@@ -4818,7 +4825,7 @@ const setVenture = open => ventEl.classList.toggle('hidden', !open);
 function holdInZone() {
   if (state.ventured) return;
   const R = zoneR() - VENT_PAD, d = Math.hypot(player.x, player.y);
-  if (d > R) { player.x *= R / d; player.y *= R / d; if (ventArmed) { ventArmed = false; setVenture(true); } }
+  if (d > R) { player.x *= R / d; player.y *= R / d; if (ventArmed && !FORMTEST) { ventArmed = false; setVenture(true); } }
   else if (d < R - VENT_REARM) { ventArmed = true; if (d < R - 2 * VENT_REARM) setVenture(false); }
 }
 function ventureForth() {
@@ -4989,6 +4996,7 @@ function workerAI(b, dt, fan) {
 }
 function update(dt) {
   now += dt;
+  if (FORMTEST) state.cycle = 30; // always day
   movePlayer(dt);
 
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
@@ -5015,8 +5023,10 @@ function update(dt) {
       if (b.hitT > FIGHT_BLINK) b.hitT = FIGHT_BLINK;
     } else b.fightT = 0;
   }
+  if (FORMTEST) formLayout();
   for (let bi = 0; bi < buddies.length; bi++) {
     const b = buddies[bi], dd = damAt(b.x, b.y); // the dam whose ring (or cove) it is in, if any
+    if (FORMTEST) { formMove(b, dt); continue; } // the formation test: everyone just holds its place
     if (b.carry > 0 && dd) {
       const paid = b.carry * damMult(dd.lv);
       state.wood += paid; state.total += paid; b.carry = 0;
@@ -5906,7 +5916,7 @@ const VW = () => W / ZOOM, VH = () => H / ZOOM;
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
-  const camX = player.x - VW() / 2 + sx, camY = player.y - VH() / 2 + sy;
+  const camX = player.x - VW() / 2 + sx, camY = player.y - VH() / 2 + sy + formCamOff();
   ctx.fillStyle = groundCol(Math.floor(player.x / CELL), Math.floor(player.y / CELL));
   ctx.fillRect(0, 0, W, H);
   ctx.scale(ZOOM, ZOOM);
@@ -6238,6 +6248,127 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
     outText(`${name} ${fmt(dd / CELL * M_PER_CELL)}m`, ax, ay + off, col);
   }
   ctx.restore();
+}
+
+// ---------- formation test
+// A test bench the owner asked for, to design formations by eye: ?formtest starts the real game with FORM_N of each
+// job (real beavers, drawn and walking as in play) and a panel that says how each unit stands. Nothing chops, fights
+// or naps, it is always day, nothing hostile spawns (the safe zone stands and its popup is off) and nothing is saved
+// or loaded, so the player's own game is untouched. A unit has a pattern and a side of the player; units on one side
+// stack outward in the panel's order. Three sliders: the space between beavers, the gap between units, and how far
+// the first unit stands from the player. The line at the foot of the panel spells the set-up out, to quote back.
+const FORM_N = 10;
+const FORM_PATS = [['pack', 'Tight pack'], ['arcs', 'Tight fan'], ['fan', 'Wide fan'], ['line', 'Line'], ['column', 'Column'], ['ring', 'Circle']];
+const FORM_SIDES = [['front', 'In front', 0], ['back', 'Behind', Math.PI], ['left', 'Left', -Math.PI / 2], ['right', 'Right', Math.PI / 2]];
+const FORM_UNITS = { worker: ['Workers', '#4aa3ff'], warrior: ['Warriors', '#ff5a4a'], archer: ['Archers', '#58c26a'], demo: ['Demolition', '#ffd23f'] };
+const FORM_PRESETS = {
+  Defensive: { sp: 26, gap: 20, r0: 38, units: [['archer', 'fan', 'front'], ['warrior', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
+  Retreat: { sp: 26, gap: 26, r0: 38, units: [['worker', 'pack', 'back'], ['demo', 'pack', 'back'], ['warrior', 'pack', 'back'], ['archer', 'pack', 'back']] },
+};
+const formCfg = { sp: 26, gap: 20, r0: 38, units: [] };
+const formAt = new Map(); // beaver → [x, y]
+// on a narrow screen the open panel covers the lower half, so the view is drawn with you a fifth of the screen higher
+const formCamOff = () => { const el = FORMTEST && W < 600 && $('ft'); return el && !el.classList.contains('shut') ? VH() * 0.2 : 0; };
+// n beavers of one unit, the first row r from the player, s apart: their places as [forward, sideways] in the unit's
+// own frame, and how far out the last of them stands
+function formUnit(pat, n, r, s) {
+  const pts = []; let last = r;
+  if (pat === 'arcs' || pat === 'fan' || pat === 'ring') {
+    const half = pat === 'arcs' ? HERD_WRAP : pat === 'fan' ? FAN_HALF : Math.PI, step = pat === 'fan' ? s * 1.75 : s;
+    for (let j = 0, left = n; left > 0; j++) {
+      const rr = Math.max(r, pat === 'ring' ? s * 1.4 : 0) + j * step;
+      const cap = pat === 'ring' ? Math.max(3, Math.floor(2 * Math.PI * rr / s)) : Math.max(pat === 'fan' ? 2 : 1, Math.floor(2 * half * rr / step) + (pat === 'fan' ? 0 : 1)), m = Math.min(cap, left);
+      const da = pat === 'ring' ? 2 * Math.PI / m : pat === 'fan' ? Math.min(2 * half / m, 0.8) : step / rr;
+      for (let q = 0; q < m; q++) { const a = (q - (m - 1) / 2) * da; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+      left -= m; last = rr;
+    }
+  } else {
+    const wide = pat === 'line' ? n : pat === 'column' ? 2 : Math.max(1, Math.min(6, Math.ceil(Math.sqrt(n * 0.7))));
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / wide), inRow = Math.min(wide, n - row * wide);
+      pts.push([r + row * s, (i % wide - (inRow - 1) / 2) * s]); last = r + row * s;
+    }
+  }
+  return { pts, last };
+}
+function formLayout() {
+  const ha = heading(), out = { front: formCfg.r0, back: formCfg.r0, left: formCfg.r0, right: formCfg.r0 };
+  formAt.clear();
+  for (const [job, pat, side] of formCfg.units) {
+    const bs = buddies.filter(b => b.job === job); if (!bs.length) continue;
+    const th = ha + FORM_SIDES.find(x => x[0] === side)[2], c = Math.cos(th), sn = Math.sin(th);
+    const u = formUnit(pat, bs.length, out[side], formCfg.sp);
+    bs.forEach((b, i) => { const [f, l] = u.pts[i]; formAt.set(b, [player.x + c * f - sn * l, player.y + sn * f + c * l]); });
+    out[side] = u.last + formCfg.gap;
+    if (pat === 'ring') for (const k in out) out[k] = Math.max(out[k], u.last + formCfg.gap); // a circle goes all round: every side starts beyond it
+  }
+}
+function formMove(b, dt) {
+  const p = formAt.get(b); if (!p) return;
+  const d = Math.hypot(p[0] - b.x, p[1] - b.y);
+  if (d > 900) { b.x = p[0]; b.y = p[1]; return; }
+  b.target = null; b.hauling = false; b.following = true; b.rockT = null; b.fighting = false;
+  followTo(b, p[0], p[1], SPEED * (1 + Math.min(1, d / 100)), dt);
+  if (!b.moving) b.a += angTo(b.a, heading()) * Math.min(1, 6 * dt);
+}
+function formTestStart() {
+  // a clear place to stand, east of the home dam's ring
+  let px = 420, py = 0;
+  for (let i = 0; i < 200; i++) { const a = i * 0.7, r = 380 + i * 3, x = Math.cos(a) * r, y = Math.sin(a) * r; if (!isCliff(Math.floor(x / CELL), Math.floor(y / CELL)) && !wetAt(x, y) && !damAt(x, y) && r < zoneR() - 300) { px = x; py = y; break; } }
+  player.x = px; player.y = py;
+  for (const job of ['worker', 'warrior', 'archer', 'demo']) for (let i = 0; i < FORM_N; i++) { newKit(job, px + (Math.random() - .5) * 200, py + (Math.random() - .5) * 200); state.fam[job]++; }
+  const css = document.createElement('style');
+  css.textContent = `#hud,#build,#stanceBtn,#famBtn,#helpBtn,#mapBtn,#where{display:none!important}
+#ft{position:fixed;left:0;bottom:0;width:100%;max-width:470px;z-index:50;font:700 14px Trebuchet MS,sans-serif;color:#fff3dc;background:rgba(14,22,32,.9);border-top:2px solid #ffd23f;border-radius:0 12px 0 0;max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
+#ft button.on{background:#ffd23f;color:#1b2430}
+#ft.shut .ftB{display:none}
+#ft .ftH{display:flex;align-items:center;gap:5px;padding:6px 6px}
+#ft .ftH button{font-size:13px;padding:0 7px;flex:1}
+#ft .ftH button[data-tog]{flex:0 0 40px}
+#ft button{font:700 14px Trebuchet MS,sans-serif;min-height:40px;min-width:40px;border-radius:8px;border:0;background:#35506b;color:#fff3dc;padding:0 10px}
+#ft .ftB{padding:0 10px 10px}
+#ft .ftU{display:flex;align-items:center;gap:5px;margin:4px 0}
+#ft .ftU span{width:86px}
+#ft select{font:700 16px Trebuchet MS,sans-serif;min-height:40px;border-radius:8px;border:0;background:#22364a;color:#fff3dc;padding:0 4px;flex:1;min-width:0}
+#ft label{display:flex;align-items:center;gap:8px;margin:8px 0}
+#ft label i{width:112px;font-style:normal}
+#ft input[type=range]{flex:1;height:36px}
+#ft label em{width:44px;text-align:right;font-style:normal;color:#ffd23f}
+#ft .ftS{font:400 12px ui-monospace,Menlo,monospace;background:#0b1118;border-radius:8px;padding:8px;margin-top:8px;user-select:text;-webkit-user-select:text;white-space:pre-wrap}`;
+  document.head.appendChild(css);
+  const el = document.createElement('div'); el.id = 'ft'; document.body.appendChild(el);
+  const esc = t => String(t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+  const sliders = [['sp', 'Between beavers', 14, 70], ['gap', 'Between units', 0, 160], ['r0', 'First unit from you', 20, 200]];
+  const sum = () => formCfg.units.map(([j, p, sd]) => `${FORM_UNITS[j][0]}: ${FORM_PATS.find(x => x[0] === p)[1]}, ${FORM_SIDES.find(x => x[0] === sd)[1].toLowerCase()}`).join('\n') + `\nspace ${formCfg.sp} · gap ${formCfg.gap} · first ${formCfg.r0}`;
+  let tab = 'u';
+  const draw = () => {
+    el.innerHTML = `<div class="ftH"><button data-tab="u" class="${tab === 'u' ? 'on' : ''}">Units</button><button data-tab="s" class="${tab === 's' ? 'on' : ''}">Spacing</button>${Object.keys(FORM_PRESETS).map(k => `<button data-pre="${k}">${k}</button>`).join('')}<button data-tog="1">${el.classList.contains('shut') ? '▲' : '▼'}</button></div><div class="ftB">`
+      + (tab !== 'u' ? '' : formCfg.units.map(([j, p, sd], i) => `<div class="ftU"><button data-up="${i}">▲</button><span style="color:${FORM_UNITS[j][1]}">${i + 1}. ${FORM_UNITS[j][0]}</span>`
+        + `<select data-pat="${i}">${FORM_PATS.map(([v, t]) => `<option value="${v}"${v === p ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+        + `<select data-side="${i}">${FORM_SIDES.map(([v, t]) => `<option value="${v}"${v === sd ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join(''))
+      + (tab !== 's' ? '' : sliders.map(([k, t, lo, hi]) => `<label><i>${t}</i><input type="range" data-sl="${k}" min="${lo}" max="${hi}" value="${formCfg[k]}"><em id="ftv_${k}">${formCfg[k]}</em></label>`).join('')
+      + `<div class="ftS" id="ftSum">${esc(sum())}</div>`) + '</div>';
+  };
+  const preset = k => { const p = FORM_PRESETS[k]; formCfg.sp = p.sp; formCfg.gap = p.gap; formCfg.r0 = p.r0; formCfg.units = p.units.map(u => u.slice()); draw(); };
+  el.addEventListener('click', e => {
+    const d = e.target.dataset; if (!d) return;
+    if (d.pre) preset(d.pre);
+    else if (d.tab) { tab = d.tab; el.classList.remove('shut'); draw(); }
+    else if (d.tog) { el.classList.toggle('shut'); draw(); }
+    else if (d.up !== undefined) { const i = +d.up; if (i > 0) { const u = formCfg.units; [u[i - 1], u[i]] = [u[i], u[i - 1]]; draw(); } }
+  });
+  el.addEventListener('change', e => {
+    const d = e.target.dataset;
+    if (d.pat !== undefined) formCfg.units[+d.pat][1] = e.target.value;
+    else if (d.side !== undefined) formCfg.units[+d.side][2] = e.target.value;
+
+  });
+  el.addEventListener('input', e => {
+    const k = e.target.dataset.sl; if (!k) return;
+    formCfg[k] = +e.target.value; $('ftv_' + k).textContent = formCfg[k]; $('ftSum').textContent = sum();
+  });
+  for (const t of ['pointerdown', 'touchstart', 'touchmove']) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
+  preset('Defensive');
 }
 
 // ---------- the nap ----------
@@ -6584,6 +6715,7 @@ function frame(t) {
 // (a green screen on every load until the cookie was cleared).
 setBuild(getCookie('db2_build_open') === '1');
 loadEvent(); // (an event that was running when the game was last saved)
+if (FORMTEST) formTestStart();
 refreshUI();
 // a new game starts with no family at all: point the player at the first thing to do
 if (famSize() === 0 && !state.females.some(f => f.st !== 'wild')) setTimeout(() => { if (famSize() === 0) floatText(player.x, player.y - 70, '💕 Follow a pink arrow: find a female', '#ff9ecf', 17); }, 1500);
@@ -6638,6 +6770,7 @@ window.__beaver = {
   // weather
   beasts, fires, strikes, topples, startStorm, endStorm, stormAt, stormCell, spawnBeast, windV,
   // the map and the screen
+  FORMTEST, formCfg, formAt, formUnit, formLayout, FORM_PRESETS,
   setMap, mapCell, get wakeLock() { return wakeLock; },
 };
 })();
