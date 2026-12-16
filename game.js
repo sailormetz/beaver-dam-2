@@ -2664,49 +2664,62 @@ function pickFoe(b, swat) {
 // a few abreast. Warriors take the front ranks and archers the ranks behind them; within each, kits stand in
 // front, then teens, then adults, and the ranks open up to fit the biggest beaver in them.
 function escortSpot(b) {
-  const of = j => buddies.filter(o => o.job === j && !o.down && o.following).sort((p, q) => (p.age || 0) - (q.age || 0));
-  const groups = [of('warrior'), of('archer'), of('demo')], n = groups[0].length + groups[1].length + groups[2].length;
-  let big = 0; for (const g of groups) for (const o of g) big = Math.max(big, o.age || 0);
-  const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt(n * 1.5))));
-  const gi = b.job === 'demo' ? 2 : b.job === 'archer' ? 1 : 0, mine = groups[gi], k = Math.max(0, mine.indexOf(b)), r = Math.floor(k / wide);
-  let row = r; for (let i = 0; i < gi; i++) row += Math.ceil(groups[i].length / wide); // each kind starts a new rank behind the last
-  const inRow = Math.min(wide, mine.length - r * wide), col = k % wide;
-  const ha = fanA === null ? player.a : fanA, back = (herdBack ? herdBack + gap : ESCORT_BACK) + row * gap, side = (col - (inRow - 1) / 2) * gap;
+  // one pass over the family, no lists: how many stand in each kind's ranks, the biggest of them, and b's place
+  // among its own kind (k: the youngest first, and in family order within an age)
+  const gi = b.job === 'demo' ? 2 : b.job === 'archer' ? 1 : 0, age = b.age || 0, len = [0, 0, 0];
+  let big = 0, k = 0, found = false;
+  for (const o of buddies) {
+    const g = o.job === 'warrior' ? 0 : o.job === 'archer' ? 1 : o.job === 'demo' ? 2 : -1;
+    if (g < 0 || o.down || !o.following) continue;
+    const a = o.age || 0;
+    len[g]++; if (a > big) big = a;
+    if (o === b) found = true; else if (g === gi && (a < age || (a === age && !found))) k++;
+  }
+  if (!found) k = 0;
+  const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt((len[0] + len[1] + len[2]) * 1.5))));
+  const r = Math.floor(k / wide);
+  let row = r; for (let i = 0; i < gi; i++) row += Math.ceil(len[i] / wide); // each kind starts a new rank behind the last
+  const inRow = Math.min(wide, len[gi] - r * wide), col = k % wide;
+  const ha = heading(), back = (herdBack ? herdBack + gap : ESCORT_BACK) + row * gap, side = (col - (inRow - 1) / 2) * gap;
   return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
 }
+const heading = () => fanA === null ? player.a : fanA; // the way the family faces: the work fan's heading
+// Nothing to fight or blast: walk to its place in the ranks, and once there turn to face the way you face. The
+// farther it has dropped behind its place, the faster it runs (up to 1.7×), so the ranks keep up with you.
+// far: the 1.6× every fighter gets when it is more than 350px from you. Returns the heading.
+function holdRank(b, dt, far) {
+  const [tx, ty, ha] = escortSpot(b);
+  const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
+  kitWalk(b, tx, ty, FIGHTER_SPEED * far * (1 + 0.7 * lag), dt, 6);
+  if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
+  return ha;
+}
+// a fighter or demolition beaver that has been left far behind turns up beside you
+function rejoin(b) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
 function warriorAI(b, dt) {
-  const spd = FIGHTER_SPEED;
-  const [foe, kind] = noFight() ? [null, 'wolf'] : pickFoe(b, true);
+  const [foe, kind] = noFight() ? [null] : pickFoe(b, true);
+  const wasp = kind === 'wasp', far = Math.hypot(b.x - player.x, b.y - player.y) > 350 ? 1.6 : 1;
   b.following = !foe;
-  b.foe = kind === 'wasp' ? null : foe;
-  let tx, ty, reach;
-  if (foe && kind === 'wasp') { tx = foe.x; ty = foe.y; reach = 30; }
-  else if (foe) { tx = foe.x; ty = foe.y; reach = MELEE_STOP; } // walk straight at it and stop in reach
+  b.foe = wasp ? null : foe;
   // (warriors used to run to guard whoever a high eagle was hunting; it looked like running away from the eagle, and
   // the owner had it removed: they hold their ranks until it swoops)
-  if (!foe) {
-    [tx, ty, b.escortA] = escortSpot(b); reach = 6;
+  if (!foe) b.escortA = holdRank(b, dt, far);
+  else {
+    kitWalk(b, foe.x, foe.y, FIGHTER_SPEED * far, dt, wasp ? 30 : MELEE_STOP); // walk straight at it and stop in reach
+    if (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
+    for (const o of buddies) { // fighting warriors shuffle apart a little, so they don't stand inside each other
+      if (o === b || o.job !== 'warrior' || !o.foe) continue;
+      const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy);
+      if (d > 0 && d < 20) { b.x += dx / d * 40 * dt; b.y += dy / d * 40 * dt; }
+    }
+    if (b.jabCd <= 0 && Math.hypot(foe.x - b.x, foe.y - b.y) < (wasp ? 32 : MELEE) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
+        && (wasp || !(foe.guardT > now))) { // no gang-jabbing: one jab per FOE_GUARD per foe
+      b.jabCd = JAB_CD / ageSpd(b); b.jab = 1;
+      if (wasp) splat(foe);
+      else { foe.guardT = now + FOE_GUARD; hitFoe(foe, jabDmg() * ageX(b), b); }
+    }
   }
-  const fromP = Math.hypot(b.x - player.x, b.y - player.y);
-  // escorting: the farther it has dropped behind its place, the faster it runs (up to 1.7×), so the ranks keep up with you
-  const lag = foe ? 0 : Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
-  kitWalk(b, tx, ty, spd * (fromP > 350 ? 1.6 : 1) * (1 + 0.7 * lag), dt, reach);
-  if (foe && (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60)) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
-  if (foe) for (const o of buddies) { // fighting warriors shuffle apart a little, so they don't stand inside each other
-    if (o === b || o.job !== 'warrior' || !o.foe) continue;
-    const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy);
-    if (d > 0 && d < 20) { b.x += dx / d * 40 * dt; b.y += dy / d * 40 * dt; }
-  }
-  if (!foe && !b.moving) b.a += angTo(b.a, b.escortA) * Math.min(1, 6 * dt); // in its place: turn to face the way you face
-  const fd = foe ? Math.hypot(foe.x - b.x, foe.y - b.y) : Infinity;
-  if (foe && b.jabCd <= 0 && fd < (kind === 'wasp' ? 32 : MELEE) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
-      && (kind === 'wasp' || !(foe.guardT > now))) { // no gang-jabbing: one jab per FOE_GUARD per foe
-    b.jabCd = JAB_CD / ageSpd(b); b.jab = 1;
-    if (kind !== 'wasp') foe.guardT = now + FOE_GUARD;
-    if (kind === 'wasp') splat(foe);
-    else hitFoe(foe, jabDmg() * ageX(b), b);
-  }
-  if (Math.hypot(b.x - player.x, b.y - player.y) > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
+  if (Math.hypot(b.x - player.x, b.y - player.y) > 800) rejoin(b);
 }
 // ---------- archers ----------
 // An archer walks in until the foe is in range and in a clear line, then stands and shoots. It gives ground only
@@ -2720,10 +2733,7 @@ function archerAI(b, dt) {
   b.following = !foe; b.foe = null;
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
   if (!foe) {
-    const [tx, ty, ha] = escortSpot(b);
-    const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
-    kitWalk(b, tx, ty, FIGHTER_SPEED * far * (1 + 0.7 * lag), dt, 6);
-    if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
+    holdRank(b, dt, far);
     b.closing = false;
   } else {
     const fd = Math.hypot(foe.x - b.x, foe.y - b.y), los = clearLine(b.x, b.y, foe.x, foe.y, 4);
@@ -2739,7 +2749,7 @@ function archerAI(b, dt) {
       arrows.push({ x: b.x + Math.cos(a) * 14, y: b.y - 10 + Math.sin(a) * 14, tx: foe.x, ty: foe.y - 10, foe, dmg: bowDmg() * ageX(b), by: b, a, t: 0, stone: tierOf('bow') === 0 });
     }
   }
-  if (fromP > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
+  if (fromP > 800) rejoin(b);
 }
 // ---------- demolition ----------
 // Demolition beavers do one thing: they throw dynamite at cliff blocks. With nothing to blast they stand in the ranks
@@ -2788,12 +2798,8 @@ function demoAI(b, dt) {
     t = b.rockT = demoPick(b);
   }
   b.following = !t;
-  if (!t) {
-    const [tx, ty, ha] = escortSpot(b);
-    const lag = Math.min(1, Math.hypot(tx - b.x, ty - b.y) / 100);
-    kitWalk(b, tx, ty, FIGHTER_SPEED * far * (1 + 0.7 * lag), dt, 6);
-    if (!b.moving) b.a += angTo(b.a, ha) * Math.min(1, 6 * dt);
-  } else {
+  if (!t) holdRank(b, dt, far);
+  else {
     const d = Math.hypot(t.x - b.x, t.y - b.y);
     if (d > DEMO_RANGE) {
       // off to the open ground beside the block (each beaver a little apart, so a crew doesn't stand in one heap)
@@ -2810,7 +2816,7 @@ function demoAI(b, dt) {
       }
     }
   }
-  if (fromP > 800) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; b.rockT = null; }
+  if (fromP > 800) { rejoin(b); b.rockT = null; }
 }
 // A blast: dmg goes into the block it lands on; whatever is left over after that block is gone carries on into the
 // cliff blocks around it, nearest first, out to blastReach() blocks.
