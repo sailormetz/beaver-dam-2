@@ -1384,7 +1384,7 @@ function refreshStats() {
     ['forager', '🪷 Foragers', 'pick lilies at a dam\'s pond', [
       ['Health', A3(b => Math.round(BUDDY_HP * ageHp(b)))],
       ['Picking a second', A3((b, a) => FORAGE_DMG[a])],
-      ['One lily takes', A3((b, a) => { const s = Math.round(LILY_HP / FORAGE_DMG[a] * FORAGE_CD); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); })],
+      ['One lily takes', A3((b, a) => mmss(LILY_HP / FORAGE_DMG[a] * FORAGE_CD))],
       ['Lilies an hour', A3((b, a) => n1(3600 * FORAGE_DMG[a] / FORAGE_CD / LILY_HP))]]],
   ];
   statsEl.innerHTML = units.map(([job, title, tools, rows]) => `<div class="stCard"><div class="stHd"><b>${title}</b><small>${tools}</small></div><table class="stTb">
@@ -1529,7 +1529,7 @@ function refreshTracks(safeNow) {
     ub.disabled = maxed || state.wood < c || !safeNow;
   });
 }
-let lockNag = -9;
+let lockNag = -9; // when nag() last spoke
 const btns = UPS.map(u => {
   const b = document.createElement('button');
   b.className = 'up';
@@ -1550,10 +1550,7 @@ function setPanel(hidden) {
 // section (jobs and growing up), without it every other section. CSS does the hiding by the sections' sec_<id> class.
 function openUpgrades(fam) {
   fam = fam === true;
-  if (!inSafeZone(player.x, player.y)) {
-    if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, fam ? '🔒 Walk into a dam ring to manage the family' : '🔒 Walk into a dam ring to upgrade', '#ffd678', 15); }
-    return;
-  }
+  if (!inSafeZone(player.x, player.y)) return nag(fam ? '🔒 Walk into a dam ring to manage the family' : '🔒 Walk into a dam ring to upgrade');
   panelEl.classList.toggle('famMode', fam);
   document.getElementById('pTitle').textContent = fam ? '🦫 Family' : '🛠️ Upgrades';
   setPanel(false); refreshUI();
@@ -1569,10 +1566,7 @@ setPanel(true);
 function buy(u) {
   const l = lvOf(u);
   if (l >= u.max) return;
-  if (!inSafeZone(player.x, player.y)) {
-    if (now - lockNag > 1.5) { lockNag = now; floatText(player.x, player.y - 44, '🔒 Upgrades only in a safe zone', '#ffd678', 15); }
-    return;
-  }
+  if (!inSafeZone(player.x, player.y)) return nag('🔒 Upgrades only in a safe zone');
   const c = cost(u, l);
   if (state.wood < c) return;
   state.wood -= c;
@@ -1601,7 +1595,7 @@ function refreshUI() {
   });
   refreshTracks(safeNow);
   refreshBuild();
-  $wood.textContent = '🪵 ' + fmt(Math.floor(state.wood));
+  $wood.textContent = '🪵 ' + fmt(state.wood); // (fmt rounds down itself)
   const capN = popCap(), fs = famSize();
   $('famHud').textContent = `🦫 ${fs}/${capN}`;
   refreshKits(fs, capN);
@@ -1620,7 +1614,7 @@ function refreshUI() {
   badge('dam', canBuy([ub('dam')]), ` Lv${curDam().lv}`);
   { const d = curDam(); secDam.parentNode.querySelector('.secT').textContent = '🏗️ ' + damName(d);
     $damNmIn.placeholder = damDefault(d); if (document.activeElement !== $damNmIn) $damNmIn.value = damNames.get(damKey(d)) || ''; }
-  $('pWood').textContent = '🪵 ' + fmt(Math.floor(state.wood)) + ' · 🪷 ' + Math.floor(state.lily);
+  $('pWood').textContent = '🪵 ' + fmt(state.wood) + ' · 🪷 ' + Math.floor(state.lily);
   $fish.textContent = `🪷 ${Math.floor(state.lily)}`;
   const fol = byState('follow').length, nests = byState('nest');
   const parts = [];
@@ -1629,7 +1623,7 @@ function refreshUI() {
     if (!growing.length) parts.push('🦫 No room for kits: grow the dam');
     else {
       const left = Math.ceil(GESTATION - Math.max(...growing.map(f => f.t)));
-      parts.push(`🪺 ${nests.length} nesting · kits in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` + (growing.length < nests.length ? ' · 🦫 no room for the rest' : ''));
+      parts.push(`🪺 ${nests.length} nesting · kits in ${fmtT(left)}` + (growing.length < nests.length ? ' · 🦫 no room for the rest' : ''));
     }
   }
   if (fol) parts.push(nestRoom() >= 1 ? `💕 Leading ${fol}: bring them to a dam` : `💕 Leading ${fol}: no room for their kits yet`);
@@ -1657,7 +1651,7 @@ function refreshUI() {
   $carryFill.style.background = f >= 1 ? '#ff6b3d' : f > 0.75 ? '#ffd23f' : '#9be35a';
   $carry.classList.toggle('full', f >= 1);
   // under it, in numbers: the load, of the most every worker together can carry (capOf: Haul upgrade × maturity)
-  const cn = field.cap ? `${fmt(Math.floor(field.load))} / ${fmt(Math.floor(field.cap))} 🪵` : '';
+  const cn = field.cap ? `${fmt(field.load)} / ${fmt(field.cap)} 🪵` : '';
   if (cn !== carryTxt) $carryN.textContent = carryTxt = cn;
 }
 function fmt(n) {
