@@ -68,6 +68,7 @@ Run `git commit`, then `git push`. Pages updates in about a minute.
   ```
 
 - To confirm a deploy, poll `curl -s "https://sailormetz.github.io/dam-beaver/game.js?v=$RANDOM" | grep -q "<new symbol>"`.
+- **Never take an element out of `index.html` that a deployed `game.js` reads** (and guard new lookups). For a few minutes after a push a phone can get the new `index.html` with the previous `game.js` (the CDN, or the phone's 10-minute cache), and the old script then dies on the missing element: on 2026-12-15 the commit that removed lilies also removed `#fishHud`; the old script's `refreshUI()` threw on it at the last line before the frame loop starts, so the owner got a green screen (the page background), a HUD stuck on its defaults and an empty light-green map. Reproduced with the old `game.js` and the new `index.html`; the new pair ran fine. So leave such an element in the page, hidden, for at least one later release, and remove the script's use of it first.
 
 ## Saving
 
