@@ -5073,7 +5073,10 @@ window.addEventListener('resize', () => { if (mapOpen) mapRender(); });
 // ---------- loop ----------
 let last = performance.now();
 function frame(t) {
-  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  // never negative: closing the map sets `last` to the clock, and the browser can hand the next frame a time taken
+  // just before that. A negative step runs every countdown backwards; a forager's bite then grew past 1 and its
+  // ripple was drawn with a negative radius, which throws and stops this loop for good (seen in a throttled test page).
+  const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t;
   if (mapOpen) { drawMap(); requestAnimationFrame(frame); return; } // the world waits while you read the map
   update(dt);
   document.body.classList.toggle('safe', inSafeZone(player.x, player.y));
