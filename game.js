@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797390250;
+const BUILD = 1797390727;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2759,24 +2759,25 @@ function archerAI(b, dt) {
 }
 // ---------- demolition ----------
 // Demolition beavers do one thing: they throw dynamite at cliff blocks. With nothing to blast they stand in the ranks
-// behind you, after the archers (escortSpot). In Natural, each picks a cliff block within DEMO_SEEK px of you (only
-// ahead of you while you walk; all round while you stand), walks to the open ground beside it and throws from up to
-// DEMO_RANGE away, every DEMO_CD seconds (÷ its action speed). A stick does demoDmg() × its age; see blastAt for the
-// spill. In Defensive and Retreat they hold their ranks and blast nothing; in a dam they nap with everyone else.
-// They have a worker's health (BUDDY_HP) and no way to fight.
+// behind you, after the archers (escortSpot). In Natural, each picks a cliff block within DEMO_SEEK px of you, all
+// round, walking or standing, walks to the open ground beside it and throws from up to DEMO_RANGE away, every DEMO_CD
+// seconds (÷ its action speed), and keeps at it until the block is gone or DEMO_LEASH px from you. (It used to pick
+// only ahead of a walking player and drop a block 60px behind them; but these beavers trail 150px and more behind you
+// and are slower than you, so a block you walked past was dropped before anyone got in range: no throw at all.)
+// A stick does demoDmg() × its age; see blastAt for the spill. In Defensive and Retreat they hold their ranks and
+// blast nothing; in a dam they nap with everyone else. They have a worker's health (BUDDY_HP) and no way to fight.
 const DEMO_RANGE = 120, DEMO_CD = 3, DEMO_SEEK = 190, DEMO_FLY = 0.55;
+const DEMO_LEASH = 448; // a block is dropped this far from you: 24 m, the workers' leash (keep it above DEMO_SEEK)
 const dynas = [];            // dynamite in the air
 const blastPend = new Map(); // 'cx,cy' → damage already on its way there, so beavers don't waste sticks on a block that's as good as gone
 const doomed = key => (cliffDmg.get(key) || 0) + (blastPend.get(key) || 0) >= CLIFF_HP; // as good as gone: the damage it has taken and what's in the air will open it
 function demoPick(b) {
   const pcx = Math.floor(player.x / CELL), pcy = Math.floor(player.y / CELL), R = Math.ceil(DEMO_SEEK / CELL);
-  const ha = heading(), ca = Math.cos(ha), sa = Math.sin(ha);
   let best = null, bs = 1e9;
   for (let cx = pcx - R; cx <= pcx + R; cx++) for (let cy = pcy - R; cy <= pcy + R; cy++) {
     if (!isCliff(cx, cy)) continue;
     const key = cx + ',' + cy, x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, dp = Math.hypot(x - player.x, y - player.y);
     if (dp > DEMO_SEEK || (b.skip && b.skip.has(key)) || !inZone(x, y)) continue;         // (nor a block beyond the safe zone's edge)
-    if (player.moving && (x - player.x) * ca + (y - player.y) * sa < 0) continue;            // walking: only what's ahead
     if (doomed(key)) continue;
     // somewhere to stand: the open cell beside it that's nearest this beaver (none = it's buried inside the cliff)
     let sx = 0, sy = 0, sd = 1e9;
@@ -2794,12 +2795,11 @@ function demoPick(b) {
 }
 function demoAI(b, dt) {
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
-  const held = herding(), ha = heading();
+  const held = herding();
   let t = b.rockT;
   if (held) t = b.rockT = null;
-  if (t && (!isCliff(t.cx, t.cy) || Math.hypot(t.x - player.x, t.y - player.y) > DEMO_SEEK + 70
-      || (player.moving && (t.x - player.x) * Math.cos(ha) + (t.y - player.y) * Math.sin(ha) < -60)
-      || doomed(t.key))) t = b.rockT = null; // gone, left behind, walked past, or already dealt with
+  if (t && (!isCliff(t.cx, t.cy) || Math.hypot(t.x - player.x, t.y - player.y) > DEMO_LEASH
+      || doomed(t.key))) t = b.rockT = null; // gone, left behind, or already dealt with
   if (!t && !held && (b.pickT = (b.pickT || 0) - dt) <= 0) {
     b.pickT = 0.3 + Math.random() * 0.2;
     if (b.skip && b.skip.size > 40) b.skip.clear();
@@ -5128,7 +5128,7 @@ window.__beaver = {
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
-  demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, CLIFF_HP, chewCliff, cliffDmg, openCliff, blasted,
+  demoAI, demoDmg, blastReach, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEASH, CLIFF_HP, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
   spawnMate, mateFar, byState, nestRoom, nestHasRoom, LITTER, birth, leavers,
   // dams, canals, water routes, nurseries

@@ -103,7 +103,7 @@ A kit's bite does 1 damage about twice a second, so three kits take a Sapling do
 ## Demolition beavers
 
 - 🧨 A demolition beaver does one thing: it **throws dynamite at cliff blocks**. It can't chop, carry or fight, and it has a worker's health (45 as a kit).
-- With nothing to blast it stands in the ranks behind you, after the archers. When a cliff block is within about **190 px of you** it walks to the open ground beside it and throws from up to **120 px** away, once every **3 seconds**. While you walk it only blasts what's ahead of you; while you stand it blasts all round.
+- With nothing to blast it stands in the ranks behind you, after the archers. When a cliff block is within about **190 px of you** it walks to the open ground beside it and throws from up to **120 px** away, once every **3 seconds**. It blasts all round you, walking or standing, and stays at a block until it's gone or about **24 m (450 px)** from you, then runs to catch up. So walking past a block gets it a throw or two; stop nearby and they finish it.
 - A cliff block has 100 HP and a firecracker does **20**, so a single kit with no upgrades clears a block in **5 throws** (about 13 seconds). It brings in no wood, so every demolition beaver is a worker you don't have.
 - It grows up like the others: a teen does 1.5× the damage and throws every 2.4 s (a block in 4 throws), an adult 2.25× every 2 s (a block in 3 throws).
 - **Leftover damage spills**: whatever a blast has left after its block is gone goes into the cliff blocks around it, nearest first. An adult with a fully upgraded Dynamite bundle (the best you can buy for now) does about 1,800 in one throw: its own block and 17 more, if that many are within 4 blocks.
