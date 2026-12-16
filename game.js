@@ -122,7 +122,6 @@ const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
 const DAM_BASE = 2000, HOME_GROW = 50, GROW_G = 1.5; // the home dam's first Grow: 50 (the owner's; it was 100, and 200 before)
 const damBuildCost = i => DAM_BASE * Math.pow(2, i);        // the i-th dam you build (0-based)
 const outpostCost = () => damBuildCost(outposts.length);
-const totalLv = () => state.lv.dam + outposts.reduce((n, o) => n + o.lv, 0);
 let buildDirty = false;
 // Nurseries: beaver lodges built in a dam's pond. Each one raises a kit every NURSERY_T (5 minutes)
 // while there's room in the family for it; a dam holds 2 per level.
@@ -390,11 +389,10 @@ function workFan(dt) {
   const ws = buddies.filter(b => b.job === 'worker' && !b.down);
   const at = new Map(), pts = [], claim = new Map();
   let big = 0; for (const b of ws) big = Math.max(big, b.age || 0);
-  const tight = herding(), sz = AGE_SC[big] / AGE_SC[0];
-  const r0 = FAN_R0, ring = FAN_RING, fgap = FAN_GAP;
-  let i = 0, k = 0, r = r0;
+  const sz = AGE_SC[big] / AGE_SC[0];
+  let i = 0, k = 0, r = FAN_R0;
   herdBack = 0;
-  if (tight && ws.length) {
+  if (herding() && ws.length) {
     // herding (Defensive or Retreat): a tight block straight behind you, sized to the biggest worker, all facing your way
     const g = HERD_GAP * sz, wide = Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(ws.length * 0.7)))), ca = Math.cos(fanA), sa = Math.sin(fanA);
     for (; i < ws.length; i++) {
@@ -406,8 +404,8 @@ function workFan(dt) {
     r = herdBack;
   }
   while (i < ws.length) {
-    r = r0 + k * ring;
-    const capN = Math.max(2, Math.floor(2 * FAN_HALF * r / fgap)), m = Math.min(capN, ws.length - i);
+    r = FAN_R0 + k * FAN_RING;
+    const capN = Math.max(2, Math.floor(2 * FAN_HALF * r / FAN_GAP)), m = Math.min(capN, ws.length - i);
     const gap = Math.min(2 * FAN_HALF / m, 0.8); // spread along the arc; a few workers bunch toward the front
     for (let j = 0; j < m; j++, i++) {
       const da = (j - (m - 1) / 2) * gap, a = fanA + da;
@@ -438,8 +436,6 @@ function chewCliff(cx, cy, amt, quake = 9) {
   floatText(bx, by - 30, '💥 CRUNCH!', '#ffd23f', 18);
   shake = Math.max(shake, quake);
 }
-
-
 
 // ---------- kit pathfinding (around cliffs) ----------
 // Kits walk straight at their goal while nothing blocks the way. When a cliff is in the way they
