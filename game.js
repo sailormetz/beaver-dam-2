@@ -2621,71 +2621,40 @@ const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: firs
 const CHASE_OFF = 150;
 // The foe a fighter goes for, and what kind it is. swat: wasps count too, when there's nothing bigger.
 function pickFoe(b, swat) {
-  let foe = null, kind = 'wolf', best = 520;
+  const war = b.job === 'warrior', dist = f => Math.hypot(f.x - b.x, f.y - b.y);
   // a warrior doesn't chase past CHASE_OFF px beyond the edge of the screen: it lets that foe go and comes back
-  const cw = VW() / 2 + CHASE_OFF, ch = VH() / 2 + CHASE_OFF, far = f => b.job === 'warrior' && (Math.abs(f.x - player.x) > cw || Math.abs(f.y - player.y) > ch);
-  // DEFENSIVE STANCE: take the aggro (the owner's rule). A fighter first goes for the nearest enemy that isn't on a
-  // fighter (it has locked onto a worker, the player, or nobody yet) and that no other fighter is already running
-  // at, and hits it, which pulls it onto the fighter (the aggro rule in hitFoe). With none of those left it picks
-  // as it does in the natural stance. Same reach as the natural stance; nobody runs faster for it.
+  const cw = VW() / 2 + CHASE_OFF, ch = VH() / 2 + CHASE_OFF, far = f => war && (Math.abs(f.x - player.x) > cw || Math.abs(f.y - player.y) > ch);
+  // Every foe b could go for, shown to see(foe, kind, rank, how far), in three ranks:
+  //  0. wolves, zombies and storm foes (a gator only once it surfaces) within 520px, if within 300px of b or 600px of you
+  //  1. hunters within 460px, once they're after someone or when they're within 260px
+  //  2. eagles within 380px that have left their circle. A spear can't reach an eagle up high, so a warrior leaves it
+  //     alone until it swoops; archers shoot it at any height.
+  const scan = see => {
+    const ground = (f, kind) => { if (far(f)) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, 0, d); };
+    for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
+    for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
+    for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk')) ground(e, 'beast');
+    for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (h.st === 'aim' || h.st === 'reload' || d < 260)) see(h, 'hunter', 1, d); }
+    for (const e of eagles) { if (e.st === 'circle' || (war && e.alt >= 0.5) || far(e)) continue; const d = dist(e); if (d < 380) see(e, 'eagle', 2, d); }
+  };
+  let foe = null, kind = 'wolf', best = Infinity, rank = 3;
+  // DEFENSIVE STANCE: take the aggro (the owner's rule). A fighter first goes for the nearest enemy, of any rank, that
+  // isn't on a fighter (it has locked onto a worker, the player, or nobody yet) and that no other fighter is already
+  // running at, and hits it, which pulls it onto the fighter (the aggro rule in hitFoe). With none of those left it
+  // picks as it does in the natural stance. Same reach as the natural stance; nobody runs faster for it.
   if (state.stance === 'defensive') {
     const loose = f => !(f.target && f.target !== player && isFighter(f.target)) && !buddies.some(o => o !== b && o.foe === f && isFighter(o));
-    let lf = null, lk = 'wolf', lb = 520;
-    const tryF = (f, k, anyD) => {
-      if (far(f) || !loose(f)) return;
-      const d = Math.hypot(f.x - b.x, f.y - b.y);
-      if (d < lb && (anyD || d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) { lb = d; lf = f; lk = k; }
-    };
-    for (const w of wolves) if (!w.leaving) tryF(w, 'wolf');
-    for (const z of zombies) if (z.rise >= 1) tryF(z, 'zombie');
-    for (const e of beasts) if (!e.leaving && !(e.kind === 'gator' && e.st === 'lurk')) tryF(e, 'beast');
-    for (const h of hunters) if (h.st === 'aim' || h.st === 'reload' || Math.hypot(h.x - b.x, h.y - b.y) < 260) { if (Math.hypot(h.x - b.x, h.y - b.y) < 460) tryF(h, 'hunter', true); }
-    for (const e of eagles) if (e.st !== 'circle' && !(b.job === 'warrior' && e.alt >= 0.5) && Math.hypot(e.x - b.x, e.y - b.y) < 380) tryF(e, 'eagle', true);
-    if (lf) return [lf, lk];
+    scan((f, k, r, d) => { if (d < best && loose(f)) { best = d; foe = f; kind = k; } });
+    if (foe) return [foe, kind];
   }
-  for (const w of wolves) {
-    if (w.leaving) continue;
-    if (far(w)) continue;
-    const d = Math.hypot(w.x - b.x, w.y - b.y);
-    if (d < best && (d < 300 || Math.hypot(w.x - player.x, w.y - player.y) < 600)) { best = d; foe = w; }
-  }
-  for (const z of zombies) {
-    if (z.rise < 1) continue;
-    if (far(z)) continue;
-    const d = Math.hypot(z.x - b.x, z.y - b.y);
-    if (d < best && (d < 300 || Math.hypot(z.x - player.x, z.y - player.y) < 600)) { best = d; foe = z; kind = 'zombie'; }
-  }
-  for (const e of beasts) { // storm foes (a gator only once it surfaces)
-    if (e.leaving || (e.kind === 'gator' && e.st === 'lurk')) continue;
-    if (far(e)) continue;
-    const d = Math.hypot(e.x - b.x, e.y - b.y);
-    if (d < best && (d < 300 || Math.hypot(e.x - player.x, e.y - player.y) < 600)) { best = d; foe = e; kind = 'beast'; }
-  }
-  if (!foe) { // hunters: once they're after someone, or when they're close
-    best = 460;
-    for (const h of hunters) {
-      if (far(h)) continue;
-      const d = Math.hypot(h.x - b.x, h.y - b.y);
-      if (d < best && (h.st === 'aim' || h.st === 'reload' || d < 260)) { best = d; foe = h; kind = 'hunter'; }
-    }
-  }
-  if (!foe) {
-    best = 380;
-    for (const e of eagles) {
-      if (e.st === 'circle') continue;
-      if (b.job === 'warrior' && e.alt >= 0.5) continue; // a spear can't reach an eagle up high, so a warrior leaves it alone until it swoops. Archers shoot it at any height
-      if (far(e)) continue;
-      const d = Math.hypot(e.x - b.x, e.y - b.y);
-      if (d < best) { best = d; foe = e; kind = 'eagle'; }
-    }
-  }
+  // otherwise the nearest of the first rank that has anyone in it
+  scan((f, k, r, d) => { if (r < rank || (r === rank && d < best)) { rank = r; best = d; foe = f; kind = k; } });
   if (!foe && swat) { // wasps, when there's nothing bigger. An archer skips one that already has a shot on its way, so a volley isn't spent on a single wasp
     const arch = b.job === 'archer';
     best = 240;
     for (const w of wasps) {
-      if (arch && arrows.some(s => s.foe === w)) continue;
-      if (far(w)) continue;
-      const d = Math.hypot(w.x - b.x, w.y - b.y);
+      if ((arch && arrows.some(s => s.foe === w)) || far(w)) continue;
+      const d = dist(w);
       if (d < best) { best = d; foe = w; kind = 'wasp'; }
     }
   }
