@@ -191,7 +191,7 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 | Knob | Does | Starting value |
 |---|---|---|
 | `SAFE` | The safe zone's radius, and where the land's threat starts. | 26.67 cells (80 m; it was 40 cells) |
-| `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. | 30 cells |
+| `SPAN` | How far past `SAFE` threat reaches 1. Bigger is gentler everywhere. It was 30; the owner asked for threat 1 to reach 30 m further and the later levels to scale from there. | 40 cells |
 | `CURVE` | The shape. 1 is a straight line; below 1 the climb slows with distance, so each next point of threat is farther away than the last. | 0.75 (0.6 at first, then 0.65 and 0.7; the owner found the levels too far apart far out) |
 | `WOLF`, `ZOMBIE` | Extra night creatures for each point of threat. | +1 wolf, +2 zombies |
 | `UNDEAD`, `HUNTER` | The threat where zombie hordes and hunter camps start. Below it the only enemies are wolves (night only), eagles and wasps: the owner found zombies and hunters far too advanced for threat 1. | 2, 2 |
@@ -200,13 +200,13 @@ Difficulty is a smooth curve with milestones on it, not fixed rings. One number,
 
 With those values:
 
-| Distance (cells) | 27 | 57 | 147 | 267 | 507 | 987 | 1,987 |
+| Distance (cells) | 27 | 67 | 187 | 347 | 667 | 1,307 | 2,640 |
 |---|---|---|---|---|---|---|---|
 | Threat | 1 (0 for trees) | 1 | 2.8 | 4.8 | 8 | 13.5 | 23 |
 | Wolves a night (brown / gray / white) | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 2 / 0 | 1 / 8 / 0 | 0 / 0 / 12 | 0 / 0 / 17 | 0 / 0 / 27 |
 | Zombies a horde | none | none | 12 | 16 | 22 | 33 | 45 (the cap) |
 
-In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 170 / 305 / 470 / 850 / 1,520 / 2,555 m from the start.
+In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 200 / 380 / 600 / 1,105 / 2,000 / 3,375 m from the start.
 
 **Threat never changes what one enemy can do.** A brown wolf has the same health and bite wherever it is met, so a player is never killed by something that looks like what they just beat. Threat does two things only:
 

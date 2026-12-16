@@ -899,7 +899,8 @@ function holdKit(p) {
 // player's distance from the start in metres (a cell is 3 m, as on the dam arrows) and the threat there.
 const THREAT = {
   SAFE: PEACE_R, // cells: where threat starts
-  SPAN: 30,      // cells past SAFE where threat reaches 1 (bigger = gentler everywhere)
+  SPAN: 40,      // cells past SAFE where threat reaches 1 (bigger = gentler everywhere). 30 until the owner asked for
+                 // threat 1 to reach 30 m further (200 m from the start) and every level after it to scale from that
   CURVE: 0.75,   // 1 = a straight line; below 1 the climb slows with distance
   WOLF: 1,       // + wolves in the night's pack per point of threat
   ZOMBIE: 2,     // + zombies in each horde per point
