@@ -1323,7 +1323,7 @@ cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- upgrades UI ----------
-const upsEl = document.getElementById('ups');
+const upsEl = $('ups');
 // The panel is a full-screen menu of collapsible sections; which ones are open is remembered.
 let secOpen = {};
 try { secOpen = JSON.parse(localStorage.getItem('db2_secs') || '{}'); } catch (e) {}
@@ -1549,16 +1549,16 @@ function openUpgrades(fam) {
   fam = fam === true;
   if (!inSafeZone(player.x, player.y)) return nag(fam ? '🔒 Walk into a dam ring to manage the family' : '🔒 Walk into a dam ring to upgrade');
   panelEl.classList.toggle('famMode', fam);
-  document.getElementById('pTitle').textContent = fam ? '🦫 Family' : '🛠️ Upgrades';
+  $('pTitle').textContent = fam ? '🦫 Family' : '🛠️ Upgrades';
   setPanel(false); refreshUI();
 }
-document.getElementById('famBtn').onclick = () => openUpgrades(true);
-document.getElementById('sleepBtn').onclick = sleepNight;
+$('famBtn').onclick = () => openUpgrades(true);
+$('sleepBtn').onclick = sleepNight;
 // The Upgrades button sits on screen above Build and shows only inside a dam's ring (body.safe, set each frame).
 // It used to be a button drawn in the world under every dam; the owner asked for it on screen.
-document.getElementById('upBtn').onclick = () => openUpgrades(false);
-document.getElementById('toggle').onclick = () => setPanel(true);
-document.getElementById('pClose').onclick = () => setPanel(true); // always on screen, in thumb reach
+$('upBtn').onclick = () => openUpgrades(false);
+$('toggle').onclick = () => setPanel(true);
+$('pClose').onclick = () => setPanel(true); // always on screen, in thumb reach
 setPanel(true);
 function buy(u) {
   const l = lvOf(u);
@@ -1660,14 +1660,14 @@ function fmt(n) {
 }
 setInterval(refreshUI, 150);
 // help: hidden until you tap the little ? in the bottom-right corner
-const helpEl = document.getElementById('help');
+const helpEl = $('help');
 const setHelp = open => { helpEl.classList.toggle('hidden', !open); if (!open) setRestart(false); };
-document.getElementById('helpBtn').onclick = e => { e.stopPropagation(); setHelp(helpEl.classList.contains('hidden')); };
-document.getElementById('helpX').onclick = e => { e.stopPropagation(); setHelp(false); };
+$('helpBtn').onclick = e => { e.stopPropagation(); setHelp(helpEl.classList.contains('hidden')); };
+$('helpX').onclick = e => { e.stopPropagation(); setHelp(false); };
 // Restart (at the bottom of the help card): wipes this game's save and starts over. It needs a second tap within 4s,
 // and not sooner than half a second after the first, because a fast double tap is turned into two clicks.
 let restartArm = -1e9, restartT = 0;
-const restartBtn = document.getElementById('restart');
+const restartBtn = $('restart');
 function setRestart(armed) {
   restartArm = armed ? performance.now() : -1e9;
   restartBtn.classList.toggle('armed', armed);
@@ -2028,7 +2028,7 @@ function drawNursery(n, ghost) {
 }
 const BLAST_R = 100; // default explosion flash radius
 const booms = []; // explosion flashes
-const $digTag = document.getElementById('digTag'), $bCanal = document.getElementById('bCanal'), $bDam = document.getElementById('bDam'), $bNursery = document.getElementById('bNursery');
+const $digTag = $('digTag'), $bCanal = $('bCanal'), $bDam = $('bDam'), $bNursery = $('bNursery');
 function setBuild(open) {
   buildEl.classList.toggle('open', open);
   // digging keeps running with the menu collapsed so you can see where you walk; the Build button shows it's on
@@ -2038,7 +2038,7 @@ function setBuild(open) {
   refreshBuild();
 }
 function toggleBuild() { setBuild(!buildEl.classList.contains('open')); }
-document.getElementById('buildBtn').onclick = toggleBuild;
+$('buildBtn').onclick = toggleBuild;
 $bCanal.onclick = () => setDigging(!digging);
 $bDam.onclick = placeOutpost;
 $bNursery.onclick = placeNursery;
