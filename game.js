@@ -4104,7 +4104,7 @@ function drawCliff(cx, cy) {
     ctx.beginPath(); ctx.ellipse(x + CELL * (0.3 + hash(cx, cy, 57) * 0.4), y + t + 4, 7, 3, 0, 0, 7); ctx.fill();
   }
 }
-// cracks and a little HP bar on a cliff block workers are chipping at
+// cracks and a little HP bar on a cliff block the demolition beavers are blasting
 function drawCliffDamage(cx, cy) {
   const d = cliffDmg.get(cx + ',' + cy); if (!d) return;
   const f = Math.min(1, d / CLIFF_HP), x = cx * CELL, y = cy * CELL;
@@ -4458,7 +4458,7 @@ function drawBeaver(b, scale, tint) {
     }
   }
   if (b.job === 'demo') {
-    // a hi-vis vest and a yellow hard hat, and what it's about to throw: sticks of dynamite, a keg or a barrel by Blast tier
+    // a hi-vis vest and a yellow hard hat, and what it's about to throw: a firecracker, sticks of dynamite, a keg or the nitro by Blast tier
     const T = tierOf('blast');
     ctx.fillStyle = '#f08a24'; ctx.beginPath(); ctx.roundRect(-14, -9, 15, 18, 6); ctx.fill();
     ctx.fillStyle = '#ffe14d'; ctx.fillRect(-11, -9, 2.5, 18); ctx.fillRect(-5, -9, 2.5, 18);
@@ -4695,7 +4695,7 @@ function draw() {
   }
 
   for (const c of camps) drawCampGround(c);
-  // rubble where the demolition crew blew up a cliff
+  // rubble where demolition beavers opened a cliff
   if (blasted.size) for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
     if (!blasted.has(cx + ',' + cy) || isWater(cx, cy)) continue;
     for (let i = 0; i < 7; i++) {
@@ -4808,10 +4808,10 @@ function draw() {
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   }
 
-  // edge arrows: to the dam, and to the wild female
+  // edge arrows: to the nearest dam, to the wild females and to stranded kits
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const leadingHer = byState('follow').length > 0;
-  // leading her home points at the main dam (that's where she nests); otherwise the nearest drop-off
+  // the dam's arrow turns red and pulses while a female follows you (she nests at any dam, so it is still the nearest)
   const tgt = nearestDam(player.x, player.y);
   edgeArrow(tgt.x, tgt.y, leadingHer ? '#ff8a6b' : '#7fd3ff', 'DAM', leadingHer, 1);
   // wild females: small faint arrows; only the nearest gets a distance label
