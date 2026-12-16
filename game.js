@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797456899;
+const BUILD = 1797456971;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -5777,8 +5777,8 @@ const darkCv = document.createElement('canvas');
 const dctx = darkCv.getContext('2d');
 // The sunset and the sunrise: a wash of colour over the whole view that swells and fades across TWILIGHT seconds,
 // while the dark (drawNight, on top) comes in or lifts. Sunset goes gold, then orange, then rose from the top down;
-// sunrise comes up rose, then peach, then pale gold from the bottom. Screen space, so it doesn't move with the camera.
-const SUNSET = [[255, 196, 92], [255, 128, 62], [214, 84, 120]], SUNRISE = [[196, 92, 140], [255, 150, 110], [255, 222, 150]];
+// sunrise is cool: deep blue, then clear sky blue, then pale morning gold from the bottom. Screen space, so it doesn't move with the camera.
+const SUNSET = [[255, 196, 92], [255, 128, 62], [214, 84, 120]], SUNRISE = [[96, 118, 214], [128, 196, 236], [255, 238, 168]]; // (the sunrise was rose and peach, too like the sunset: the owner asked for its own colours, and likes the sunset red)
 function skyCol(cols, t) { const f = Math.min(0.999, Math.max(0, t)) * 2, i = Math.floor(f); return mixRgb(cols[i], cols[i + 1], f - i); }
 function drawTwilight() {
   const tw = twilight();
@@ -5799,8 +5799,8 @@ function drawNight(camX, camY) {
   dctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   dctx.globalCompositeOperation = 'source-over';
   dctx.clearRect(0, 0, W, H);
-  const tw = twilight(), warm = tw ? Math.sin(Math.PI * tw.t) : 0; // the dark is a warm plum through a sunset or sunrise, navy at night
-  dctx.fillStyle = `rgba(${mixRgb([8, 12, 40], [58, 22, 54], warm * 0.8)},${0.72 * dk})`;
+  const tw = twilight(), warm = tw ? Math.sin(Math.PI * tw.t) : 0; // the dark is a warm plum through a sunset and a lighter blue through a sunrise, navy at night
+  dctx.fillStyle = `rgba(${mixRgb([8, 12, 40], tw && tw.rise ? [22, 44, 92] : [58, 22, 54], warm * 0.8)},${0.72 * dk})`;
   dctx.fillRect(0, 0, W, H);
   dctx.globalCompositeOperation = 'destination-out';
   const light = (wx, wy, r) => {
