@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797389423;
+const BUILD = 1797390250;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -972,23 +972,40 @@ function refreshWhere() {
   if (t === whereTxt) return;
   whereTxt = t; const el = document.getElementById('where'); if (el) el.textContent = t;
 }
-// Kinds of wolf, weakest first. Each has fixed stats (multiples of WOLF_HP / WOLF_DMG) and its own coat and size,
-// so you can tell what you're up against. `at` names the THREAT knob where it starts to appear.
-const WOLF_KINDS = [
-  { nm: 'Brown wolf', at: null,    hp: 1,    dmg: 1,   sc: 1,    dark: '#4a3423', mid: '#6b4a30', coat: '#8c6239', tip: '#e0cfb4', hurt: '#f0dcc0' },
-  { nm: 'Gray wolf',  at: 'GRAY',  hp: 1.75, dmg: 1.4, sc: 1.12, dark: '#4b4e57', mid: '#5d616b', coat: '#7a7e88', tip: '#d8dae0', hurt: '#e8e0d0' },
-  { nm: 'White wolf', at: 'WHITE', hp: 3,    dmg: 2,   sc: 1.25, dark: '#aab1be', mid: '#cdd3dc', coat: '#f1f4f8', tip: '#ffffff', hurt: '#ffb3a6' },
-];
-// how many of each kind in a pack of n at this threat: the toughest kind takes its share first
-function wolfMix(n, th) {
-  const out = WOLF_KINDS.map(() => 0); let left = n;
-  for (let k = WOLF_KINDS.length - 1; k > 0; k--) {
-    const share = Math.max(0, Math.min(1, (th - THREAT[WOLF_KINDS[k].at]) / THREAT.RAMP));
-    out[k] = Math.min(left, Math.round(n * share)); left -= out[k];
-  }
+// ENEMY LEVELS (the owner's rule): an enemy comes in levels told apart by colour, brown, then gray, then white, and
+// each level is KIND_X (50%) stronger than the one before in health and damage: x1, x1.5, x2.25. (Wolves were x1.75 /
+// x1.4 and x3 / x2 before.) Speed and the one attack rate don't change. Levels come in with threat the way tree kinds
+// do: a level starts at its THREAT knob (GRAY, WHITE) and takes a growing share over the next RAMP points, the
+// toughest first, while the count goes on rising too. KIND_AT[k] names level k's knob.
+const KIND_X = 1.5, KIND_AT = [null, 'GRAY', 'WHITE'], kindX = k => Math.pow(KIND_X, k);
+// the share of each level at this threat, weakest first (they add up to 1)
+function kindShares(th) {
+  const out = KIND_AT.map(() => 0); let left = 1;
+  for (let k = KIND_AT.length - 1; k > 0; k--) { out[k] = Math.min(left, Math.max(0, Math.min(1, (th - THREAT[KIND_AT[k]]) / THREAT.RAMP))); left -= out[k]; }
   out[0] = left;
   return out;
 }
+// Kinds of wolf, weakest first. Each has fixed stats (kindX of WOLF_HP / WOLF_DMG) and its own coat and size,
+// so you can tell what you're up against.
+const WOLF_KINDS = [
+  { nm: 'Brown wolf', sc: 1,    dark: '#4a3423', mid: '#6b4a30', coat: '#8c6239', tip: '#e0cfb4', hurt: '#f0dcc0' },
+  { nm: 'Gray wolf',  sc: 1.12, dark: '#4b4e57', mid: '#5d616b', coat: '#7a7e88', tip: '#d8dae0', hurt: '#e8e0d0' },
+  { nm: 'White wolf', sc: 1.25, dark: '#aab1be', mid: '#cdd3dc', coat: '#f1f4f8', tip: '#ffffff', hurt: '#ffb3a6' },
+].map((w, k) => ({ ...w, hp: kindX(k), dmg: kindX(k) }));
+// how many of each kind in a pack of n at this threat: the toughest kind takes its share first
+function wolfMix(n, th) {
+  const sh = kindShares(th), out = sh.map(() => 0); let left = n;
+  for (let k = sh.length - 1; k > 0; k--) { out[k] = Math.min(left, Math.round(n * sh[k])); left -= out[k]; }
+  out[0] = left;
+  return out;
+}
+// Kinds of eagle, the same three levels: a brown eagle (white head), a gray one and a white one, each bigger. An
+// eagle is alone, so its territory has one kind for good: eagleTerritory picks it from the land's threat there.
+const EAGLE_KINDS = [
+  { nm: 'Brown eagle', sc: 1,    body: '#5a3b1f', wing: '#3a2410', head: '#f7f4ea', tail: '#f2eee0', hurt: '#e8e0d0' },
+  { nm: 'Gray eagle',  sc: 1.15, body: '#6a6f7a', wing: '#3d414a', head: '#c9ccd4', tail: '#9a9eaa', hurt: '#f0e8d8' },
+  { nm: 'White eagle', sc: 1.3,  body: '#eef1f6', wing: '#8f97a6', head: '#ffffff', tail: '#dfe4ec', hurt: '#ffb3a6' },
+].map((e, k) => ({ ...e, hp: kindX(k), dmg: kindX(k) }));
 const wasps = [];
 const nestPopped = new Set();
 let hurtT = -9, invulnUntil = 0;
@@ -2304,7 +2321,10 @@ function eagleTerritory(kx, ky) {
   if (d < PEACE_EAGLE) return null;
   const chance = Math.min(0.6, 0.2 + (d - PEACE_EAGLE) / 150 * 0.4);
   if (hash(kx, ky, 70) > chance) return null;
-  return { key: kx + ',' + ky, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+  // its level, fixed for this territory: a roll against the levels' shares at the land's threat here
+  const sh = kindShares(landThreat(cx, cy)), roll = hash(kx, ky, 73);
+  const k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
+  return { key: kx + ',' + ky, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, k };
 }
 let eagleScanT = 0;
 function updateEagles(dt) {
@@ -2318,9 +2338,9 @@ function updateEagles(dt) {
       if (!t || eagles.some(e => e.key === t.key)) continue;
       if (deadEagles.has(t.key) && now - deadEagles.get(t.key) < EAGLE_RESPAWN) continue;
       if (damWithin(t.x, t.y, 260)) continue; // dams scare them off
-      const a = Math.random() * 7;
-      eagles.push({ key: t.key, hx: t.x, hy: t.y, x: t.x + Math.cos(a) * 150, y: t.y + Math.sin(a) * 150, ang: a, a: 0, alt: 1,
-        st: 'circle', target: null, cd: 0, hp: EAGLE_HP, mhp: EAGLE_HP, hurt: 0, t: 0, vx: 0, vy: 0, flap: Math.random() * 7 });
+      const a = Math.random() * 7, ehp = Math.round(EAGLE_HP * EAGLE_KINDS[t.k].hp);
+      eagles.push({ k: t.k, key: t.key, hx: t.x, hy: t.y, x: t.x + Math.cos(a) * 150, y: t.y + Math.sin(a) * 150, ang: a, a: 0, alt: 1,
+        st: 'circle', target: null, cd: 0, hp: ehp, mhp: ehp, hurt: 0, t: 0, vx: 0, vy: 0, flap: Math.random() * 7 });
     }
     for (let i = eagles.length - 1; i >= 0; i--) if (Math.hypot(eagles[i].hx - player.x, eagles[i].hy - player.y) > 2600) eagles.splice(i, 1);
   }
@@ -2349,7 +2369,7 @@ function updateEagles(dt) {
       gx = T.x; gy = T.y; sp = 430;
       e.alt = Math.min(1, d / 140);
       if (d < 24) {
-        hurtBeaver(T, EAGLE_DMG);
+        hurtBeaver(T, Math.round(EAGLE_DMG * EAGLE_KINDS[e.k || 0].dmg));
         shake = Math.max(shake, 6);
         e.st = 'perch'; e.t = 0; e.vx *= 0.1; e.vy *= 0.1; // lands on its prey for a moment
       } else if (e.t > 1.4) { e.st = 'climb'; e.t = 0; }
@@ -4123,33 +4143,33 @@ function drawWolfEyes(w, alpha) {
 }
 
 function drawEagle(e) {
-  const lift = e.alt * 70, sc = 0.9 + e.alt * 0.3;
+  const K = EAGLE_KINDS[e.k || 0], lift = e.alt * 70, sc = (0.9 + e.alt * 0.3) * K.sc;
   ctx.save();
   ctx.translate(e.x, e.y - lift);
   ctx.rotate(e.a); ctx.scale(sc, sc);
   // wings: wide and slow when soaring, flapping when hunting, tucked in a dive
   const tuck = e.st === 'dive' ? 0.45 : 1;
   const flap = e.st === 'circle' ? Math.sin(e.flap * 1.5) * 0.12 : Math.sin(e.flap * 11) * 0.35;
-  const body = e.hurt > 0 ? '#e8e0d0' : '#5a3b1f', span = 34 * tuck;
+  const body = e.hurt > 0 ? K.hurt : K.body, span = 34 * tuck;
   for (const side of [-1, 1]) {
     const tip = side * span * (1 - flap), rear = side * span * 0.95 * (1 - flap); // the wing's leading and trailing tips
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-2, tip); ctx.lineTo(-12, rear); ctx.lineTo(-10, side * 6); ctx.closePath(); ctx.fill();
     // dark flight feathers
-    ctx.fillStyle = '#3a2410';
+    ctx.fillStyle = K.wing;
     ctx.beginPath(); ctx.moveTo(-2, tip); ctx.lineTo(-12, rear); ctx.lineTo(-8, side * span * 0.6 * (1 - flap)); ctx.closePath(); ctx.fill();
   }
   // tail
-  ctx.fillStyle = '#f2eee0';
+  ctx.fillStyle = K.tail;
   ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-24, -7); ctx.lineTo(-24, 7); ctx.closePath(); ctx.fill();
   // body
   ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(-2, 0, 13, 6.5, 0, 0, 7); ctx.fill();
-  // white head + hooked yellow beak
-  ctx.fillStyle = '#f7f4ea'; ctx.beginPath(); ctx.arc(11, 0, 5.5, 0, 7); ctx.fill();
+  // head + hooked yellow beak
+  ctx.fillStyle = K.head; ctx.beginPath(); ctx.arc(11, 0, 5.5, 0, 7); ctx.fill();
   ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.moveTo(15, -2.5); ctx.lineTo(22, 0.5); ctx.lineTo(15, 2.5); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(13, -2.2, 1.1, 0, 7); ctx.arc(13, 2.2, 1.1, 0, 7); ctx.fill();
   ctx.restore();
-  foeBar(e, e.y - lift - 38, 36, 4, '#ffb347');
+  foeBar(e, e.y - lift - 38 * K.sc, 36, 4, '#ffb347');
 }
 
 function drawWasp(w) {
@@ -5122,7 +5142,7 @@ window.__beaver = {
   // day and night
   DAY_LEN, NIGHT_LEN, CYCLE, sleepNight,
   // enemies
-  wolves, WOLF_KINDS, wolfMix, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
+  wolves, WOLF_KINDS, wolfMix, kindShares, KIND_X, EAGLE_KINDS, EAGLE_HP, EAGLE_DMG, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
   hunters, camps, shots, huntCamp, hitHunter, fireMusket, campOver, campDebt: () => campDebt, foundCamp, razeCamp,
   // stranded beavers
   startRescue, endRescue, get rescue() { return rescue; }, RESCUE_EVERY, RESCUE_AGGRO,

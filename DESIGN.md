@@ -167,7 +167,7 @@ Many species. Each has a damage type, belongs to a category with a weakness, and
 | Species | Type | Variants |
 |---|---|---|
 | Wolves | melee | brown, gray, white |
-| Eagles | melee | brown, bald |
+| Eagles | melee | brown, gray, white (the owner's, 2026-12-15; it was brown, bald) |
 | Bears | melee | brown, white |
 | Squirrels | ranged | brown, black, red |
 | Hunters | ranged | bow hunters, musket hunters, machine-gun soldiers |
@@ -211,7 +211,7 @@ In metres (a cell is 3 m), threat 1 / 2 / 3 / 5 / 8 / 12 is at 200 / 380 / 600 /
 **Threat never changes what one enemy can do.** A brown wolf has the same health and bite wherever it is met, so a player is never killed by something that looks like what they just beat. Threat does two things only:
 
 - **More**: pack and horde sizes follow the curve smoothly.
-- **Tougher kinds that look different**: past a milestone a new variant starts to appear and gradually takes over (brown wolves 150 HP / 20 a bite, gray 263 / 28, white 450 / 40, each bigger than the last). Variants have fixed stats of their own. Milestones come farther apart the farther out you are, because the curve flattens.
+- **Tougher kinds that look different**: past a milestone a new variant starts to appear and gradually takes over (brown wolves 150 HP / 20 a bite, gray 225 / 30, white 338 / 45, each bigger than the last; eagles 300 / 80, 450 / 120, 675 / 180). **Each level is 50% stronger than the one before in health and damage** (the owner's rule for every enemy), and the levels share their colours across species: brown, gray, white. Variants have fixed stats of their own. Milestones come farther apart the farther out you are, because the curve flattens.
 - **Biome picks the species, threat picks the strength.**
 - Start shallow: too easy is better than too hard, and the knobs are there to be turned.
 - To try other values without touching the code, put them in the address: `?span=50&curve=0.7&wolf=1&zombie=2&gray=2&white=5&ramp=3`. They last until the page is opened without them. The top right of the screen always shows the distance from the start in metres (a cell is 3 m) and the threat there.
@@ -263,7 +263,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Watch towers | Not built. | All of it. |
 | Building upgrades | Dams only. | Canals, nurseries, towers. |
 | Species with type, weakness, variants | Wolves, eagles, hunters (muskets), zombies, wasps, and four storm beasts (wolverines, bears, gators, raccoons). One variant each, no types or weaknesses. No squirrels. | The whole system. Zombies, wasps, wolverines and gators aren't on the vision's list (it is incomplete). |
-| Enemies scale with distance | Built: the threat curve sizes wolf packs, zombie hordes and storm packs, and brings in gray and white wolves. Nothing reads family size. | Only wolves have variants. Eagles and hunters don't get tougher with distance yet (they do get more common). Trees follow the threat curve; cliffs still have their own distance rule. |
+| Enemies scale with distance | Built: the threat curve sizes wolf packs, zombie hordes and storm packs, and brings in gray and white wolves and eagles. Nothing reads family size. | Only wolves and eagles have variants. Zombies and hunters don't get tougher with distance yet. Trees follow the threat curve; cliffs still have their own distance rule. |
 | Fog of war | None. The map shows everything. | All of it. |
 | Dying costs the player | Fainting sends the player to the nearest dam at full health and costs nothing. | The cost. |
 | Areas of interest to walk toward | None. The old treasure chests and gear were removed. | Deliberately later. |
