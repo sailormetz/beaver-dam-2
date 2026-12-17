@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797536390;
+const BUILD = 1797538547;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1030,9 +1030,35 @@ function planted(e, d) {
   return e.planted;
 }
 // The ring round one foe: room for RING_FIT warriors of that size shoulder to shoulder (7 kits, 5 teens, 4 adults).
-// One that finds the ring full waits a row back (RING_WAIT) instead of pushing in: pushing in shoved its neighbours
-// into the foe and slid the whole fight about (measured: with 10 kit warriors on a moose, 19px a second).
+// assignFighters sends no more than that at one foe; one left over waits a row back (RING_WAIT) instead of pushing
+// in: pushing in shoved its neighbours into the foe and slid the whole fight about (10 kit warriors on a moose, 19px
+// a second).
 const RING_FIT = g => Math.max(2, Math.floor(2 * Math.PI * (MELEE_STOP - 3) / g)), RING_WAIT = 30;
+// Where a warrior walking in goes: the free place on the ring (MELEE_STOP round the foe) nearest the side it comes
+// from, between the warriors already standing there. They used to walk at the foe's middle, so those coming from
+// one side stood behind the first few and pushed, and never went round to the open side (in a forest, with
+// warriors all coming one way, the whole fight was shoved along). null: no warrior there yet (walk straight in);
+// false: no room left (wait with the reserves). A place is free when no warrior standing in reach and no other melee
+// foe is on it (a pack stands close, so much of one wolf's ring lies inside its neighbours'), and it isn't in a cliff;
+// RING_TRY places round the ring are tried, nearest b's side first.
+const RING_TRY = 24;
+function ringSpot(b, foe) {
+  const R = MELEE_STOP, gap = ageGap(WAR_GAP, b, b) * 0.9, N = RING_TRY;
+  const mates = [], others = [];
+  for (const o of buddies) if (o !== b && o.job === 'warrior' && o.foe === foe && o.inReach) mates.push(o);
+  if (!mates.length) return null;
+  for (const l of MELEE_FOES) for (const o of l) if (o !== foe && FOE_UP(o) && Math.hypot(o.x - foe.x, o.y - foe.y) < R + CROSS_GAP + 4) others.push(o);
+  const a0 = Math.atan2(b.y - foe.y, b.x - foe.x);
+  let best = null, bd = Infinity;
+  for (let i = 0; i < N; i++) {
+    const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI * 2 / N), d = Math.ceil(i / 2); // nearest the side it comes from first
+    if (d >= bd) break;
+    const x = foe.x + Math.cos(a) * R, y = foe.y + Math.sin(a) * R;
+    if (mates.some(o => Math.hypot(o.x - x, o.y - y) < gap) || others.some(o => Math.hypot(o.x - x, o.y - y) < CROSS_GAP + 4) || isCliff(Math.floor(x / CELL), Math.floor(y / CELL))) continue;
+    best = [x, y]; bd = d;
+  }
+  return best || false;
+}
 // Bodies in a melee never stand on top of each other (the owner: fights were "a jumbled mess of stacked bodies").
 // It is the archers' rule, shared: apartStep gives the step that moves `e` away from every other body in `list`
 // nearer than gapOf(o) px, harder the nearer, up to APART_PUSH px/s, plus at once whatever a pair is short of
@@ -1068,6 +1094,43 @@ function foeApart(e, list, gap, dt, rad, ok) {
   if (!e.target) return;
   const st = apartStep(e, list, () => gap, dt, ok), cr = apartStep(e, buddies, () => CROSS_GAP, dt); // its own kind, then the beavers
   if (st || cr) moveCollide(e, e.x + (st ? st[0] : 0) + (cr ? cr[0] : 0), e.y + (st ? st[1] : 0) + (cr ? cr[1] : 0), rad);
+}
+// ONE STEP FOR EVERY MELEE FOE (wolves, snakes, biome animals, zombies; they each had their own copy, and fixes had
+// to be made four times). The caller decides whom it is after (e.target) or, with nobody, where it is going
+// (tx, ty) at what speed (sp). With a target it walks at it, stands planted once in reach and bites (C.bite) every
+// time its bite is ready; it keeps a little apart from its own kind (a capped nudge on its velocity, C.push), moves
+// (slower in water, C.wade), steps off its own kind and off beavers (foeApart), stays out of dams' rings and faces
+// its prey. C: { list, gap, rad, pad, push, acc (how fast it changes speed), wade, turn (0: face its way at once),
+// stride, ok(o) (others of its kind that count, and whether it counts itself), wob(e) (a lurch, radians), bite(e, t) }.
+function meleeStep(e, dt, C, tx, ty, sp) {
+  const t = C.ok && !C.ok(e) ? null : e.target; // (a leaving wolf is after nobody)
+  if (t) {
+    tx = t.x; ty = t.y;
+    const d = Math.hypot(tx - e.x, ty - e.y);
+    if (planted(e, d)) sp = 0;
+    if (d < MELEE && e.biteCd <= 0) C.bite(e, t);
+  }
+  let nx = 0, ny = 0;
+  for (const o of C.list) {
+    if (o === e || (C.ok && !C.ok(o))) continue;
+    const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy);
+    if (d > 0 && d < C.gap) { nx += dx / d * (1 - d / C.gap); ny += dy / d * (1 - d / C.gap); }
+  }
+  const nl = Math.hypot(nx, ny); if (nl > 1) { nx /= nl; ny /= nl; }
+  const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy) || 1;
+  let ux = dx / d, uy = dy / d;
+  if (C.wob) { const w = C.wob(e), c = Math.cos(w), sn = Math.sin(w); [ux, uy] = [ux * c - uy * sn, ux * sn + uy * c]; }
+  const k = Math.min(1, dt * C.acc);
+  e.vx += (ux * sp + nx * C.push - e.vx) * k;
+  e.vy += (uy * sp + ny * C.push - e.vy) * k;
+  const wade = C.wade !== 1 && inWaterAt(e.x, e.y) ? C.wade : 1;
+  moveCollide(e, e.x + e.vx * wade * dt, e.y + e.vy * wade * dt, C.rad);
+  const me = !C.ok || C.ok(e); // (a leaving wolf doesn't keep apart or out of the rings)
+  if (me) { foeApart(e, C.list, C.gap, dt, C.rad, C.ok); pushOutOfZones(e, C.pad); }
+  const v = Math.hypot(e.vx, e.vy);
+  e.moving = v > 8;
+  if (facePrey(e, dt)) { if (v > 25) e.walk += dt * v * C.stride; }
+  else if (v > 8) { const a = Math.atan2(e.vy, e.vx); e.a = C.turn ? e.a + angTo(e.a, a) * Math.min(1, dt * C.turn) : a; e.walk += dt * v * C.stride; }
 }
 const CLIFF_HP = 1000;                                       // a low cliff block's HP (only a demolition beaver's dynamite takes it off)
 const cliffHp = (cx, cy) => CLIFF_HP * 2 ** Math.max(0, cliffLv(cx, cy)); // each height level doubles it: 1,000, 2,000, 4,000 (the owner's; 100, 200, 400 before)
@@ -3211,6 +3274,8 @@ const SNAKE_KINDS = [
   { nm: 'Red snake',   sc: 1.2, body: '#c0392b', belly: '#f4c06a', dark: '#6e1a12', hurt: '#ffe0b0' },
 ].map((s, k) => ({ ...s, hp: kindX(k), dmg: kindX(k) }));
 const snakes = [];
+const SNAKE_STEP = { list: snakes, gap: SNAKE_GAP, rad: 10, pad: 12, push: 30, acc: 6, wade: 1, turn: 10, stride: 0.06,
+  bite: (s, t) => { s.biteCd = SNAKE_BITE_CD; s.bite = 1; s.a = Math.atan2(t.y - s.y, t.x - s.x); hurtBeaver(t, SNAKE_DMG * SNAKE_KINDS[s.k].dmg, s); } };
 const snakeDen = (kx, ky) => homeSite('snake', kx, ky, (cx, cy) => !isCliff(cx, cy) && !isWater(cx, cy));
 let snakeScanT = 0;
 function updateSnakes(dt) {
@@ -3237,34 +3302,9 @@ function updateSnakes(dt) {
     const D = s.den;
     if (s.target && (!targets.includes(s.target) || Math.hypot(s.target.x - D.x, s.target.y - D.y) > SNAKE_LEASH)) s.target = null;
     if (!s.target) s.target = nearestTarget(targets, s.x, s.y, SNAKE_AGGRO, t => Math.hypot(t.x - D.x, t.y - D.y) < SNAKE_LEASH);
-    let tx, ty, sp = SNAKE_SPEED;
-    if (s.target) {
-      tx = s.target.x; ty = s.target.y;
-      const d = Math.hypot(tx - s.x, ty - s.y);
-      if (planted(s, d)) sp = 0;
-      if (d < MELEE && s.biteCd <= 0) {
-        s.biteCd = SNAKE_BITE_CD; s.bite = 1; s.a = Math.atan2(ty - s.y, tx - s.x);
-        hurtBeaver(s.target, SNAKE_DMG * SNAKE_KINDS[s.k].dmg, s);
-      }
-    } else { // home: lie coiled round the den
-      tx = D.x + Math.cos(s.ph) * 26; ty = D.y + Math.sin(s.ph) * 20;
-      sp = Math.hypot(tx - s.x, ty - s.y) > 6 ? SNAKE_SPEED * 0.5 : 0;
-    }
-    let nx = 0, ny = 0; // keep a little apart (a capped nudge, as wolves do)
-    for (const o of snakes) {
-      if (o === s) continue;
-      const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 26) { nx += dx / d * (1 - d / 26); ny += dy / d * (1 - d / 26); }
-    }
-    const nl = Math.hypot(nx, ny); if (nl > 1) { nx /= nl; ny /= nl; }
-    const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
-    s.vx += (dx / d * sp + nx * 30 - s.vx) * Math.min(1, dt * 6);
-    s.vy += (dy / d * sp + ny * 30 - s.vy) * Math.min(1, dt * 6);
-    moveCollide(s, s.x + s.vx * dt, s.y + s.vy * dt, 10);
-    foeApart(s, snakes, SNAKE_GAP, dt, 10);
-    pushOutOfZones(s, 12);
-    const v = Math.hypot(s.vx, s.vy);
-    if (facePrey(s, dt)) { if (v > 25) s.walk += dt * v * 0.06; } else if (v > 8) { s.a += angTo(s.a, Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 10); s.walk += dt * v * 0.06; }
+    // with a target meleeStep goes after it; with none it lies coiled round the den
+    const tx = D.x + Math.cos(s.ph) * 26, ty = D.y + Math.sin(s.ph) * 20;
+    meleeStep(s, dt, SNAKE_STEP, tx, ty, s.target ? SNAKE_SPEED : Math.hypot(tx - s.x, ty - s.y) > 6 ? SNAKE_SPEED * 0.5 : 0);
   }
 }
 function hitSnake(s, amt) {
@@ -3354,37 +3394,16 @@ function updateWilds(dt) {
     w.biteCd -= dt; w.bite = Math.max(0, w.bite - dt * 4); w.hurt = Math.max(0, w.hurt - dt);
     if (w.target && (!targets.includes(w.target) || Math.hypot(w.target.x - H.x, w.target.y - H.y) > S.leash)) w.target = null;
     if (!w.target) w.target = nearestTarget(targets, w.x, w.y, S.aggro, t => Math.hypot(t.x - H.x, t.y - H.y) < S.leash);
-    let tx, ty, sp = S.speed * (inWaterAt(w.x, w.y) ? WOLF_WADE : 1);
-    if (w.target) {
-      tx = w.target.x; ty = w.target.y;
-      const d = Math.hypot(tx - w.x, ty - w.y);
-      if (planted(w, d)) sp = 0;
-      if (d < MELEE && w.biteCd <= 0) {
-        w.biteCd = ATK_CD; w.bite = 1; w.a = Math.atan2(ty - w.y, tx - w.x);
-        hurtBeaver(w.target, S.dmg * S.kinds[w.k].dmg, w);
-      }
-    } else { // at home: amble from spot to spot around it
+    let tx = w.x, ty = w.y, sp = S.speed;
+    if (!w.target) { // at home: amble from spot to spot around it
       w.roamT -= dt;
       if (w.roamT <= 0) { w.roamT = 5 + Math.random() * 7; w.ph += 1.5 + Math.random() * 3; w.pr = S.roam * (0.4 + Math.random() * 0.8); }
       tx = H.x + Math.cos(w.ph) * w.pr; ty = H.y + Math.sin(w.ph) * w.pr * 0.8;
       const d = Math.hypot(tx - w.x, ty - w.y);
       sp = d > 90 ? sp * 0.7 : d > 6 ? Math.min(sp, 45) : 0;
     }
-    let nx = 0, ny = 0; // keep a little apart (a capped nudge, as wolves do)
-    for (const o of wilds) {
-      if (o === w) continue;
-      const dx = w.x - o.x, dy = w.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < S.gap) { nx += dx / d * (1 - d / S.gap); ny += dy / d * (1 - d / S.gap); }
-    }
-    const nl = Math.hypot(nx, ny); if (nl > 1) { nx /= nl; ny /= nl; }
-    const dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy) || 1;
-    w.vx += (dx / d * sp + nx * 30 - w.vx) * Math.min(1, dt * 6);
-    w.vy += (dy / d * sp + ny * 30 - w.vy) * Math.min(1, dt * 6);
-    moveCollide(w, w.x + w.vx * dt, w.y + w.vy * dt, S.rad);
-    foeApart(w, wilds, S.gap, dt, S.rad);
-    pushOutOfZones(w, S.rad + 2);
-    const v = Math.hypot(w.vx, w.vy);
-    if (facePrey(w, dt)) { if (v > 25) w.walk += dt * v * 0.07; } else if (v > 8) { w.a += angTo(w.a, Math.atan2(w.vy, w.vx)) * Math.min(1, dt * 8); w.walk += dt * v * 0.07; }
+    meleeStep(w, dt, S.step || (S.step = { list: wilds, gap: S.gap, rad: S.rad, pad: S.rad + 2, push: 30, acc: 6, wade: WOLF_WADE, turn: 8, stride: 0.07,
+      bite: (e, t) => { e.biteCd = ATK_CD; e.bite = 1; e.a = Math.atan2(t.y - e.y, t.x - e.x); hurtBeaver(t, S.dmg * S.kinds[e.k].dmg, e); } }), tx, ty, sp);
   }
 }
 function hitWild(w, amt) {
@@ -3702,15 +3721,15 @@ const ESCORT_BACK = 60, ESCORT_GAP = 32; // fighters with nothing to fight: firs
 // How far past the edge of the screen a warrior will follow a foe (the owner's number). Archers stand and shoot,
 // so they have no such limit.
 const CHASE_OFF = 150;
-// The foe a fighter goes for, and what kind it is. swat: wasps count too, when there's nothing bigger.
-function pickFoe(b, swat) {
+// ---------- who fights what ----------
+// Every enemy a fighter b could go for, shown to see(foe, kind, how far).
+function foeScan(b, see) {
   const war = b.job === 'warrior', dist = f => Math.hypot(f.x - b.x, f.y - b.y);
   // a warrior doesn't chase past CHASE_OFF px beyond the edge of the screen: it lets that foe go and comes back
   const cw = VW() / 2 + CHASE_OFF, ch = VH() / 2 + CHASE_OFF, far = f => war && (Math.abs(f.x - player.x) > cw || Math.abs(f.y - player.y) > ch);
-  // Every foe b could go for, shown to see(foe, kind, rank, how far), in three ranks:
-  //  0. wolves, snakes, zombies and storm foes (a gator only once it surfaces) within 520px, if within 300px of b or 600px of you
-  //  1. hunters within 460px, once they're after someone or when they're within 260px
-  //  2. eagles within 380px that have left their circle. A spear can't reach an eagle up high, so a warrior leaves it
+  //  - wolves, snakes, zombies and storm foes (a gator only once it surfaces) within 520px, if within 300px of b or 600px of you
+  //  - hunters within 460px, once they're after someone or when they're within 260px
+  //  - eagles within 380px that have left their circle. A spear can't reach an eagle up high, so a warrior leaves it
   //     alone until it swoops; archers shoot it at any height.
   // AN ARCHER SPOTS FROM RANGE (the owner: they ran at things instead of shooting from where they stood). It shoots
   // anything inside its range, and only walks toward a foe that is already on somebody (within ARCHER_HELP px of
@@ -3718,38 +3737,82 @@ function pickFoe(b, swat) {
   // and one minding its own business out of range (a coiled snake, a hunter on watch, a guard wolf) it leaves alone.
   const arch = b.job === 'archer';
   const idleFar = (f, d) => arch && d > BOW_RANGE + 12 && !(hunters.includes(f) ? shooting(f) : f.target && Math.hypot(f.target.x - f.x, f.target.y - f.y) < ARCHER_HELP);
-  const scan = see => {
-    const ground = (f, kind) => { if (far(f) || idleFar(f, dist(f))) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, 0, d); };
-    for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
-    for (const n of snakes) ground(n, 'snake');
-    for (const n of wilds) ground(n, 'wild');
-    for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
-    for (const e of beasts) if (!e.leaving && !lurking(e)) ground(e, 'beast');
-    for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260) && !idleFar(h, d)) see(h, 'hunter', 1, d); }
-    for (const e of eagles) { if (e.st === 'circle' || (war && e.alt >= 0.5) || far(e)) continue; const d = dist(e); if (d < 380) see(e, 'eagle', 2, d); }
-  };
-  let foe = null, kind = 'wolf', best = Infinity, rank = 3;
-  // DEFENSIVE STANCE: take the aggro (the owner's rule). A fighter first goes for the nearest enemy, of any rank, that
-  // isn't on a fighter (it has locked onto a worker, the player, or nobody yet) and that no other fighter is already
-  // running at, and hits it, which pulls it onto the fighter (the aggro rule in hitFoe). With none of those left it
-  // picks as it does in the natural stance. Same reach as the natural stance; nobody runs faster for it.
-  if (state.stance === 'defensive') {
-    const loose = f => !(f.target && f.target !== player && isFighter(f.target)) && !buddies.some(o => o !== b && o.foe === f && isFighter(o));
-    scan((f, k, r, d) => { if (d < best && loose(f)) { best = d; foe = f; kind = k; } });
-    if (foe) return [foe, kind];
+  const ground = (f, kind) => { if (far(f) || idleFar(f, dist(f))) return; const d = dist(f); if (d < 520 && (d < 300 || Math.hypot(f.x - player.x, f.y - player.y) < 600)) see(f, kind, d); };
+  for (const w of wolves) if (!w.leaving) ground(w, 'wolf');
+  for (const n of snakes) ground(n, 'snake');
+  for (const n of wilds) ground(n, 'wild');
+  for (const z of zombies) if (z.rise >= 1) ground(z, 'zombie');
+  for (const e of beasts) if (!e.leaving && !lurking(e)) ground(e, 'beast');
+  for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260) && !idleFar(h, d)) see(h, 'hunter', d); }
+  for (const e of eagles) { if (e.st === 'circle' || (war && e.alt >= 0.5) || far(e)) continue; const d = dist(e); if (d < 380) see(e, 'eagle', d); }
+}
+// ONE PASS HANDS OUT EVERY FIGHTER'S ENEMY, once a frame (the owner's: fighters in every stance go first for enemies
+// attacking lesser beavers; it used to be each fighter on its own going for the nearest, with a separate "take the
+// aggro" rule in Defensive only, so twelve warriors could all pick one wolf while another ate a logger). For a
+// warrior, an enemy is COVERED when it is already on a warrior or another warrior has been sent at it this frame;
+// for an archer, unless it is on a worker, a demolition beaver or you. Covered ones come after every uncovered one, and
+// within each the nearest comes first (FOE_STICK px of favour for the one it had last frame, so nobody flips between
+// two at the same distance). So a warrior goes first for an enemy on an archer, a worker or you, or one nobody has
+// yet; an archer for one on a worker or you, else the nearest. (Archers were first given the warriors' rule, and lost
+// more: sent one to each loose enemy they spread their fire, and they turned from a wolf biting the archer beside
+// them to a loose one.) The best pair in the whole family is settled first,
+// then the next, and so on. A warrior standing in reach of its enemy keeps it (it is fighting). Only RING_FIT
+// warriors are sent at one enemy; one left over when every ring it could join is full waits a row back from the
+// nearest (b.reserve) and gets the next free place. Wasps only for a fighter with nothing bigger. Retreat: nobody.
+const FOE_STICK = 60;
+function assignFighters() {
+  const F = [];
+  for (const b of buddies) if (isFighter(b)) {
+    b.lastFoe = b.foe; b.foe = null; b.foeKind = null; b.reserve = false;
+    if (!noFight() && !b.down && !napDam) F.push(b);
   }
-  // otherwise the nearest of the first rank that has anyone in it
-  scan((f, k, r, d) => { if (r < rank || (r === rank && d < best)) { rank = r; best = d; foe = f; kind = k; } });
-  if (!foe && swat) { // wasps, when there's nothing bigger. An archer skips one that already has a shot on its way, so a volley isn't spent on a single wasp
-    best = 240;
+  if (!F.length) return;
+  const claims = new Map(); // foe → { r: the highest aggro rank sent at it, war: warriors sent }
+  const claim = (b, f) => { const c = claims.get(f) || { r: -1, war: 0 }; c.r = Math.max(c.r, aggroRank(b)); if (b.job === 'warrior') c.war++; claims.set(f, c); };
+  const room = (b, f) => b.job !== 'warrior' || ((claims.get(f) || {}).war || 0) < RING_FIT(ageGap(WAR_GAP, b, b));
+  let left = [];
+  for (const b of F) {
+    const opts = [];
+    foeScan(b, (f, kind, d) => opts.push({ f, kind, d }));
+    b.opts = opts;
+    const keep = b.job === 'warrior' && b.inReach && opts.find(o => o.f === b.lastFoe);
+    if (keep) { b.foe = keep.f; b.foeKind = keep.kind; claim(b, keep.f); }
+    else if (opts.length) left.push(b);
+  }
+  while (left.length) {
+    let bb = null, bo = null, bs = Infinity;
+    for (const b of left) {
+      const r = aggroRank(b);
+      for (const o of b.opts) {
+        if (!room(b, o.f)) continue;
+        const c = claims.get(o.f), tr = o.f.target === player ? 3 : aggroRank(o.f.target); // (you don't count: see above)
+        const covered = r > 1 ? tr >= r || (c && c.r >= r) : tr !== 0; // (an archer: only an enemy on a worker or you comes first)
+        const sc = (covered ? 1e4 : 0) + o.d - (o.f === b.lastFoe ? FOE_STICK : 0);
+        if (sc < bs) { bs = sc; bb = b; bo = o; }
+      }
+    }
+    if (!bb) break;
+    bb.foe = bo.f; bb.foeKind = bo.kind; claim(bb, bo.f);
+    left.splice(left.indexOf(bb), 1);
+  }
+  for (const b of left) { // every ring it could join is full: wait by the nearest
+    let o = b.opts[0];
+    for (const p of b.opts) if (p.d < o.d) o = p;
+    b.foe = o.f; b.foeKind = o.kind; b.reserve = true;
+  }
+  for (const b of F) { // wasps, for a fighter with nothing bigger. An archer skips one that already has a shot on its way
+    if (b.foe) continue;
+    const war = b.job === 'warrior', cw = VW() / 2 + CHASE_OFF, ch = VH() / 2 + CHASE_OFF;
+    let best = 240;
     for (const w of wasps) {
-      if ((arch && arrows.some(s => s.foe === w)) || far(w)) continue;
-      const d = dist(w);
-      if (d < best) { best = d; foe = w; kind = 'wasp'; }
+      if ((!war && arrows.some(a => a.foe === w)) || (war && (Math.abs(w.x - player.x) > cw || Math.abs(w.y - player.y) > ch))) continue;
+      const d = Math.hypot(w.x - b.x, w.y - b.y);
+      if (d < best) { best = d; b.foe = w; b.foeKind = 'wasp'; }
     }
   }
-  return [foe, kind];
 }
+// what assignFighters handed b this frame (kept for the debug hook and older tests)
+const pickFoe = b => [b.foe, b.foeKind];
 // A fighter's place when there's nothing to fight: ranks stacked straight behind you (opposite the workers' fan),
 // a few abreast. Warriors take the front ranks, archers the ranks behind them and demolition beavers the last; within
 // each, kits stand in front, then teens, then adults, and the ranks open up to fit the biggest beaver in them.
@@ -3826,11 +3889,12 @@ function holdRank(b, dt, far) {
 // a fighter or demolition beaver that has been left far behind turns up beside you
 function rejoin(b) { b.x = player.x + (Math.random() - .5) * 160; b.y = player.y + (Math.random() - .5) * 160; }
 function warriorAI(b, dt) {
-  const [foe, kind] = noFight() ? [null] : pickFoe(b, true);
+  if (b.foe && !foeAlive(b.foe)) b.foe = null; // (killed earlier this frame)
+  const foe = b.foe, kind = b.foeKind; // (handed out by assignFighters)
   const wasp = kind === 'wasp', far = Math.hypot(b.x - player.x, b.y - player.y) > 350 ? 1.6 : 1;
   b.following = !foe;
-  b.foe = wasp ? null : foe; b.fighting = !!b.foe;
-  if (b.ring && b.ring !== b.foe) b.ring = null;
+  b.fighting = !!foe && !wasp;
+  if (b.inFoe !== foe) { b.inFoe = foe; b.inReach = false; }
   // (warriors used to run to guard whoever a high eagle was hunting; it looked like running away from the eagle, and
   // the owner had it removed: they hold their ranks until it swoops)
   if (!foe) holdRank(b, dt, far);
@@ -3838,20 +3902,13 @@ function warriorAI(b, dt) {
     const fd = Math.hypot(foe.x - b.x, foe.y - b.y);
     if (wasp) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, 30);
     else {
-      // a place in the ring round it, if there is room; else wait a row back until one frees up
-      const gap = ageGap(WAR_GAP, b, b);
-      if (b.ring !== foe) {
-        b.ring = null; b.inReach = false;
-        if (fd < MELEE_STOP + gap + RING_WAIT + 10) {
-          let n = 0;
-          for (const o of buddies) if (o !== b && o.ring === foe && o.job === 'warrior') n++;
-          if (n < RING_FIT(gap)) b.ring = foe;
-        }
-      }
-      if (b.ring === foe) { // in the ring: walk in, then stand until the foe is out of reach
-        if (fd <= MELEE_STOP + 1) b.inReach = true; else if (fd > MELEE - 2) b.inReach = false;
-        if (!b.inReach) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, MELEE_STOP); else b.moving = false;
-      } else kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, MELEE_STOP + gap + RING_WAIT);
+      // a place in its ring (assignFighters sends no more than fit): walk in, then stand until the foe is out of
+      // reach. A reserve waits a row back until a place frees up.
+      if (fd <= MELEE_STOP + 1 && !b.reserve) b.inReach = true; else if (fd > MELEE - 2) b.inReach = false;
+      const spot = b.reserve || b.inReach ? null : ringSpot(b, foe);
+      if (b.reserve || spot === false) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, MELEE_STOP + ageGap(WAR_GAP, b, b) + RING_WAIT);
+      else if (spot) kitWalk(b, spot[0], spot[1], FIGHTER_SPEED, dt, 2);
+      else if (!b.inReach) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, MELEE_STOP); else b.moving = false;
     }
     if (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
     if (!wasp) kitApart(b, dt, WAR_GAP, o => o.job === 'warrior' && o.foe, true); // fighting warriors never stand inside each other
@@ -3891,9 +3948,10 @@ function kitApart(b, dt, gap, ok, foes) {
 }
 const archerApart = (b, dt) => kitApart(b, dt, ARCHER_GAP, o => o.job === 'archer' && o.fighting);
 function archerAI(b, dt) {
-  const [foe, kind] = noFight() ? [null] : pickFoe(b, true);
-  b.following = !foe; b.foe = null;
-  b.fighting = !!foe && kind !== 'wasp'; // (for the fight glow; b.foe stays null for archers, since Defensive's aggro rule reads it)
+  if (b.foe && !foeAlive(b.foe)) b.foe = null; // (killed earlier this frame)
+  const foe = b.foe, kind = b.foeKind; // (handed out by assignFighters)
+  b.following = !foe;
+  b.fighting = !!foe && kind !== 'wasp'; // (for the fight glow)
   const fromP = Math.hypot(b.x - player.x, b.y - player.y), far = fromP > 350 ? 1.6 : 1;
   if (!foe) {
     holdRank(b, dt, far);
@@ -4200,6 +4258,11 @@ function hitZombie(z, amt) {
   if (z.night && !zombies.some(o => o.night) && isNight()) floatText(player.x, player.y - 90, '🗡️ The horde is beaten!', '#fff3a0', 22);
 }
 const ZOMBIE_REACH = MELEE; // the same reach as everyone
+// A zombie stops and bites once its prey is in reach, like every melee foe (meleeStep). It used to need 26px, nearer
+// than a warrior stands to its foe: so it walked at its warrior for ever, the warrior backed off, and each such pair
+// wandered off across the map (the owner saw the mob drift off screen). It lurches as it walks and can't swim.
+const ZOMBIE_STEP = { list: zombies, gap: ZOMBIE_GAP, rad: 12, pad: 14, push: 28, acc: 4, wade: 0.5, turn: 0, stride: 0.09, ok: o => o.rise >= 1 && !o.dust,
+  wob: z => Math.sin(now * 3 + z.lurch) * 0.5, bite: (z, t) => { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(t, ZOMBIE_DMG, z); } };
 function updateZombies(dt) {
   if (!zombies.length) return;
   const targets = beaverTargets();
@@ -4221,36 +4284,8 @@ function updateZombies(dt) {
       continue;
     }
     if (!z.target || !targets.includes(z.target)) z.target = nearestTarget(targets, z.x, z.y, ZOMBIE_AGGRO); // locked on its first pick (see hitFoe)
-    let tx, ty, sp = ZOMBIE_SPEED;
-    if (z.target) {
-      tx = z.target.x; ty = z.target.y;
-      if (Math.hypot(tx - z.x, ty - z.y) < ZOMBIE_REACH && z.biteCd <= 0) { z.biteCd = ZOMBIE_BITE_CD; z.bite = 1; hurtBeaver(z.target, ZOMBIE_DMG, z); }
-    } else { tx = player.x; ty = player.y; sp *= 0.7; } // shamble toward you
-    // shuffle apart a little so a horde reads as a crowd, not a blob
-    // (a sideways nudge on its velocity, capped: it used to move the spot the zombie was walking to by 30px for
-    // every neighbour, so one in a crowd could be sent walking straight away from its prey)
-    let sx = 0, sy = 0;
-    for (let j = Math.max(0, i - 12); j < Math.min(zombies.length, i + 12); j++) {
-      const o = zombies[j]; if (o === z) continue;
-      const dx = z.x - o.x, dy = z.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 26) { sx += dx / d * (1 - d / 26); sy += dy / d * (1 - d / 26); }
-    }
-    const sl = Math.hypot(sx, sy); if (sl > 1) { sx /= sl; sy /= sl; }
-    const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1;
-    const wob = Math.sin(now * 3 + z.lurch) * 0.5; // a drunken lurch
-    const ux = dx / d * Math.cos(wob) - dy / d * Math.sin(wob), uy = dx / d * Math.sin(wob) + dy / d * Math.cos(wob);
-    // It stops once its prey is in reach. It used to need 26px, nearer than a warrior stands to its foe: so it
-    // walked at its warrior for ever, the warrior backed off, and each such pair wandered off across the map (the
-    // owner saw the mob drift off screen).
-    const go = (z.target ? Math.hypot(z.target.x - z.x, z.target.y - z.y) > ZOMBIE_REACH - 8 : d > 8) ? sp : 0;
-    z.vx += (ux * go + sx * 28 - z.vx) * Math.min(1, dt * 4); z.vy += (uy * go + sy * 28 - z.vy) * Math.min(1, dt * 4);
-    const wade = inWaterAt(z.x, z.y) ? 0.5 : 1; // zombies can't swim
-    moveCollide(z, z.x + z.vx * wade * dt, z.y + z.vy * wade * dt, 12);
-    foeApart(z, zombies, ZOMBIE_GAP, dt, 12, o => o.rise >= 1 && !o.dust);
-    pushOutOfZones(z, 14);
-    const v = Math.hypot(z.vx, z.vy);
-    z.moving = v > 8;
-    if (facePrey(z, dt)) { if (z.moving) z.walk += dt * v * 0.09; } else if (z.moving) { z.a = Math.atan2(z.vy, z.vx); z.walk += dt * v * 0.09; }
+    // with nobody to go for, it shambles toward you
+    meleeStep(z, dt, ZOMBIE_STEP, player.x, player.y, z.target || pd > 8 ? ZOMBIE_SPEED * (z.target ? 1 : 0.7) : 0);
     // night hordes that fall far behind lurch back in from off-screen
     if (z.night && pd > 1500) { const a = Math.random() * 7; z.x = player.x + Math.cos(a) * 850; z.y = player.y + Math.sin(a) * 850; if (inSafeZone(z.x, z.y)) zombies.splice(i, 1); }
   }
@@ -4839,6 +4874,7 @@ function facePrey(e, dt) {
   e.a += angTo(e.a, Math.atan2(t.y - e.y, t.x - e.x)) * Math.min(1, dt * 12);
   return true;
 }
+const WOLF_STEP = { list: wolves, gap: WOLF_GAP, rad: 12, pad: 14, push: 40, acc: 6, wade: WOLF_WADE, turn: 0, stride: 0.07, ok: o => !o.leaving, bite: biteBeaver };
 function updateWolves(dt) {
   if (!wolves.length) return;
   const targets = beaverTargets();
@@ -4858,12 +4894,9 @@ function updateWolves(dt) {
       const g = w.guard; // a guard only goes for beavers near the stranded kits, and lets go past its leash
       if (g && w.target && Math.hypot(w.target.x - g.x, w.target.y - g.y) > RESCUE_LEASH) w.target = null;
       if (!w.target || !targets.includes(w.target)) w.target = nearestTarget(targets, w.x, w.y, 1100, g && (t => !(Math.hypot(t.x - g.x, t.y - g.y) > RESCUE_AGGRO)));
-      if (w.target) {
-        tx = w.target.x; ty = w.target.y;
-        const d = Math.hypot(tx - w.x, ty - w.y);
-        if (planted(w, d)) sp = 0;                       // in reach: stand and bite (no lunge any more)
-        if (d < MELEE && w.biteCd <= 0) biteBeaver(w, w.target);
-      } else if (g) { // circle the stranded kits
+      // with a target meleeStep walks at it, stands in reach and bites; with none:
+      if (w.target) { /* (meleeStep) */ }
+      else if (g) { // circle the stranded kits
         w.orbit += dt * 0.6;
         tx = g.x + Math.cos(w.orbit) * 75; ty = g.y + Math.sin(w.orbit) * 75; sp = WOLF_SPEED * 0.45;
       } else {
@@ -4876,24 +4909,7 @@ function updateWolves(dt) {
         sp = WOLF_SPEED * 0.6;
       }
     }
-    // spacing within the pack
-    let sx = 0, sy = 0; // a capped nudge on its velocity (it used to move the spot the wolf was running to)
-    for (const o of wolves) {
-      if (o === w) continue;
-      const dx = w.x - o.x, dy = w.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 30) { sx += dx / d * (1 - d / 30); sy += dy / d * (1 - d / 30); }
-    }
-    const sl = Math.hypot(sx, sy); if (sl > 1) { sx /= sl; sy /= sl; }
-    const dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy) || 1;
-    w.vx += (dx / d * sp + sx * 40 - w.vx) * Math.min(1, dt * 6);
-    w.vy += (dy / d * sp + sy * 40 - w.vy) * Math.min(1, dt * 6);
-    const wade = inWaterAt(w.x, w.y) ? WOLF_WADE : 1;
-    moveCollide(w, w.x + w.vx * wade * dt, w.y + w.vy * wade * dt, 12);
-    if (!w.leaving) foeApart(w, wolves, WOLF_GAP, dt, 12, o => !o.leaving);
-    // wolves won't set foot in the dam's safe zone
-    if (!w.leaving) pushOutOfZones(w, 14);
-    const v = Math.hypot(w.vx, w.vy);
-    if (facePrey(w, dt)) { if (v > 25) w.walk += dt * v * 0.07; } else if (v > 10) { w.a = Math.atan2(w.vy, w.vx); w.walk += dt * v * 0.07; }
+    meleeStep(w, dt, WOLF_STEP, tx, ty, sp);
     // wolves that fall far behind catch up from off-screen
     if (!w.leaving && !w.guard && Math.hypot(w.x - player.x, w.y - player.y) > 1400) {
       const a = Math.random() * 7; w.x = player.x + Math.cos(a) * 700; w.y = player.y + Math.sin(a) * 700;
@@ -5181,6 +5197,7 @@ function update(dt) {
   updateNap();
   const beds = napSpots();
   const fan = workFan(dt);
+  assignFighters();
   updateMeat(dt);
   for (const b of buddies) {
     if (b.hitT > 0) b.hitT -= dt;
@@ -7014,7 +7031,7 @@ window.__beaver = {
   fightsOff, growUp, ageN, setAge: a => { selAge = a; refreshUI(); }, ageSpd, AGE_X, AGE_HP, AGE_SPD, GROW_N, GROW_MEAT, GROW_T, meats, MEAT_DROP, MEAT_SPOIL, MEAT_CAP, meatCap, dropMeat, putMeat, updateMeat, growing, grownUp,
   workFan, fan: () => ({ a: fanA }), get napDam() { return napDam; }, setStance, cycleStance, STANCES,
   // fighters
-  pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
+  pickFoe, assignFighters, foeScan, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
   // demolition and cliffs
   demoAI, demoFocus, demoPick, tapBlock, blockAt, demoSlot, demoFan, get demoPin() { return demoPin; }, DEMO_LEAVE_M: 20, BOOM_R, demoDmg, blastSpill, BLAST_DMG, BLAST_SPILL, blastAt, dynas, blastPend, DEMO_RANGE, DEMO_CD, DEMO_SEEK, DEMO_LEAVE, DEMO_LEASH, CLIFF_HP, cliffHp, cliffLv, rawCliff, CLIFF_HIGH, chewCliff, cliffDmg, openCliff, blasted,
   // females and births
