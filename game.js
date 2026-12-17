@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797475024;
+const BUILD = 1797475332;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -5018,10 +5018,12 @@ function update(dt) {
   movePlayer(dt);
 
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
-  // (the rates are for 100 health and grow with your health upgrade, so a full heal takes as long at every tier)
-  const top = maxHp();
+  // (at a dam a full heal takes HEAL_T seconds whatever your top health; the trickle is 2% of it a second)
+  const top = maxHp(), pDam = damAt(player.x, player.y);
+  if (pDam) { damIn.add(pDam); if (player.hp < top) damHurt.add(pDam); }
+  healSignal();
   if (player.hp < top) {
-    const rate = (inSafeZone(player.x, player.y) ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0) * top / 100;
+    const rate = pDam ? top / HEAL_T * floodHeal(player.x, player.y) : now - hurtT > 4 ? 0.02 * top : 0;
     player.hp = Math.min(top, player.hp + rate * dt);
   }
   state.hp = player.hp;
@@ -5061,7 +5063,7 @@ function update(dt) {
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (b.hp > MX) b.hp = MX; // (a worker with a Health tier that changes job)
-    if (dd) b.hp = Math.min(MX, b.hp + 50 * floodHeal(b.x, b.y) * dt);
+    if (dd) { damIn.add(dd); if (b.hp < MX) damHurt.add(dd); b.hp = Math.min(MX, b.hp + MX / HEAL_T * floodHeal(b.x, b.y) * dt); }
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
     if (b.down || napDam || b.job === 'idle') {
@@ -6026,6 +6028,7 @@ function draw() {
     ctx.fillStyle = '#3683b8'; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill();
   }
   for (const d of nearDams) drawCoveWater(d);
+  for (const d of nearDams) drawHealWater(d);
   // shimmer
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
   for (let cy = c0y; cy <= c1y; cy++) {
@@ -6540,6 +6543,47 @@ function drawNight(camX, camY) {
   }
 }
 
+// ---------- healing at a dam ----------
+// A full heal at a dam takes HEAL_T seconds for every beaver, you included (the owner's: "the user must spend real
+// time... He can't just jump in and out"; it was 2 to 4 seconds). And the dam shows it (the owner's): while anybody
+// in its ring is short of full health its water pulses red and says Healing; when the last one is full it turns
+// green, says Full health, and fades back to blue over HEAL_FADE seconds. If they all leave before they're full
+// it just goes back to blue. damHeal: damKey -> { heal: true } or { heal: false, t0 }. damIn / damHurt are the dams
+// with a beaver in them / with one still healing, gathered over a frame (the kits' from the frame before).
+const HEAL_T = 25, HEAL_FADE = 3;
+const damHeal = new Map(), damIn = new Set(), damHurt = new Set();
+function healSignal() {
+  for (const d of allDams()) {
+    const k = damKey(d), h = damHeal.get(k);
+    if (damHurt.has(d)) damHeal.set(k, { heal: true });
+    else if (h && h.heal) { if (damIn.has(d)) damHeal.set(k, { heal: false, t0: now }); else damHeal.delete(k); }
+    else if (h && now - h.t0 > HEAL_FADE) damHeal.delete(k);
+  }
+  damIn.clear(); damHurt.clear();
+}
+// [colour, strength 0 to 1, label] for a dam's water, or null when it is its plain blue
+function healLook(d) {
+  const h = damHeal.get(damKey(d));
+  if (!h) return null;
+  if (h.heal) return ['226,52,52', 0.6 + 0.2 * Math.sin(now * 5), '❤️ Healing…'];
+  return ['60,190,90', Math.max(0, 1 - (now - h.t0) / HEAL_FADE), '✅ Full health'];
+}
+function drawHealWater(d) {
+  const L = healLook(d);
+  if (!L) return;
+  ctx.fillStyle = `rgba(${L[0]},${(L[2][0] === '✅' ? 0.7 : 1) * L[1]})`;
+  const c = coveOf(d); // the pond and its cove as one shape, so where they overlap isn't tinted twice
+  ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.closePath(); ctx.moveTo(c.x + c.r, c.y); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
+}
+function drawHealLabel(d) {
+  const L = healLook(d);
+  if (!L) return;
+  const heal = L[2][0] !== '✅';
+  ctx.save(); ctx.globalAlpha = heal ? 1 : Math.min(1, L[1] * 2);
+  ctx.font = '900 18px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = heal ? '#4a0d0d' : '#0d3a1a';
+  outText(L[2], d.x, d.y - d.r + 40, heal ? '#ffd0d0' : '#d6ffd9');
+  ctx.restore();
+}
 function drawDam(d) {
   const L = d.lv;
   const rows = damRows(L);
@@ -6571,6 +6615,7 @@ function drawDam(d) {
     const s = `${named ? damName(d) : d.main ? 'THE DAM' : 'DAM ' + d.n}${L > 0 ? ' · LV ' + L : ''}`;
     outText(s, d.x, d.y + damLogY(d) + 26, '#ffd98a');
   }
+  drawHealLabel(d);
 }
 
 function drawZoneRing(x, y, r) {
