@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797465167;
+const BUILD = 1797466737;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -6261,46 +6261,63 @@ const FORM_N = 10;
 const FORM_PATS = [['pack', 'Tight pack'], ['arcs', 'Tight fan'], ['fan', 'Wide fan'], ['line', 'Line'], ['column', 'Column'], ['ring', 'Circle']];
 const FORM_SIDES = [['front', 'In front', 0], ['back', 'Behind', Math.PI], ['left', 'Left', -Math.PI / 2], ['right', 'Right', Math.PI / 2]];
 const FORM_UNITS = { worker: ['Workers', '#4aa3ff'], warrior: ['Warriors', '#ff5a4a'], archer: ['Archers', '#58c26a'], demo: ['Demolition', '#ffd23f'] };
+// The two presets are the real stances, place for place (checked against the game with 10 of each). A unit is
+// [job, pattern, side, { mul: its spacing as a multiple of the slider's, wide: how many abreast in a pack }].
 const FORM_PRESETS = {
-  Defensive: { sp: 26, gap: 20, r0: 38, units: [['archer', 'fan', 'front'], ['warrior', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
-  Retreat: { sp: 26, gap: 26, r0: 38, units: [['worker', 'pack', 'back'], ['demo', 'pack', 'back'], ['warrior', 'pack', 'back'], ['archer', 'pack', 'back']] },
+  Defensive: { sp: 26, gap: 0, r0: 38, units: [['archer', 'fan', 'front'], ['warrior', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
+  Retreat: { sp: 26, gap: 0, r0: 38, units: [['worker', 'pack', 'back'], ['demo', 'pack', 'back'], ['warrior', 'pack', 'back', { mul: ESCORT_GAP * AGE_SC[0] / HERD_GAP, wide: 6 }], ['archer', 'pack', 'back', { mul: ESCORT_GAP * AGE_SC[0] / HERD_GAP, wide: 6 }]] },
 };
-const formCfg = { sp: 26, gap: 20, r0: 38, units: [] };
-const formAt = new Map(); // beaver → [x, y]
+const formCfg = { sp: 26, gap: 0, r0: 38, units: [] };
+const formAt = new Map(); // beaver → [x, y, facing]
 // on a narrow screen the open panel covers the lower half, so the view is drawn with you a fifth of the screen higher
 const formCamOff = () => { const el = FORMTEST && W < 600 && $('ft'); return el && !el.classList.contains('shut') ? VH() * 0.2 : 0; };
-// n beavers of one unit, the first row r from the player, s apart: their places as [forward, sideways] in the unit's
-// own frame, and how far out the last of them stands
-function formUnit(pat, n, r, s) {
+// how far apart a pattern's rows (or rings) are, for beavers s apart: the wide fan's rings are the work fan's
+const formPitch = (pat, s) => pat === 'fan' ? s * FAN_RING / HERD_GAP : s;
+// n beavers of one unit, the first row r from the player, s apart: their places as [forward, sideways, turn from the
+// unit's heading] in the unit's own frame, and how far out the last of them stands. The patterns are the game's own:
+// 'arcs' is workFan's Defensive herd, 'pack' its Retreat block, 'fan' the work fan's rings as escortSpot gives them
+// to Defensive's fighters (first ring FAN_R0 out, the outermost ring filled first, each beaver facing outward).
+function formUnit(pat, n, r, s, wideN) {
   const pts = []; let last = r;
-  if (pat === 'arcs' || pat === 'fan' || pat === 'ring') {
-    const half = pat === 'arcs' ? HERD_WRAP : pat === 'fan' ? FAN_HALF : Math.PI, step = pat === 'fan' ? s * 1.75 : s;
+  if (pat === 'fan') {
+    const step = formPitch(pat, s), rings = [];
+    for (let k = 0, left = n; left > 0; k++) { const rr = Math.max(r, FAN_R0 * s / HERD_GAP) + k * step, cap = Math.max(2, Math.floor(2 * FAN_HALF * rr / step)); rings.push([rr, cap]); left -= cap; }
+    last = rings[rings.length - 1][0];
+    for (let left = n, k = rings.length - 1; k >= 0 && left > 0; k--) {
+      const [rr, cap] = rings[k], m = Math.min(cap, left), da = Math.min(2 * FAN_HALF / m, 0.8);
+      for (let q = 0; q < m; q++) { const a = (q - (m - 1) / 2) * da; pts.push([Math.cos(a) * rr, Math.sin(a) * rr, a]); }
+      left -= m;
+    }
+  } else if (pat === 'arcs' || pat === 'ring') {
     for (let j = 0, left = n; left > 0; j++) {
-      const rr = Math.max(r, pat === 'ring' ? s * 1.4 : 0) + j * step;
-      const cap = pat === 'ring' ? Math.max(3, Math.floor(2 * Math.PI * rr / s)) : Math.max(pat === 'fan' ? 2 : 1, Math.floor(2 * half * rr / step) + (pat === 'fan' ? 0 : 1)), m = Math.min(cap, left);
-      const da = pat === 'ring' ? 2 * Math.PI / m : pat === 'fan' ? Math.min(2 * half / m, 0.8) : step / rr;
-      for (let q = 0; q < m; q++) { const a = (q - (m - 1) / 2) * da; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+      const rr = Math.max(r, pat === 'ring' ? s * 1.4 : 0) + j * s;
+      const cap = pat === 'ring' ? Math.max(3, Math.floor(2 * Math.PI * rr / s)) : Math.max(1, Math.floor(2 * HERD_WRAP * rr / s) + 1), m = Math.min(cap, left);
+      const da = pat === 'ring' ? 2 * Math.PI / m : s / rr;
+      for (let q = 0; q < m; q++) { const a = (q - (m - 1) / 2) * da; pts.push([Math.cos(a) * rr, Math.sin(a) * rr, 0]); }
       left -= m; last = rr;
     }
   } else {
-    const wide = pat === 'line' ? n : pat === 'column' ? 2 : Math.max(1, Math.min(6, Math.ceil(Math.sqrt(n * 0.7))));
+    const wide = pat === 'line' ? n : pat === 'column' ? 2 : wideN || Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(n * 0.7))));
     for (let i = 0; i < n; i++) {
       const row = Math.floor(i / wide), inRow = Math.min(wide, n - row * wide);
-      pts.push([r + row * s, (i % wide - (inRow - 1) / 2) * s]); last = r + row * s;
+      pts.push([r + row * s, (i % wide - (inRow - 1) / 2) * s, 0]); last = r + row * s;
     }
   }
   return { pts, last };
 }
+// Units on one side stack outward in the panel's order: a unit's first row is one of ITS OWN row gaps beyond the last
+// row of the unit before it, plus the "between units" slider (0 = as the real stances do it).
 function formLayout() {
-  const ha = heading(), out = { front: formCfg.r0, back: formCfg.r0, left: formCfg.r0, right: formCfg.r0 };
+  const ha = heading(), out = {};
   formAt.clear();
-  for (const [job, pat, side] of formCfg.units) {
+  for (const [job, pat, side, o] of formCfg.units) {
     const bs = buddies.filter(b => b.job === job); if (!bs.length) continue;
-    const th = ha + FORM_SIDES.find(x => x[0] === side)[2], c = Math.cos(th), sn = Math.sin(th);
-    const u = formUnit(pat, bs.length, out[side], formCfg.sp);
-    bs.forEach((b, i) => { const [f, l] = u.pts[i]; formAt.set(b, [player.x + c * f - sn * l, player.y + sn * f + c * l]); });
-    out[side] = u.last + formCfg.gap;
-    if (pat === 'ring') for (const k in out) out[k] = Math.max(out[k], u.last + formCfg.gap); // a circle goes all round: every side starts beyond it
+    const sd = FORM_SIDES.find(x => x[0] === side), th = ha + sd[2], c = Math.cos(th), sn = Math.sin(th), s = formCfg.sp * (o && o.mul || 1);
+    const start = out[side] === undefined ? formCfg.r0 : out[side] + formPitch(pat, s) + formCfg.gap;
+    const u = formUnit(pat, bs.length, start, s, o && o.wide);
+    bs.forEach((b, i) => { const [f, l, t] = u.pts[i]; formAt.set(b, [player.x + c * f - sn * l, player.y + sn * f + c * l, ha + (side === 'front' ? t : 0)]); });
+    out[side] = u.last;
+    if (pat === 'ring') for (const k of FORM_SIDES) out[k[0]] = Math.max(out[k[0]] === undefined ? 0 : out[k[0]], u.last); // a circle goes all round: every side starts beyond it
   }
 }
 function formMove(b, dt) {
@@ -6309,7 +6326,7 @@ function formMove(b, dt) {
   if (d > 900) { b.x = p[0]; b.y = p[1]; return; }
   b.target = null; b.hauling = false; b.following = true; b.rockT = null; b.fighting = false;
   followTo(b, p[0], p[1], SPEED * (1 + Math.min(1, d / 100)), dt);
-  if (!b.moving) b.a += angTo(b.a, heading()) * Math.min(1, 6 * dt);
+  if (!b.moving) b.a += angTo(b.a, p[2]) * Math.min(1, 6 * dt);
 }
 function formTestStart() {
   // a clear place to stand, east of the home dam's ring
@@ -6338,7 +6355,7 @@ function formTestStart() {
   document.head.appendChild(css);
   const el = document.createElement('div'); el.id = 'ft'; document.body.appendChild(el);
   const esc = t => String(t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
-  const sliders = [['sp', 'Between beavers', 14, 70], ['gap', 'Between units', 0, 160], ['r0', 'First unit from you', 20, 200]];
+  const sliders = [['sp', 'Between beavers', 14, 70], ['gap', 'Extra between units', -20, 140], ['r0', 'First unit from you', 20, 200]];
   const sum = () => formCfg.units.map(([j, p, sd]) => `${FORM_UNITS[j][0]}: ${FORM_PATS.find(x => x[0] === p)[1]}, ${FORM_SIDES.find(x => x[0] === sd)[1].toLowerCase()}`).join('\n') + `\nspace ${formCfg.sp} · gap ${formCfg.gap} · first ${formCfg.r0}`;
   let tab = 'u';
   const draw = () => {
@@ -6349,7 +6366,7 @@ function formTestStart() {
       + (tab !== 's' ? '' : sliders.map(([k, t, lo, hi]) => `<label><i>${t}</i><input type="range" data-sl="${k}" min="${lo}" max="${hi}" value="${formCfg[k]}"><em id="ftv_${k}">${formCfg[k]}</em></label>`).join('')
       + `<div class="ftS" id="ftSum">${esc(sum())}</div>`) + '</div>';
   };
-  const preset = k => { const p = FORM_PRESETS[k]; formCfg.sp = p.sp; formCfg.gap = p.gap; formCfg.r0 = p.r0; formCfg.units = p.units.map(u => u.slice()); draw(); };
+  const preset = k => { const p = FORM_PRESETS[k]; formCfg.sp = p.sp; formCfg.gap = p.gap; formCfg.r0 = p.r0; formCfg.units = p.units.map(u => u.slice()); formCfg.name = k; draw(); };
   el.addEventListener('click', e => {
     const d = e.target.dataset; if (!d) return;
     if (d.pre) preset(d.pre);
@@ -6359,7 +6376,7 @@ function formTestStart() {
   });
   el.addEventListener('change', e => {
     const d = e.target.dataset;
-    if (d.pat !== undefined) formCfg.units[+d.pat][1] = e.target.value;
+    if (d.pat !== undefined) { formCfg.units[+d.pat][1] = e.target.value; formCfg.units[+d.pat].length = 3; } // (a changed pattern drops the preset's own spacing and width)
     else if (d.side !== undefined) formCfg.units[+d.side][2] = e.target.value;
 
   });
