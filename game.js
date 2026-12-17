@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797466737;
+const BUILD = 1797467757;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -6258,21 +6258,23 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
 // stack outward in the panel's order. Three sliders: the space between beavers, the gap between units, and how far
 // the first unit stands from the player. The line at the foot of the panel spells the set-up out, to quote back.
 const FORM_N = 10;
-const FORM_PATS = [['pack', 'Tight pack'], ['arcs', 'Tight fan'], ['fan', 'Wide fan'], ['line', 'Line'], ['column', 'Column'], ['ring', 'Circle']];
+const FORM_PATS = [['pack', 'Tight pack'], ['ranks', 'Ranks'], ['arcs', 'Tight fan'], ['fan', 'Wide fan'], ['line', 'Line'], ['column', 'Column'], ['ring', 'Circle']];
 const FORM_SIDES = [['front', 'In front', 0], ['back', 'Behind', Math.PI], ['left', 'Left', -Math.PI / 2], ['right', 'Right', Math.PI / 2]];
 const FORM_UNITS = { worker: ['Workers', '#4aa3ff'], warrior: ['Warriors', '#ff5a4a'], archer: ['Archers', '#58c26a'], demo: ['Demolition', '#ffd23f'] };
-// The two presets are the real stances, place for place (checked against the game with 10 of each). A unit is
-// [job, pattern, side, { mul: its spacing as a multiple of the slider's, wide: how many abreast in a pack }].
+// The two presets are the real stances, place for place (checked against the game with 10 of each), but for one
+// thing the owner changed here first: a tight fan behind another keeps its own shape (see formLayout). A unit is
+// [job, pattern, side]. 'ranks' is what fighters stand in with nothing to fight, and in Retreat (escortSpot's
+// ordinary ranks): rows 3 to 8 abreast by how many stand in ranks in all, ESCORT_GAP apart, wider than a pack.
 const FORM_PRESETS = {
   Defensive: { sp: 26, gap: 0, r0: 38, units: [['archer', 'fan', 'front'], ['warrior', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
-  Retreat: { sp: 26, gap: 0, r0: 38, units: [['worker', 'pack', 'back'], ['demo', 'pack', 'back'], ['warrior', 'pack', 'back', { mul: ESCORT_GAP * AGE_SC[0] / HERD_GAP, wide: 6 }], ['archer', 'pack', 'back', { mul: ESCORT_GAP * AGE_SC[0] / HERD_GAP, wide: 6 }]] },
+  Retreat: { sp: 26, gap: 0, r0: 38, units: [['worker', 'pack', 'back'], ['demo', 'pack', 'back'], ['warrior', 'ranks', 'back'], ['archer', 'ranks', 'back']] },
 };
 const formCfg = { sp: 26, gap: 0, r0: 38, units: [] };
 const formAt = new Map(); // beaver → [x, y, facing]
 // on a narrow screen the open panel covers the lower half, so the view is drawn with you a fifth of the screen higher
 const formCamOff = () => { const el = FORMTEST && W < 600 && $('ft'); return el && !el.classList.contains('shut') ? VH() * 0.2 : 0; };
 // how far apart a pattern's rows (or rings) are, for beavers s apart: the wide fan's rings are the work fan's
-const formPitch = (pat, s) => pat === 'fan' ? s * FAN_RING / HERD_GAP : s;
+const formPitch = (pat, s) => pat === 'fan' ? s * FAN_RING / HERD_GAP : pat === 'ranks' ? s * ESCORT_GAP * AGE_SC[0] / HERD_GAP : s;
 // n beavers of one unit, the first row r from the player, s apart: their places as [forward, sideways, turn from the
 // unit's heading] in the unit's own frame, and how far out the last of them stands. The patterns are the game's own:
 // 'arcs' is workFan's Defensive herd, 'pack' its Retreat block, 'fan' the work fan's rings as escortSpot gives them
@@ -6297,7 +6299,8 @@ function formUnit(pat, n, r, s, wideN) {
       left -= m; last = rr;
     }
   } else {
-    const wide = pat === 'line' ? n : pat === 'column' ? 2 : wideN || Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(n * 0.7))));
+    const wide = pat === 'line' ? n : pat === 'column' ? 2 : pat === 'ranks' ? Math.max(3, Math.min(8, Math.ceil(Math.sqrt(wideN * 1.5)))) : Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(n * 0.7))));
+    if (pat === 'ranks') s = formPitch(pat, s);
     for (let i = 0; i < n; i++) {
       const row = Math.floor(i / wide), inRow = Math.min(wide, n - row * wide);
       pts.push([r + row * s, (i % wide - (inRow - 1) / 2) * s, 0]); last = r + row * s;
@@ -6306,16 +6309,27 @@ function formUnit(pat, n, r, s, wideN) {
   return { pts, last };
 }
 // Units on one side stack outward in the panel's order: a unit's first row is one of ITS OWN row gaps beyond the last
-// row of the unit before it, plus the "between units" slider (0 = as the real stances do it).
+// row of the unit before it, plus the "extra between units" slider (0 = as the real stances do it).
+// A TIGHT FAN BEHIND ANOTHER UNIT KEEPS ITS OWN SHAPE (the owner's: "the same tight fan shape, not a fan that wraps
+// around the previous fan"): it is laid out as if it were the first unit and then moved straight out, just far
+// enough that none of its beavers is nearer than the spacing (plus the extra) to a beaver already placed there.
 function formLayout() {
-  const ha = heading(), out = {};
+  const ha = heading(), out = {}, placed = {};
+  const inRanks = formCfg.units.reduce((t, [job, pat]) => t + (pat === 'ranks' ? buddies.filter(b => b.job === job).length : 0), 0);
   formAt.clear();
-  for (const [job, pat, side, o] of formCfg.units) {
+  for (const [job, pat, side] of formCfg.units) {
     const bs = buddies.filter(b => b.job === job); if (!bs.length) continue;
-    const sd = FORM_SIDES.find(x => x[0] === side), th = ha + sd[2], c = Math.cos(th), sn = Math.sin(th), s = formCfg.sp * (o && o.mul || 1);
-    const start = out[side] === undefined ? formCfg.r0 : out[side] + formPitch(pat, s) + formCfg.gap;
-    const u = formUnit(pat, bs.length, start, s, o && o.wide);
-    bs.forEach((b, i) => { const [f, l, t] = u.pts[i]; formAt.set(b, [player.x + c * f - sn * l, player.y + sn * f + c * l, ha + (side === 'front' ? t : 0)]); });
+    const sd = FORM_SIDES.find(x => x[0] === side), th = ha + sd[2], c = Math.cos(th), sn = Math.sin(th), s = formCfg.sp;
+    const first = out[side] === undefined, prev = placed[side] || (placed[side] = []);
+    let u;
+    if (pat === 'arcs' && !first) {
+      u = formUnit(pat, bs.length, formCfg.r0, s);
+      const need = s + formCfg.gap - 0.5; let d = 0;
+      while (d < 2000 && u.pts.some(p => prev.some(q => Math.hypot(p[0] + d - q[0], p[1] - q[1]) < need))) d += 1;
+      for (const p of u.pts) p[0] += d;
+      u.last += d;
+    } else u = formUnit(pat, bs.length, first ? formCfg.r0 : out[side] + formPitch(pat, s) + formCfg.gap, s, inRanks);
+    bs.forEach((b, i) => { const [f, l, t] = u.pts[i]; prev.push([f, l]); formAt.set(b, [player.x + c * f - sn * l, player.y + sn * f + c * l, ha + (side === 'front' ? t : 0)]); });
     out[side] = u.last;
     if (pat === 'ring') for (const k of FORM_SIDES) out[k[0]] = Math.max(out[k[0]] === undefined ? 0 : out[k[0]], u.last); // a circle goes all round: every side starts beyond it
   }
@@ -6376,7 +6390,7 @@ function formTestStart() {
   });
   el.addEventListener('change', e => {
     const d = e.target.dataset;
-    if (d.pat !== undefined) { formCfg.units[+d.pat][1] = e.target.value; formCfg.units[+d.pat].length = 3; } // (a changed pattern drops the preset's own spacing and width)
+    if (d.pat !== undefined) formCfg.units[+d.pat][1] = e.target.value;
     else if (d.side !== undefined) formCfg.units[+d.side][2] = e.target.value;
 
   });
