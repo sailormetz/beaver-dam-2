@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797469648;
+const BUILD = 1797470518;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3599,6 +3599,7 @@ function pickFoe(b, swat) {
 // A fighter's place when there's nothing to fight: ranks stacked straight behind you (opposite the workers' fan),
 // a few abreast. Warriors take the front ranks, archers the ranks behind them and demolition beavers the last; within
 // each, kits stand in front, then teens, then adults, and the ranks open up to fit the biggest beaver in them.
+const DEF_ARCH_IN = 6; // Defensive: how many px nearer you the archers' rings are than the fan's own (the owner asked for a few)
 function escortSpot(b) {
   // one pass over the family, no lists: how many stand in each kind's ranks, the biggest of them, and b's place
   // among its own kind (k: the youngest first, and in family order within an age)
@@ -3618,19 +3619,19 @@ function escortSpot(b) {
   // DEFENSIVE (the owner's formation; Retreat uses the ordinary ranks below, behind its block of workers): the
   // fighters stand in THE WORK FAN'S SHAPE, in front of you (the owner: "like the fan of workers in natural. that's
   // the shape"): the same rings (FAN_R0 out, FAN_RING apart), the same reach (±FAN_HALF) and the same spread along
-  // each ring as workFan gives the workers in Natural, each facing outward. Warriors take the rings nearest you and
-  // archers the rings beyond them, so archers are the leading edge (the owner's order, from the formation test; it
-  // was the other way round). Each kind fills the outermost of its own rings first. Within a ring places go from
-  // its middle outward, alternating sides.
+  // each ring as workFan gives the workers in Natural, each facing outward. Archers take the rings nearest you and
+  // warriors the rings beyond them, so warriors are the leading edge (the owner's: "Archers are the inner arc").
+  // Within a ring places go from its middle outward, alternating sides.
   if (state.stance === 'defensive') {
     const ha = heading(), mid = (i, c) => (i % 2 ? 1 : -1) * (c % 2 ? Math.ceil(i / 2) : Math.floor(i / 2) + 0.5); // the i-th place of c, counted from the middle
     if (gi === 2) { const tg = ESCORT_GAP * AGE_SC[big], r = (herdBack || tg) + tg; return [player.x - Math.cos(ha + mid(k, len[2]) * tg / r) * r, player.y - Math.sin(ha + mid(k, len[2]) * tg / r) * r, ha]; }
     // the fan's rings m fighters need, from ring k0 out, as [radius, how many it holds]
     const rings = (m, k0) => { const rs = []; for (let j = k0, left = m; left > 0; j++) { const r = FAN_R0 + j * FAN_RING, cap = Math.max(2, Math.floor(2 * FAN_HALF * r / FAN_GAP)); rs.push([r, cap]); left -= cap; } return rs; };
-    // warriors take the rings nearest you and archers the rings beyond them (the owner's order, from the formation
-    // test); each kind fills the outermost of its own rings first
-    const war = rings(len[0], 0);
-    let rs = (gi === 0 ? war : rings(len[1], war.length)).slice().reverse(), m = len[gi], i = k;
+    // archers take the rings nearest you and warriors the rings beyond them, so warriors lead (the owner's). The
+    // archers' rings sit DEF_ARCH_IN nearer you than the fan's own, so they don't stand under the warriors' tails.
+    // Archers fill the outermost of their rings first; warriors the nearest of theirs.
+    const arch = rings(len[1], 0);
+    let rs = gi === 1 ? arch.map(([r, cap]) => [r - DEF_ARCH_IN, cap]).reverse() : rings(len[0], arch.length), m = len[gi], i = k;
     for (const [r, cap] of rs) {
       const c = Math.min(cap, m);
       if (i < c) { const da = mid(i, c) * Math.min(2 * FAN_HALF / c, 0.8); return [player.x + Math.cos(ha + da) * r, player.y + Math.sin(ha + da) * r, ha + da]; }
@@ -6255,7 +6256,7 @@ const FORM_PRESETS = {
   // Natural: the workers' fan in front (its rings fill from the nearest out, where Defensive's fighters fill the
   // outermost first), and everyone else in ranks behind, the first ESCORT_BACK from you
   Natural: { sp: 26, gap: 0, r0: ESCORT_BACK, units: [['worker', 'wfan', 'front'], ['demo', 'arcs', 'back'], ['archer', 'ranks', 'back'], ['warrior', 'ranks', 'back']] },
-  Defensive: { sp: 26, gap: 0, r0: 38, units: [['warrior', 'fan', 'front'], ['archer', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
+  Defensive: { sp: 26, gap: 0, r0: 38, units: [['archer', 'fan', 'front'], ['warrior', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
   Retreat: { sp: 26, gap: 0, r0: 38, units: [['worker', 'arcs', 'back'], ['demo', 'arcs', 'back'], ['archer', 'ranks', 'back'], ['warrior', 'ranks', 'back']] },
 };
 const formCfg = { sp: 26, gap: 0, r0: 38, units: [] };
