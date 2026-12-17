@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797528060;
+const BUILD = 1797533655;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -148,12 +148,12 @@ const outpostCost = () => damBuildCost(outposts.length);
 const nurseries = [];              // { x, y, t } t = seconds toward the next kit
 const NURSERY_BASE = 5000, NURSERY_G = 1.35, NURSERY_PER_LV = 2, NURSERY_GAP = 64;
 const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurseries.length));
-// Growing up is bought with wood and takes time (the owner's; it replaced lilies as a second resource and the forager
-// job, both gone): GROW_N beavers of one age + GROW_WOOD[age] wood -> one of the next age, GROW_T seconds later. The
+// Growing up is bought with meat and takes time (the owner's; it cost wood before, and lilies before that):
+// GROW_N beavers of one age + GROW_MEAT[age] meat -> one of the next age, GROW_T seconds later. The
 // prices are flat: they never rise. Meanwhile the beavers are out of the family, in the lily pond of the dam where
 // it was bought, eating lilies with a countdown over them (the `growing` list). Every dam has a lily pond, a cove on
 // its bank; its lilies are scenery now (pondSize of them, always in flower).
-const GROW_WOOD = [1500, 6000];    // wood to raise a teen (from 4 kits), an adult (from 4 teens); the owner's (1,000 / 5,000 at first, then 2,000 / 8,000)
+const GROW_MEAT = [25, 50];       // meat to raise a teen (from 4 kits), an adult (from 4 teens); the owner's, "to start" (it was 1,500 / 6,000 wood)
 const GROW_T = [180, 360];         // seconds in the pond, by the age going in: 3 minutes for a teen, 6 for an adult (the owner's; it was 6 for both)
 const GROW_TXT = GROW_T.map(t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); // "3:00", "6:00"
 const LILY_WOOD = 300;             // wood an old save gets back for each lily it held
@@ -536,6 +536,69 @@ function openCliff(cx, cy) {
   for (const k of buddies) k.nav = null; // re-plan routes: there's a new way through
   for (const h of hunters) h.nav = null;
 }
+// ---------- meat ----------
+// The owner's: beavers eat meat, and growing up is paid in it (GROW_MEAT), so combat pays for maturity. An animal that
+// dies may leave a pile of meat where it fell, by its tier (MEAT_DROP: [chance, pieces]; flat, whatever its level):
+//   low  = every pack animal (wolves, snakes, foxes, warthogs): 1 in 4 drops 1
+//   mid  = eagles: 1 in 2 drops 2
+//   high = the hard solos (jaguar, moose): always 3
+// Zombies, hunters and wasps drop none. A pile spoils MEAT_SPOIL seconds after it lands. Only loggers pick it up, and
+// only in Natural (never in Defensive or Retreat); each carries meatCap(b) (MEAT_CAP x its age's load multiple: 4 / 6
+// / 8, my numbers) beside its wood, runs home when full, and any beaver's meat is stashed inside a dam's ring. A
+// beaver that dies drops what it carried where it died, with a fresh timer. Piles and carried meat aren't saved.
+const MEAT_IC = '🥩', MEAT_SPOIL = 60, MEAT_CAP = 4;
+const MEAT_DROP = { low: [0.25, 1], mid: [0.5, 2], high: [1, 3] };
+const meats = []; // piles on the ground: {x, y, n pieces, t secs left, by: the logger coming for it, no: loggers that can't reach it}
+const meatCap = b => Math.round(MEAT_CAP * ageX(b));
+function putMeat(x, y, n) {
+  let cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+  if (isCliff(cx, cy)) { // (an eagle can die over a cliff: the meat lands on the open ground beside it)
+    const o = NEAR8.find(([dx, dy]) => !isCliff(cx + dx, cy + dy));
+    if (o) { x = (cx + o[0] + 0.5) * CELL; y = (cy + o[1] + 0.5) * CELL; }
+  }
+  meats.push({ x, y, n, t: MEAT_SPOIL, by: null, no: null });
+}
+function dropMeat(tier, x, y) {
+  const [chance, n] = MEAT_DROP[tier];
+  if (Math.random() >= chance) return;
+  putMeat(x, y, n);
+  floatText(x, y - 62, `${MEAT_IC} +${n} meat dropped`, '#ffb3a0', 15);
+}
+// the nearest pile this logger could fetch: nobody's yet, inside the workers' leash of you (and the safe zone while it stands)
+function meatFor(b, reach) {
+  let best = null, bd = 1e9;
+  for (const m of meats) {
+    if (m.by || (m.no && m.no.has(b)) || !inZone(m.x, m.y) || Math.hypot(m.x - player.x, m.y - player.y) > reach) continue;
+    const d = Math.hypot(m.x - b.x, m.y - b.y);
+    if (d < bd) { bd = d; best = m; }
+  }
+  if (best) { best.by = b; b.meatGo = 0; }
+  return best;
+}
+function takeMeat(b, m) {
+  const k = Math.min(m.n, meatCap(b) - (b.meat || 0));
+  b.meat = (b.meat || 0) + k; m.n -= k; m.by = null; b.meatT = null;
+  if (m.n <= 0) meats.splice(meats.indexOf(m), 1);
+  floatText(b.x, b.y - 36, `+${k} ${MEAT_IC}`, '#ffb3a0', 14);
+}
+function updateMeat(dt) {
+  const off = herding() || !!napDam;
+  for (const b of buddies) if (b.meatT && (off || b.job !== 'worker' || b.hauling)) b.meatT = null;
+  for (let i = meats.length - 1; i >= 0; i--) {
+    const m = meats[i];
+    if (m.by && m.by.meatT !== m) m.by = null; // its logger died, was called off or went home
+    if ((m.t -= dt) <= 0) { if (m.by) m.by.meatT = null; meats.splice(i, 1); floatText(m.x, m.y - 20, `${MEAT_IC} spoiled`, '#b9a090', 13); }
+  }
+}
+function drawMeat(m) {
+  if (m.t < 10 && Math.floor(now * 5) % 2) return; // about to spoil: it blinks
+  shadow(m.x, m.y + 4, 11, 4, 0.25);
+  ctx.font = '22px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; // (an emoji takes the fill's opacity)
+  ctx.fillText(MEAT_IC, m.x, m.y + 6);
+  if (m.n > 1) { ctx.font = '900 11px Trebuchet MS, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b1410'; outText('×' + m.n, m.x + 13, m.y + 8, '#ffd9cf'); }
+  const w = 20; hpBar(m.x - w / 2, m.y + 11, w, 3, w * m.t / MEAT_SPOIL, m.t < 15 ? '#ff6a4a' : '#ffb3a0');
+}
+
 // ---------- ore ----------
 // The second resource (the owner's), and scarce on purpose: any cliff block may drop 1 ore when it is opened, by the
 // land it stands in: ORE_CHANCE north 8%, west 6%, south 4%, east 2% (the strongest biome direction at the block,
@@ -1007,7 +1070,7 @@ const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) :
 const cost = u => u.id === 'dam' ? damGrowCost(curDam()) : heartCost(state.lv.heart); // the dam you're standing in, or your next tier of health
 
 const state = {
-  wood: 0, ore: 0, total: 0, felledCount: 0, hp: 200, cycle: 0,
+  wood: 0, ore: 0, meat: 0, total: 0, felledCount: 0, hp: 200, cycle: 0,
   lv: { chop: 0, haul: 0, coat: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0, heart: 0 }, // track levels (TRACKS) plus the home dam and your health's tier
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
@@ -1524,6 +1587,7 @@ function load() {
     // Zoomies was removed (everyone moves at one fixed pace now): a save that bought it gets that wood back, once
     for (let l = 0, n = Math.min(15, lv.speed | 0); l < n; l++) state.wood += Math.ceil(15 * Math.pow(1.6, l));
     state.ore = Math.max(0, s.or | 0); // (a save from before ore has none)
+    state.meat = Math.max(0, s.mt | 0); // (nor meat)
     state.total = s.total || 0; state.felledCount = s.felledCount || 0;
     state.felled = new Set(felled);
     if (typeof s.px === 'number') { state.px = s.px; state.py = s.py; }
@@ -1534,7 +1598,7 @@ function save() {
   if (FORMTEST) return;
   const r = n => Math.round(n * 100) / 100;
   setCookie('db2_save', encodeURIComponent(JSON.stringify({
-    v: 10, vf: state.ventured ? 1 : 0, wood: r(state.wood), or: state.ore, total: r(state.total), felledCount: state.felledCount,
+    v: 10, vf: state.ventured ? 1 : 0, wood: r(state.wood), or: state.ore, mt: state.meat, total: r(state.total), felledCount: state.felledCount,
     lv: state.lv, hp: Math.ceil(player.hp), cycle: Math.round(state.cycle),
     fam: perJob(j => state.fam[j]), fa: JOBS.map(j => [0, 1, 2].map(a => ageN(j, a))), mates: state.mates,
     sm: SAVE_STANCE.indexOf(state.stance), dy: state.day, kk: state.kills, kl: state.lost, qk: state.quick, st: state.storm ? [state.storm.k, Math.round(state.storm.t)] : 0,
@@ -1611,7 +1675,7 @@ function assign(job, dir, age = selAge) {
   floatText(b.x, b.y - 30, to === 'warrior' ? '🗡️ warrior!' : to === 'archer' ? '🏹 archer!' : to === 'demo' ? '🧨 demolition!' : to === 'worker' ? '🪓 worker!' : '🏠 resting', to === 'warrior' ? '#ffb3a0' : to === 'archer' ? '#a8d8ff' : '#fff3a0', 13);
   refreshUI(); save();
 }
-// Growing up: GROW_N of one kind and GROW_WOOD wood become one of the next, for good, GROW_T seconds later. Free ones
+// Growing up: GROW_N of one kind and GROW_MEAT meat become one of the next, for good, GROW_T seconds later. Free ones
 // go first, then workers, warriors, archers, demolition beavers (the JOBS order). They leave the family at once and
 // spend the time in the lily pond of the dam you're at (a group in `growing`); the grown one takes the job most of
 // them had (a tie goes by JOBS_FIRST: worker, then warrior, archer, demolition), keeps their wood, and steps out of
@@ -1621,12 +1685,12 @@ function growUp(age = selAge) {
   const pool = JOBS.flatMap(j => onFoot(j, age));
   if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
-  const price = GROW_WOOD[age];
-  if (state.wood < price) return nag(`🪵 Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} costs ${price.toLocaleString()} wood (you have ${fmt(state.wood)})`);
-  state.wood -= price;
+  const price = GROW_MEAT[age];
+  if (state.meat < price) return nag(`${MEAT_IC} Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} costs ${price} meat (you have ${state.meat})`);
+  state.meat -= price;
   const gone = pool.slice(0, GROW_N), n = perJob(() => 0);
   let carry = 0;
-  for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
+  for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.meat += b.meat || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
   const job = JOBS_FIRST.reduce((p, j) => n[j] > n[p] ? j : p); // the first in JOBS_FIRST with the most
   growing.push({ key: damKey(curDam()), age, job, carry, t: 0 });
   floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} are off to the pond: 1 ${AGES[age + 1][0]} in ${GROW_TXT[age]}`, '#9bffb0', 17);
@@ -1739,6 +1803,7 @@ function refreshStats() {
       ['A swing every', A3(b => sec(c.cd / ageSpd(b)))],
       ['Chop a second', A3(b => n1(c.dmg * ageX(b) * ageSpd(b) / c.cd))],
       ['Load', A3(b => fmt(capOf(b)))],
+      ['Meat carried', A3(b => meatCap(b))],
       ['Haul speed vs you', A3((b, a) => Math.round(HAUL_SPEED[a] / SPEED * 100) + '%')]]],
     ['warrior', '🗡️ Warriors', `${TR.arms.tiers[tierOf('arms')][1]} ${stepOf('arms')}/${TIER_L} · ${TR.armor.tiers[tierOf('armor')][1]} ${stepOf('armor')}/${TIER_L}`, [
       ['Health', A3(b => fmt(Math.round(armorHp() * ageHp(b))))],
@@ -1868,13 +1933,13 @@ function refreshKits(fs, capN) {
   gb.style.display = selAge >= 2 ? 'none' : '';
   if (selAge < 2) {
     const N = AGES[selAge + 1], hpX = +(AGE_HP[selAge + 1] / AGE_HP[selAge]).toFixed(2), dmgX = +(AGE_X[selAge + 1] / AGE_X[selAge]).toFixed(2), spd = AGE_SPD[selAge + 1], spdTxt = spd !== 1 ? `, and acts at ${spd}× speed` : '';
-    const fc = GROW_WOOD[selAge], short = state.wood < fc, an = selAge ? 'An' : 'A', wd = '🪵' + fc.toLocaleString();
+    const fc = GROW_MEAT[selAge], short = state.meat < fc, an = selAge ? 'An' : 'A', wd = MEAT_IC + fc;
     const nBusy = growing.length * GROW_N, busy = nBusy ? ` · ${nBusy} growing up now` : '';
     gb.classList.toggle('arm', armed && have >= GROW_N && !short);
     gb.disabled = have < GROW_N || short;
     const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${wd} → 1 ${N[0]}`;
     gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${hpX} the health and ×${dmgX} the damage and load${spdTxt}.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
-      : short ? `${head}<small>You have ${fmt(state.wood)} of ${fc.toLocaleString()} wood.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
+      : short ? `${head}<small>You have ${state.meat} of ${fc} meat. Animals drop it and your loggers bring it home.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${wd} become 1 ${N[0]}<small>They spend ${GROW_TXT[selAge]} in this dam's pond first. This can't be undone.</small>`
       : `${head}<small>takes ${GROW_TXT[selAge]} in this dam's pond · ×${hpX} health · ×${dmgX} damage and load · ${spd}× action speed · frees ${GROW_N - 1} places · can't be undone${busy}</small>`;
   }
@@ -1950,7 +2015,7 @@ function buy(u) {
   }
   refreshUI();
 }
-const $ore = $('ore'), $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc'); // #fishHud stays in the page, hidden and unused (an older game.js wrote to it)
+const $meat = $('meat'), $ore = $('ore'), $wood = $('wood'), $trees = $('treeN'), $ring = $('ring'), $ringArc = $('ringArc'), $ringIc = $('ringIc'); // #fishHud stays in the page, hidden and unused (an older game.js wrote to it)
 let carryTxt = '';
 const $carryN = $('carryN'), $hpFill = $('hpFill'), $carryFill = $('carryFill'), $carry = $('carry');
 const RING_C = 2 * Math.PI * 19;
@@ -1970,6 +2035,8 @@ function refreshUI() {
   $wood.textContent = woodTx;
   const oreTx = ORE_IC + ' ' + fmt(state.ore);
   if ($ore) $ore.textContent = oreTx;
+  const meatTx = MEAT_IC + ' ' + fmt(state.meat);
+  if ($meat) $meat.textContent = meatTx; // (an older page has no #meat)
   const capN = popCap(), fs = famSize();
   $('famHud').textContent = `🦫 ${fs}/${capN}`;
   refreshKits(fs, capN);
@@ -1987,7 +2054,7 @@ function refreshUI() {
   badge('dam', btns.filter(x => x.u.id === 'dam' && !x.b.disabled).length, ` Lv${d.lv}`);
   $damTitle.textContent = '🏗️ ' + damName(d);
   $damNmIn.placeholder = damDefault(d); if (document.activeElement !== $damNmIn) $damNmIn.value = damNames.get(damKey(d)) || '';
-  $('pWood').textContent = woodTx + ' · ' + oreTx;
+  $('pWood').textContent = woodTx + ' · ' + oreTx + ' · ' + meatTx;
   const fol = byState('follow').length, nests = byState('nest');
   const parts = [];
   if (nests.length) {
@@ -3015,6 +3082,7 @@ function killKit(b) {
   buddies.splice(i, 1); state.lost++; refreshTally();
   state.fam[b.job] = Math.max(0, state.fam[b.job] - 1);
   graves.push({ x: b.x, y: b.y, t0: now });
+  if (b.meat > 0) { putMeat(b.x, b.y, b.meat); b.meat = 0; } // what it carried lies where it died, with a fresh timer
   floatText(b.x, b.y - 44, '💀 ' + JOB_NM[b.job] + ' lost!', '#ff5a4a', 18);
   for (let k = 0; k < 10; k++) chip(b.x + (Math.random() - .5) * 24, b.y - 8, k % 2 ? '#7d6a5a' : '#ff5a4a');
   shake = Math.max(shake, 5);
@@ -3105,7 +3173,7 @@ function hitEagle(e, amt) {
   // A hit does NOT stop a swoop (the owner's rule: no complicated mechanics, things just attack). It used to send the
   // eagle back up, so any fighter in reach cancelled every dive.
   if (e.hp > 0) return;
-  eagles.splice(eagles.indexOf(e), 1); tally();
+  eagles.splice(eagles.indexOf(e), 1); tally(); dropMeat('mid', e.x, e.y);
   homeCleared('eagle', e.key, EAGLE_RESPAWN); // its home rests, then it is back at another place in it
   for (let i = 0; i < 18; i++) chip(e.x + (Math.random() - .5) * 40, e.y - Math.random() * 20, i % 3 ? '#5a3b1f' : '#f2eee0');
   floatText(e.x, e.y - 50, '🦅 EAGLE DOWN!', '#ffe08a', 22);
@@ -3194,7 +3262,7 @@ function hitSnake(s, amt) {
   floatText(s.x, s.y - 24, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 3; i++) chip(s.x, s.y - 4, SNAKE_KINDS[s.k].body);
   if (s.hp > 0) return;
-  snakes.splice(snakes.indexOf(s), 1); tally();
+  snakes.splice(snakes.indexOf(s), 1); tally(); dropMeat('low', s.x, s.y);
   if (!s.den.ev && !snakes.some(o => o.den === s.den)) homeCleared('snake', s.den.key, SNAKE_RESPAWN); // the den rests, then is back at another place in its home area
   for (let i = 0; i < 12; i++) chip(s.x + (Math.random() - .5) * 26, s.y - Math.random() * 10, i % 2 ? SNAKE_KINDS[s.k].body : SNAKE_KINDS[s.k].belly);
   floatText(s.x, s.y - 40, '🐍 SNAKE DOWN!', '#ffe08a', 18);
@@ -3315,7 +3383,7 @@ function hitWild(w, amt) {
   floatText(w.x, w.y - S.bar[1], '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 3; i++) chip(w.x, w.y - 8, K.coat);
   if (w.hp > 0) return;
-  wilds.splice(wilds.indexOf(w), 1); tally();
+  wilds.splice(wilds.indexOf(w), 1); tally(); dropMeat(S.n > 1 ? 'low' : 'high', w.x, w.y); // packs low, the solos high
   if (!wilds.some(o => o.home === w.home)) homeCleared('wild', w.home.key, WILD_RESPAWN); // the home rests, then is at another place in its area
   for (let i = 0; i < 14; i++) chip(w.x + (Math.random() - .5) * 30, w.y - Math.random() * 14, i % 2 ? K.coat : K.tip);
   floatText(w.x, w.y - S.bar[1] - 14, S.icon + ' ' + S.nm + ' DOWN!', '#ffe08a', 18);
@@ -3433,7 +3501,7 @@ function hitWolf(w, amt) {
   floatText(w.x, w.y - 30, '-' + fmt(amt), '#ffd0a0', 14);
   for (let i = 0; i < 3; i++) chip(w.x, w.y - 8, '#7a7e88');
   if (w.hp > 0) return;
-  wolves.splice(wolves.indexOf(w), 1); tally();
+  wolves.splice(wolves.indexOf(w), 1); tally(); dropMeat('low', w.x, w.y);
   if (bloodMoon && !w.guard) bloodKill(w);
   for (let i = 0; i < 14; i++) chip(w.x + (Math.random() - .5) * 30, w.y - Math.random() * 14, i % 2 ? '#7a7e88' : '#d8dae0');
   floatText(w.x, w.y - 44, '🐺 WOLF DOWN!', '#ffe08a', 20);
@@ -4967,7 +5035,7 @@ function workerAI(b, dt, fan) {
   if (herding()) {
     // Defensive / Retreat: no chopping or hauling. Hold its place in the herd behind you; the farther it is from
     // its place the faster it runs (up to 2.5× a kit's pace). A load is kept, and stashed if you walk through a dam.
-    b.target = null; b.hauling = false; b.back = false;
+    b.target = null; b.hauling = false; b.back = false; b.meatT = null; // (no meat is fetched while herding either)
     if (fromP > 2400) { b.x = player.x + (Math.random() - .5) * 200; b.y = player.y + (Math.random() - .5) * 200; }
     const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
     if (isCliff(Math.floor(slot.x / CELL), Math.floor(slot.y / CELL))) { if (fromP > 50) kitWalk(b, player.x, player.y, SPEED * 1.3, dt, 50); else b.moving = false; }
@@ -4977,8 +5045,8 @@ function workerAI(b, dt, fan) {
   }
   // full: waddle to the nearest dam and stash it there
   const haulSp = HAUL_SPEED[b.age || 0]; // its pace to the dam and back, by age
-  if (b.carry >= kcap - 0.001 || (b.hauling && b.carry > 0)) {
-    if (!b.hauling) { b.hauling = true; b.target = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
+  if (b.carry >= kcap - 0.001 || (b.meat || 0) >= meatCap(b) || (b.hauling && (b.carry > 0 || b.meat > 0))) { // (full of wood or of meat)
+    if (!b.hauling) { b.hauling = true; b.target = null; b.meatT = null; floatText(b.x, b.y - 34, '🧺 full!', '#ffe0b0', 12); }
     haulHome(b, haulSp, dt);
     return;
   }
@@ -4991,6 +5059,20 @@ function workerAI(b, dt, fan) {
   // its own spot in the fan in front of you: it chops what stands around that spot, and follows it as you move
   const slot = fan.pts[fan.at.get(b)] || player, ds = Math.hypot(slot.x - b.x, slot.y - b.y);
   if (b.back && ds < 90) b.back = false; // back with the crew: the return run is over
+  // meat on the ground comes before trees (it spoils): one logger a pile, within the workers' leash of you. Not while
+  // its tail blinks from a hit (it runs back to its spot, as it drops a tree)
+  if (b.hitT > 0) b.meatT = null;
+  else if (!b.meatT && meats.length && (b.meatPick = (b.meatPick || 0) - dt) <= 0) { b.meatPick = 0.25; b.meatT = meatFor(b, FAN_LEASH + fan.r); }
+  if (b.meatT) {
+    const m = b.meatT;
+    if (m.by !== b || Math.hypot(m.x - player.x, m.y - player.y) > FAN_LEASH + fan.r) { if (m.by === b) m.by = null; b.meatT = null; }
+    else {
+      b.target = null; b.moving = false;
+      if (Math.hypot(m.x - b.x, m.y - b.y) <= 16) takeMeat(b, m);
+      else if (!kitWalk(b, m.x, m.y, wsp, dt, 8) || (b.meatGo += dt) > 15) { (m.no || (m.no = new Set())).add(b); m.by = null; b.meatT = null; } // can't get there: leave it to another
+      return;
+    }
+  }
   if (b.target) {
     // drop a tree that's felled or that you've left far behind, and any tree while its tail still blinks from a hit (HIT_T)
     const tx = b.target.x - player.x, ty = b.target.y - player.y;
@@ -5069,6 +5151,7 @@ function update(dt) {
   updateNap();
   const beds = napSpots();
   const fan = workFan(dt);
+  updateMeat(dt);
   for (const b of buddies) {
     if (b.hitT > 0) b.hitT -= dt;
     // a fighter's tail blinks from the moment it has a foe until FIGHT_BLINK seconds after the fight ends (b.fighting
@@ -5088,6 +5171,12 @@ function update(dt) {
       if (b.hauling) b.back = true; // dumped: now it runs back to the crew (HAUL_SPEED)
       floatText(b.x, b.y - 36, '+' + fmt(Math.max(1, paid)) + ' 🪵', '#7fffa0', 15);
       for (let i = 0; i < 6; i++) chip(b.x + (Math.random() - .5) * 20, b.y - 6, i % 2 ? '#8b5a2b' : '#e1b77e');
+    }
+    if (b.meat > 0 && dd) { // meat too
+      state.meat += b.meat;
+      if (b.hauling) b.back = true;
+      floatText(b.x, b.y - 50, `+${b.meat} ${MEAT_IC} meat`, '#ffb3a0', 15);
+      b.meat = 0;
     }
     if (b.ore > 0 && dd) { // ore is stashed the same way, whoever carries it
       state.ore += b.ore;
@@ -5926,6 +6015,11 @@ function drawKit(b, i) {
     const w = 24 * AGE_SC[age], y = b.y - 6 - 30 * sc;
     hpBar(b.x - w / 2, y, w, 4, w * b.hp / maxHpOf(b), '#ff6b8a');
   }
+  if (b.meat > 0 && !(napDam && !b.moving)) { // the meat it carries, over its head
+    const mc = meatCap(b);
+    ctx.font = '900 12px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b1410';
+    outText(`${MEAT_IC}${b.meat}/${mc}`, b.x, b.y - 14 - 30 * sc, b.meat >= mc ? '#7fffa0' : '#ffd9cf');
+  }
   if (b.ore > 0 && !(napDam && !b.moving)) { // the ore it carries, over its head
     ctx.font = '900 12px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1b2a3b';
     outText(`${ORE_IC}${b.ore}/${ORE_CAP}`, b.x, b.y - 14 - 30 * sc, b.ore >= ORE_CAP ? '#7fffa0' : '#bfe6ff');
@@ -6126,6 +6220,7 @@ function draw() {
     ctx.restore();
   } });
   for (let i = graves.length - 1; i >= 0; i--) if (now - graves[i].t0 > 60) graves.splice(i, 1);
+  for (const m of meats) sprites.push({ y: m.y, f: () => drawMeat(m) });
   for (const g of graves) sprites.push({ y: g.y, f: () => {
     ctx.globalAlpha = Math.min(1, (60 - (now - g.t0)) / 5);
     ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🪦', g.x, g.y);
@@ -6886,7 +6981,7 @@ window.__beaver = {
   // the family: jobs, growing up, the fan, the nap, strategy
   newKit, addKits(n) { for (let i = 0; i < n; i++) { newKit('idle', player.x + (Math.random() - .5) * 60, player.y + (Math.random() - .5) * 60); state.fam.idle++; } refreshUI(); },
   assign, restAll, roleN, famSize, popCap, POP_BASE, POP_PER, hurtBeaver, killKit, graves,
-  fightsOff, growUp, ageN, setAge: a => { selAge = a; refreshUI(); }, ageSpd, AGE_X, AGE_HP, AGE_SPD, GROW_N, GROW_WOOD, GROW_T, growing, grownUp,
+  fightsOff, growUp, ageN, setAge: a => { selAge = a; refreshUI(); }, ageSpd, AGE_X, AGE_HP, AGE_SPD, GROW_N, GROW_MEAT, GROW_T, meats, MEAT_DROP, MEAT_SPOIL, MEAT_CAP, meatCap, dropMeat, putMeat, updateMeat, growing, grownUp,
   workFan, fan: () => ({ a: fanA }), get napDam() { return napDam; }, setStance, cycleStance, STANCES,
   // fighters
   pickFoe, CHASE_OFF, jabDmg, spearDmg, armorHp, bowDmg, garbHp, archerAI, arrows, foesNear, hitFoe,
