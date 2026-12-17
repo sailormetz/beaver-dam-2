@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797475332;
+const BUILD = 1797475732;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -5020,7 +5020,7 @@ function update(dt) {
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
   // (at a dam a full heal takes HEAL_T seconds whatever your top health; the trickle is 2% of it a second)
   const top = maxHp(), pDam = damAt(player.x, player.y);
-  if (pDam) { damIn.add(pDam); if (player.hp < top) damHurt.add(pDam); }
+  if (pDam) { damIn.add(pDam); if (player.hp < top) hurtIn(pDam, player.hp / top); }
   healSignal();
   if (player.hp < top) {
     const rate = pDam ? top / HEAL_T * floodHeal(player.x, player.y) : now - hurtT > 4 ? 0.02 * top : 0;
@@ -5063,7 +5063,7 @@ function update(dt) {
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (b.hp > MX) b.hp = MX; // (a worker with a Health tier that changes job)
-    if (dd) { damIn.add(dd); if (b.hp < MX) damHurt.add(dd); b.hp = Math.min(MX, b.hp + MX / HEAL_T * floodHeal(b.x, b.y) * dt); }
+    if (dd) { damIn.add(dd); if (b.hp < MX) hurtIn(dd, b.hp / MX); b.hp = Math.min(MX, b.hp + MX / HEAL_T * floodHeal(b.x, b.y) * dt); }
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
     if (b.down || napDam || b.job === 'idle') {
@@ -6545,17 +6545,19 @@ function drawNight(camX, camY) {
 
 // ---------- healing at a dam ----------
 // A full heal at a dam takes HEAL_T seconds for every beaver, you included (the owner's: "the user must spend real
-// time... He can't just jump in and out"; it was 2 to 4 seconds). And the dam shows it (the owner's): while anybody
+// time... He can't just jump in and out"; it was 2 to 4 seconds).
+// The red FILLS the water from the bottom up (the owner's), as far as the least healed beaver there has got. And the dam shows it (the owner's): while anybody
 // in its ring is short of full health its water pulses red and says Healing; when the last one is full it turns
 // green, says Full health, and fades back to blue over HEAL_FADE seconds. If they all leave before they're full
 // it just goes back to blue. damHeal: damKey -> { heal: true } or { heal: false, t0 }. damIn / damHurt are the dams
 // with a beaver in them / with one still healing, gathered over a frame (the kits' from the frame before).
-const HEAL_T = 25, HEAL_FADE = 3;
-const damHeal = new Map(), damIn = new Set(), damHurt = new Set();
+const HEAL_T = 20, HEAL_FADE = 3; // (25 for an hour; the owner's 20)
+const damHeal = new Map(), damIn = new Set(), damHurt = new Map(); // damHurt: dam -> the lowest share of health among the beavers in it
+const hurtIn = (d, f) => damHurt.set(d, Math.min(f, damHurt.has(d) ? damHurt.get(d) : 1));
 function healSignal() {
   for (const d of allDams()) {
     const k = damKey(d), h = damHeal.get(k);
-    if (damHurt.has(d)) damHeal.set(k, { heal: true });
+    if (damHurt.has(d)) damHeal.set(k, { heal: true, f: damHurt.get(d) });
     else if (h && h.heal) { if (damIn.has(d)) damHeal.set(k, { heal: false, t0: now }); else damHeal.delete(k); }
     else if (h && now - h.t0 > HEAL_FADE) damHeal.delete(k);
   }
@@ -6565,7 +6567,7 @@ function healSignal() {
 function healLook(d) {
   const h = damHeal.get(damKey(d));
   if (!h) return null;
-  if (h.heal) return ['226,52,52', 0.6 + 0.2 * Math.sin(now * 5), '❤️ Healing…'];
+  if (h.heal) return ['226,52,52', 0.68 + 0.1 * Math.sin(now * 5), '❤️ Healing…', h.f];
   return ['60,190,90', Math.max(0, 1 - (now - h.t0) / HEAL_FADE), '✅ Full health'];
 }
 function drawHealWater(d) {
@@ -6573,7 +6575,15 @@ function drawHealWater(d) {
   if (!L) return;
   ctx.fillStyle = `rgba(${L[0]},${(L[2][0] === '✅' ? 0.7 : 1) * L[1]})`;
   const c = coveOf(d); // the pond and its cove as one shape, so where they overlap isn't tinted twice
-  ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.closePath(); ctx.moveTo(c.x + c.r, c.y); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.closePath(); ctx.moveTo(c.x + c.r, c.y); ctx.arc(c.x, c.y, c.r, 0, 7);
+  if (L[3] === undefined) { ctx.fill(); return; }
+  // healing: the red fills the water from the bottom up, as far as the least healed beaver in it has got
+  const y0 = Math.min(d.y - d.r, c.y - c.r), y1 = Math.max(d.y + d.r, c.y + c.r), x0 = Math.min(d.x - d.r, c.x - c.r), x1 = Math.max(d.x + d.r, c.x + c.r);
+  const top = y1 - (y1 - y0) * Math.max(0, Math.min(1, L[3]));
+  ctx.save(); ctx.clip();
+  ctx.fillRect(x0, top, x1 - x0, y1 - top);
+  ctx.fillStyle = 'rgba(255,225,225,0.85)'; ctx.fillRect(x0, top - 1.5, x1 - x0, 3); // the waterline
+  ctx.restore();
 }
 function drawHealLabel(d) {
   const L = healLook(d);
