@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797539910;
+const BUILD = 1797539977;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -151,9 +151,9 @@ const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurserie
 // Growing up is bought with meat and takes time (the owner's; it cost wood before, and lilies before that):
 // GROW_N beavers of one age + GROW_MEAT[age] meat -> one of the next age, GROW_T seconds later. The
 // prices are flat: they never rise. Meanwhile the beavers are out of the family, in the lily pond of the dam where
-// it was bought, eating lilies with a countdown over them (the `growing` list). Every dam has a lily pond, a cove on
+// it was bought, eating a steak on a lily pad with a countdown over them (the `growing` list). Every dam has a lily pond, a cove on
 // its bank; its lilies are scenery now (pondSize of them, always in flower).
-const GROW_MEAT = [25, 50];       // meat to raise a teen (from 4 kits), an adult (from 4 teens); the owner's, "to start" (it was 1,500 / 6,000 wood)
+const GROW_MEAT = [25, 50];       // meat to raise a teen (from 3 kits), an adult (from 3 teens); the owner's, "to start" (it was 1,500 / 6,000 wood)
 const GROW_T = [180, 360];         // seconds in the pond, by the age going in: 3 minutes for a teen, 6 for an adult (the owner's; it was 6 for both)
 const GROW_TXT = GROW_T.map(t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); // "3:00", "6:00"
 const LILY_WOOD = 300;             // wood an old save gets back for each lily it held
@@ -590,13 +590,25 @@ function updateMeat(dt) {
     if ((m.t -= dt) <= 0) { if (m.by) m.by.meatT = null; meats.splice(i, 1); floatText(m.x, m.y - 20, `${MEAT_IC} spoiled`, '#b9a090', 13); }
   }
 }
+// one steak (the emoji), centred on x, y, size px, turned by rot
+function drawSteak(x, y, size, rot = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.font = `${Math.round(size)}px Trebuchet MS, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; // (an emoji takes the fill's opacity)
+  ctx.fillText(MEAT_IC, 0, 0); ctx.textBaseline = 'alphabetic'; ctx.restore();
+}
+// a pile shows every piece as its own steak (the owner's: not one steak with "x3" beside it), in a small heap
+const MEAT_SZ = 30, MEAT_HEAP = 11; // px: a steak's size, and how far apart they lie
+function meatSpots(m) {
+  const out = [];
+  for (let i = 0; i < m.n; i++) { const a = i * 2.4 + (m.x % 7), r = MEAT_HEAP * Math.sqrt(i); out.push([Math.cos(a) * r, Math.sin(a) * r * 0.7, ((i * 37 + Math.floor(m.y)) % 9 - 4) * 0.12]); }
+  return out.sort((p, q) => p[1] - q[1]); // back ones first
+}
 function drawMeat(m) {
   if (m.t < 10 && Math.floor(now * 5) % 2) return; // about to spoil: it blinks
-  shadow(m.x, m.y + 4, 11, 4, 0.25);
-  ctx.font = '22px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; // (an emoji takes the fill's opacity)
-  ctx.fillText(MEAT_IC, m.x, m.y + 6);
-  if (m.n > 1) { ctx.font = '900 11px Trebuchet MS, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#3b1410'; outText('×' + m.n, m.x + 13, m.y + 8, '#ffd9cf'); }
-  const w = 20; hpBar(m.x - w / 2, m.y + 11, w, 3, w * m.t / MEAT_SPOIL, m.t < 15 ? '#ff6a4a' : '#ffb3a0');
+  const spots = meatSpots(m), r = MEAT_HEAP * Math.sqrt(Math.max(0, m.n - 1));
+  shadow(m.x, m.y + 6, 15 + r, 5 + r * 0.6, 0.25);
+  for (const [dx, dy, rot] of spots) drawSteak(m.x + dx, m.y + dy, MEAT_SZ, rot);
+  const w = 24; hpBar(m.x - w / 2, m.y + 16 + r * 0.7, w, 3, w * m.t / MEAT_SPOIL, m.t < 15 ? '#ff6a4a' : '#ffb3a0');
 }
 
 // ---------- ore ----------
@@ -1199,13 +1211,13 @@ const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant wh
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
 const WOLF_HP = 300, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => { let n = growing.length * GROW_N; for (const j of JOBS) n += state.fam[j]; return n; }; // beavers growing up in a pond still take their places
-// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, which frees three places in the
-// population. b.age: 0 kit, 1 teen, 2 adult.
+// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, which frees two places in the
+// population (GROW_N is 3, the owner's, 2026-12-17; it was 4). b.age: 0 kit, 1 teen, 2 adult.
 // Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage (chop, jab, shot,
 // blast) and load. Both were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
 // Cut on 2026-12-17 (the owner's balance pass: players have more beavers sooner than planned): both 1 / 1.25 / 1.5
 // (were 1 / 1.5 / 2 and 1 / 2 / 4).
-const GROW_N = 4, AGE_X = [1, 1.25, 1.5], AGE_HP = [1, 1.25, 1.5];
+const GROW_N = 3, AGE_X = [1, 1.25, 1.5], AGE_HP = [1, 1.25, 1.5];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
 // shot, a demolition beaver's throw). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner
 // added it to make growing up more worth it; with it, 4 kits → 1 teen keeps 1.5 × 1.25 / 4 = 47% of their output,
@@ -2001,7 +2013,7 @@ function refreshKits(fs, capN) {
     $minus.disabled = !n;
     $plus.disabled = !free;
   }
-  // Grow up: four of the picked kind into one of the next
+  // Grow up: GROW_N of the picked kind into one of the next
   const gb = $('kGrow'), have = all[selAge], armed = performance.now() - growArm < 4000;
   gb.style.display = selAge >= 2 ? 'none' : '';
   if (selAge < 2) {
@@ -2412,20 +2424,20 @@ function updatePonds(dt) {
     const g = growing[i], d = dams.find(q => damKey(q) === g.key) || dams[0], p = pondOf(d);
     g.key = damKey(d); g.t += dt;
     if (g.t >= GROW_T[g.age]) { growing.splice(i--, 1); grownUp(g, d); continue; }
-    // its four stand round one lily (a lily each while there are enough), biting at it now and then
+    // the group stands round one lily pad with a steak on it (a pad each while there are enough), biting at it now and then
     const k = seen.get(g.key) || 0; seen.set(g.key, k + 1);
     const L = p.lilies[k % p.lilies.length], q = lilyXY(d, L), R = 30 * AGE_SC[g.age] / AGE_SC[0];
     if (!g.kits) g.kits = Array.from({ length: GROW_N }, () => ({ job: 'idle', age: g.age, eat: true, down: false, moving: false, walk: 0, chomp: 0, jab: 0, carry: 0, logs: 0, cd: Math.random() * 1.5, x: 0, y: 0, a: 0 }));
-    g.at = q; // where the countdown goes
+    g.at = q; g.lily = L; // where the countdown and their steak go
     g.kits.forEach((m, j) => {
       const a = L.a + 2.2 + Math.floor(k / p.lilies.length) * 0.78 + j * 6.283 / GROW_N;
       m.x = q.x + Math.cos(a) * R; m.y = q.y + Math.sin(a) * R; m.a = a + Math.PI;
       m.chomp = Math.max(0, m.chomp - dt * 3);
-      if ((m.cd -= dt) <= 0) { m.cd = 0.8 + Math.random() * 0.9; m.chomp = 1; L.hit = now; if (onScreen(q.x, q.y)) chip(q.x + (Math.random() - .5) * 10, q.y - 4, Math.random() < 0.5 ? '#bfe9ff' : '#7fd08a'); }
+      if ((m.cd -= dt) <= 0) { m.cd = 0.8 + Math.random() * 0.9; m.chomp = 1; L.hit = now; if (onScreen(q.x, q.y)) chip(q.x + (Math.random() - .5) * 10, q.y - 4, Math.random() < 0.5 ? '#bfe9ff' : '#d9534a'); }
     });
   }
 }
-// its time in the pond is up: one grown beaver steps out, with the job most of the four had
+// its time in the pond is up: one grown beaver steps out, with the job most of the group had
 function grownUp(g, d) {
   const c = lilyC(d), b = newKit(g.job, c.x + (Math.random() - .5) * 30, c.y + (Math.random() - .5) * 30, g.age + 1);
   state.fam[g.job]++; b.carry = Math.min(g.carry || 0, capOf(b));
@@ -2497,8 +2509,13 @@ function lilySprites(d, sprites) {
     const q = lilyXY(d, l);
     sprites.push({ y: q.y, f: () => {
       const age = now - l.born, pop = age < 0.45 ? 1 + Math.sin(age / 0.45 * Math.PI) * 0.3 : 1, hit = Math.max(0, 1 - (now - (l.hit || -9)) * 4);
-      const y = q.y + Math.sin(now * 1.3 + l.a * 5) * 1.3;
-      drawLily(q.x + Math.sin(now * 40) * hit * 1.5, y, pop, l.a + Math.sin(now * 0.8 + l.a) * 0.1, 1, 6);
+      const y = q.y + Math.sin(now * 1.3 + l.a * 5) * 1.3, x = q.x + Math.sin(now * 40) * hit * 1.5;
+      // a pad that a group is eating at carries a steak in place of its flower, shrinking as they eat (the owner's:
+      // beavers grow up on meat now); with several groups on one pad, the one furthest along sets its size
+      let left = 0;
+      for (const g of growing) if (g.key === dk && g.lily === l) left = Math.max(left, 1 - g.t / GROW_T[g.age]);
+      drawLily(x, y, pop, l.a + Math.sin(now * 0.8 + l.a) * 0.1, left ? 0 : 1, 6);
+      if (left) drawSteak(x, y - 4, 36 * pop * (0.45 + 0.55 * left), Math.sin(now * 0.8 + l.a) * 0.15 + 0.3);
     } });
   }
   for (const g of growing) if (g.key === dk && g.kits) {
