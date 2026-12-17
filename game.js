@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797539977;
+const BUILD = 1797540208;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1732,10 +1732,19 @@ function newKit(job, x, y, age = 0) {
   return b;
 }
 // Build the family from the saved job counts.
+// On load every beaver with a job appears round you, where you left it (the owner: after a refresh the workers were
+// gone and took ages to come back; everyone was made at the home dam, and only fighters and demolition beavers jump to
+// you when left 800px behind). Free kits still start at the home dam, where they rest anyway.
 function syncBuddies() {
   buddies.length = 0;
   for (const job of JOBS_FIRST) for (let age = 0; age < 3; age++) for (let i = 0; i < famAge[job][age]; i++) {
-    newKit(job, DAM_X + (Math.random() - .5) * 80, DAM_Y + (Math.random() - .5) * 40, age);
+    let x = DAM_X + (Math.random() - .5) * 80, y = DAM_Y + (Math.random() - .5) * 40;
+    if (job !== 'idle') {
+      const a = Math.random() * Math.PI * 2, r = 50 + Math.random() * 70;
+      x = player.x + Math.cos(a) * r; y = player.y + Math.sin(a) * r;
+      if (isCliff(Math.floor(x / CELL), Math.floor(y / CELL))) { x = player.x; y = player.y; }
+    }
+    newKit(job, x, y, age);
   }
 }
 syncBuddies();
