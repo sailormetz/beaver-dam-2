@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797535536;
+const BUILD = 1797535624;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -938,9 +938,9 @@ const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
 // Haul, per hand tier: what one worker carries.
-const HAUL = [8, 28, 90, 280, 800, 2200, 6000];
+const HAUL = [30, 28, 90, 280, 800, 2200, 6000];
 // Tier 1 breaks the 10%-a-level rule on purpose (the owner's call: the first haul levels should be better): each
-// adds HAUL_LV1 (2) wood, so the cheek pouch goes 8, 10, 12, 14, 16, 18. Later tiers are 10% of the tier a level.
+// adds HAUL_LV1 (2) wood, so the cheek pouch goes 30, 32, 34, 36, 38, 40 (the owner raised the base from 8; tier 2 still starts at 28). Later tiers are 10% of the tier a level.
 const HAUL_LV1 = 2;
 const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(l < TIER_N ? HAUL[0] + HAUL_LV1 * l : HAUL[Math.floor(l / TIER_N)] * lvX(l)); };
 // The haul: a worker with a full load goes to the dam, and comes back to the crew after dumping it, at HAUL_SPEED,
