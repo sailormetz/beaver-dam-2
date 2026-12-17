@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797475799;
+const BUILD = 1797528060;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -928,8 +928,13 @@ const WAR_DMG = 1, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5; // WAR_DMG was 0.7 u
 // 20 damage (a wolf is meant to be deadlier than a kit warrior). Tiers and maturity scale these. (Before: workers
 // 45; warriors 120 and 7; archers 40 and 20; wolves 120 and 15.)
 // Each tier doubles the last, as Chop does (the owner's rule; they were 10/20/35/60/100 and 100/200/350/600/1000).
-const F_DMG = [10, 20, 40, 80, 160, 320, 640], F_HP = [200, 400, 800, 1600, 3200, 6400, 12800]; // (health was doubled everywhere on 2026-12-16, see BUDDY_HP)
-const baseDmg = l => F_DMG[Math.floor(l / TIER_N)] * lvX(l), baseHp = l => F_HP[Math.floor(l / TIER_N)] * lvX(l);
+// The fighters' four ladders were cut on 2026-12-17 (the owner's balance pass): health (Armor, Garb) and damage
+// (Arms, Bows) are both x1.5 a tier (they doubled: 200 / 400 / 800 / 1,600 / 3,200 and 10 / 20 / 40 / 80 / 160), and a
+// level adds F_LV_X 5% of the tier's start (10% on every other ladder), so 5/5 is 1.25x. So a fighter tier is
+// x2.25 fight strength (damage x health), the same as one enemy kind step.
+const F_DMG = [0, 1, 2, 3, 4, 5, 6].map(t => 10 * Math.pow(1.5, t)), F_HP = [0, 1, 2, 3, 4, 5, 6].map(t => 200 * Math.pow(1.5, t)); // (health was doubled everywhere on 2026-12-16, see BUDDY_HP)
+const F_LV_X = 0.05, fLvX = l => 1 + F_LV_X * (l % TIER_N);
+const baseDmg = l => F_DMG[Math.floor(l / TIER_N)] * fLvX(l), baseHp = l => F_HP[Math.floor(l / TIER_N)] * fLvX(l);
 const n1 = v => +v.toFixed(1);
 const spearDmg = (l = state.lv.arms) => n1(WAR_DMG * baseDmg(handLv('arms', l)));
 const armorHp = (l = state.lv.armor) => Math.round(WAR_HP * baseHp(handLv('armor', l)));
@@ -1028,6 +1033,8 @@ let shake = 0, now = 0;
 const field = { load: 0, cap: 0 }; // everything being carried right now, and how much could be (the HUD 🧺 bar)
 
 // ---------- wasps ----------
+// Wasps are a nuisance, not a threat (the owner's, 2026-12-17): one kind, 3 to 5 a nest, at every threat. Levels
+// were tried and taken out the same day.
 const MAX_HP = 200, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10;
 
 // ---------- day / night + wolves ----------
@@ -1049,7 +1056,7 @@ const NURSERY_T = 300;       // a nursery's kit takes 5 minutes
 // what's going on"), and no damage was changed, so a fight is the same fight at half the pace. The numbers doubled:
 // BUDDY_HP, W_HP, F_HP, MAX_HP (you), WOLF_HP, SNAKE_HP, ZOMBIE_HP, EAGLE_HP, HUNTER_HP, WILD's and BEAST's hp, and
 // with them a kit's healing at a dam (50 a second) and what makes a gator let go (120). Wasps still die in one hit.
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, PACK_FIRST = 10, BUDDY_HP = 200; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 3, PACK_EVERY = 60, PACK_FIRST = 10, BUDDY_HP = 200; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant while RETREAT_HURT is off); at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
@@ -1060,12 +1067,15 @@ const famSize = () => { let n = growing.length * GROW_N; for (const j of JOBS) n
 // population. b.age: 0 kit, 1 teen, 2 adult.
 // Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage (chop, jab, shot,
 // blast) and load. Both were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
-const GROW_N = 4, AGE_X = [1, 1.5, 2], AGE_HP = [1, 2, 4];
+// Cut on 2026-12-17 (the owner's balance pass: players have more beavers sooner than planned): both 1 / 1.25 / 1.5
+// (were 1 / 1.5 / 2 and 1 / 2 / 4).
+const GROW_N = 4, AGE_X = [1, 1.25, 1.5], AGE_HP = [1, 1.25, 1.5];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
 // shot, a demolition beaver's throw). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner
 // added it to make growing up more worth it; with it, 4 kits → 1 teen keeps 1.5 × 1.25 / 4 = 47% of their output,
 // and 16 kits → 1 adult 21%.
-const AGE_SPD = [1, 1.25, 1.5];
+// Removed on 2026-12-17 (the owner's): every age acts at 1x. Kept as a table so it can come back.
+const AGE_SPD = [1, 1, 1];
 const ageSpd = b => AGE_SPD[b.age || 0];
 // How each age looks, so you can tell them apart at a glance: kits are small and light tan, teens a true brown and
 // 25% bigger, adults a deep brownish gray and 25% bigger again. (Fighters are a shade darker than workers.)
@@ -1175,7 +1185,7 @@ const THREAT = {
   SPAN: 40,      // cells past SAFE where threat 2 begins (bigger = gentler everywhere). 30 until the owner asked for
                  // threat 1 to reach 30 m further (200 m from the start) and every level after it to scale from that
   CURVE: 0.75,   // 1 = a straight line; below 1 the climb slows with distance
-  WOLF: 1,       // + wolves in the night's pack per point of threat
+  WOLF: 2,       // + wolves in the night's pack per whole threat level (1 until the owner's balance pass of 2026-12-17)
   ZOMBIE: 2,     // + zombies in each horde per point
   GRAY: 2,       // threat where gray wolves start to appear
   WHITE: 5,      // threat where white wolves start to appear
@@ -1195,6 +1205,9 @@ try {
 // threat 2" began a ring too far out. The landscape was good, so it stayed put and only the enemies moved in).
 // threatCell is foeThreat once you have ventured forth (nothing hostile exists before that).
 const foeThreat = (cx, cy) => 1 + landThreat(cx, cy);
+// a wolf pack's size at threat th: PACK + WOLF a whole level, so 5 in threat 1 (the owner's), 7 in 2, 9 in 3 (the owner's
+// 2026-12-17: +2 a level; it was PACK 4 + floor(th), +1 a level)
+const packSize = th => PACK + THREAT.WOLF * Math.floor(th);
 const landThreat = (cx, cy) => { const d = Math.hypot(cx, cy) - THREAT.SAFE; return d <= 0 ? 0 : Math.pow(d / THREAT.SPAN, THREAT.CURVE); };
 const threatCell = (cx, cy) => state.ventured ? foeThreat(cx, cy) : 0;
 const threatAt = (x, y) => threatCell(x / CELL, y / CELL);                        // world px
@@ -1306,6 +1319,9 @@ const WOLF_KINDS = [
   { nm: 'White wolf', sc: 1.25, dark: '#aab1be', mid: '#cdd3dc', coat: '#f1f4f8', tip: '#ffffff', hurt: '#ffb3a6' },
 ].map((w, k) => ({ ...w, hp: kindX(k), dmg: kindX(k) }));
 // how many of each kind in a pack of n at this threat: the toughest kind takes its share first
+// one level for a whole home (an eagle's territory, a hunter camp): a fixed roll against the levels'
+// shares at the threat of that place, so it never changes
+function kindRoll(th, roll) { const sh = kindShares(th); return roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0; }
 function wolfMix(n, th) {
   const sh = kindShares(th), out = sh.map(() => 0); let left = n;
   for (let k = sh.length - 1; k > 0; k--) { out[k] = Math.min(left, Math.round(n * sh[k])); left -= out[k]; }
@@ -1851,13 +1867,13 @@ function refreshKits(fs, capN) {
   const gb = $('kGrow'), have = all[selAge], armed = performance.now() - growArm < 4000;
   gb.style.display = selAge >= 2 ? 'none' : '';
   if (selAge < 2) {
-    const N = AGES[selAge + 1], hpX = AGE_HP[selAge + 1] / AGE_HP[selAge], dmgX = +(AGE_X[selAge + 1] / AGE_X[selAge]).toFixed(2), spd = AGE_SPD[selAge + 1];
+    const N = AGES[selAge + 1], hpX = +(AGE_HP[selAge + 1] / AGE_HP[selAge]).toFixed(2), dmgX = +(AGE_X[selAge + 1] / AGE_X[selAge]).toFixed(2), spd = AGE_SPD[selAge + 1], spdTxt = spd !== 1 ? `, and acts at ${spd}× speed` : '';
     const fc = GROW_WOOD[selAge], short = state.wood < fc, an = selAge ? 'An' : 'A', wd = '🪵' + fc.toLocaleString();
     const nBusy = growing.length * GROW_N, busy = nBusy ? ` · ${nBusy} growing up now` : '';
     gb.classList.toggle('arm', armed && have >= GROW_N && !short);
     gb.disabled = have < GROW_N || short;
     const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${wd} → 1 ${N[0]}`;
-    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${hpX} the health and ×${dmgX} the damage and load, and acts at ${spd}× speed.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
+    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${hpX} the health and ×${dmgX} the damage and load${spdTxt}.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
       : short ? `${head}<small>You have ${fmt(state.wood)} of ${fc.toLocaleString()} wood.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
       : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${wd} become 1 ${N[0]}<small>They spend ${GROW_TXT[selAge]} in this dam's pond first. This can't be undone.</small>`
       : `${head}<small>takes ${GROW_TXT[selAge]} in this dam's pond · ×${hpX} health · ×${dmgX} damage and load · ${spd}× action speed · frees ${GROW_N - 1} places · can't be undone${busy}</small>`;
@@ -2550,7 +2566,7 @@ function spawnPack() {
   const a = Math.random() * Math.PI * 2, dist = 620;
   const cx = player.x + Math.cos(a) * dist, cy = player.y + Math.sin(a) * dist;
   const th = threatHere();
-  const n = PACK + Math.floor(THREAT.WOLF * th); // the farther out, the bigger the pack
+  const n = packSize(th); // the farther out, the bigger the pack
   const mix = wolfMix(n, th); let top = 0;
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     top = k;
@@ -2701,7 +2717,7 @@ function rescueStart() {
   if (rescue) return false;
   const sp = eventSpot(RESCUE_M); if (!sp) return false;
   rescueCamp(sp.x, sp.y);
-  const th = threatAt(sp.x, sp.y), n = PACK + Math.floor(THREAT.WOLF * th), mix = wolfMix(n, th);
+  const th = threatAt(sp.x, sp.y), n = packSize(th), mix = wolfMix(n, th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) {
     const a = Math.random() * 7;
     newWolf(k, sp.x + Math.cos(a) * 70, sp.y + Math.sin(a) * 70, a, rescue);
@@ -2745,7 +2761,7 @@ function groveStart() {
   const wooded = (cx, cy) => { let n = 0; for (let ox = -4; ox <= 4; ox++) for (let oy = -4; oy <= 4; oy++) if (ox * ox + oy * oy <= 16 && treeAt(cx + ox, cy + oy)) n++; return n >= 22; };
   const sp = eventSpot(GROVE_M, wooded); if (!sp) return false;
   grove = { x: sp.x, y: sp.y };
-  const th = threatAt(sp.x, sp.y), mix = wolfMix(PACK + Math.floor(THREAT.WOLF * th), th);
+  const th = threatAt(sp.x, sp.y), mix = wolfMix(packSize(th), th);
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) groveWolf(k);
   return true;
 }
@@ -2914,7 +2930,7 @@ function alphaPack(k, hp) {
 function alphaStart() {
   const sp = eventSpot(ALPHA_M); if (!sp) return false;
   alphaEv = { x: sp.x, y: sp.y };
-  const th = threatAt(sp.x, sp.y), mix = wolfMix(PACK + Math.floor(THREAT.WOLF * th), th); let top = 0;
+  const th = threatAt(sp.x, sp.y), mix = wolfMix(packSize(th), th); let top = 0;
   for (let k = 0; k < mix.length; k++) for (let i = 0; i < mix[k]; i++) { top = k; alphaPack(k); }
   alphaWolf(top);
   shake = Math.max(shake, 6);
@@ -3012,8 +3028,7 @@ function eagleTerritory(kx, ky) {
   const t = homeSite('eagle', kx, ky, (cx, cy) => Math.hypot(cx, cy) >= PEACE_EAGLE);
   if (!t) return null;
   // its level, fixed for this home area: a roll against the levels' shares at the threat here
-  const sh = kindShares(foeThreat(t.cx, t.cy)), roll = hash(kx, ky, 73);
-  t.k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
+  t.k = kindRoll(foeThreat(t.cx, t.cy), hash(kx, ky, 73));
   return t;
 }
 // placed enemies come out when their place is within HOME_IN px of you (and off screen), and are put away past HOME_OUT
@@ -3202,9 +3217,9 @@ function hitSnake(s, amt) {
 const WILD_RESPAWN = 240;
 const wildKinds = rows => rows.map(([nm, sc, coat, mid, dark, tip, hurt], k) => ({ nm, sc, coat, mid, dark, tip, hurt, hp: kindX(k), dmg: kindX(k) }));
 const WILD = {
-  fox: { biome: 'W', n: 3, hp: 200, dmg: 30, speed: MED_SP, aggro: 170, leash: 420, rad: 9, gap: 24, roam: 34, bar: [26, 26], icon: '🦊', nm: 'FOX', draw: drawFox,
+  fox: { biome: 'W', n: 4, hp: 200, dmg: 30, speed: MED_SP, aggro: 170, leash: 420, rad: 9, gap: 24, roam: 34, bar: [26, 26], icon: '🦊', nm: 'FOX', draw: drawFox,
     kinds: wildKinds([['Brown fox', 1, '#b8622a', '#96481c', '#3a2418', '#f4ead8', '#f0d8b8'], ['Gray fox', 1.12, '#858a94', '#646974', '#33363d', '#eceef2', '#e8e0d0'], ['White fox', 1.25, '#f3f5f8', '#d3d9e2', '#8f98a8', '#ffffff', '#ffb3a6']]) },
-  hog: { biome: 'E', n: 3, hp: 1200, dmg: 10, speed: MED_SP, aggro: 170, leash: 420, rad: 12, gap: 32, roam: 40, bar: [34, 32], icon: '🐗', nm: 'WARTHOG', draw: drawHog,
+  hog: { biome: 'E', n: 4, hp: 1200, dmg: 10, speed: MED_SP, aggro: 170, leash: 420, rad: 12, gap: 32, roam: 40, bar: [34, 32], icon: '🐗', nm: 'WARTHOG', draw: drawHog,
     kinds: wildKinds([['Brown warthog', 1, '#7a5a40', '#4e3524', '#3a281c', '#f3ead2', '#e8d0b0'], ['Gray warthog', 1.12, '#7d7f86', '#4c4e56', '#36383f', '#f3ead2', '#e8e0d0'], ['White warthog', 1.25, '#eceae4', '#b9b6ae', '#8a8780', '#fffdf2', '#ffb3a6']]) },
   jaguar: { biome: 'S', n: 1, hp: 900, dmg: 70, speed: FAST_SP, aggro: 260, leash: 420, rad: 12, gap: 30, roam: 30, bar: [38, 34], icon: '🐆', nm: 'JAGUAR', draw: drawJaguar,
     kinds: wildKinds([['Brown jaguar', 1, '#c98f3c', '#a8702a', '#2a1c10', '#f6e6c4', '#f4e0b8'], ['Gray jaguar', 1.12, '#8f939c', '#6f737c', '#22242a', '#e4e6ea', '#e8e0d0'], ['White jaguar', 1.25, '#f1f3f6', '#d2d7df', '#5a6170', '#ffffff', '#ffb3a6']]) },
@@ -3224,6 +3239,16 @@ function wildHome(kx, ky) {
   t.k = roll < sh[2] ? 2 : roll < sh[2] + sh[1] ? 1 : 0;
   return t;
 }
+// A group's levels (foxes, warthogs): S.n (4) at threat 2, split by the levels' shares as a wolf pack is, plus one
+// more for each whole threat level past 2 (the owner's, 2026-12-17: "start at 4 in threat 2, and add +1 of the most
+// recent low tier"), each extra one of the lowest level in the group, so the growing group fills out with the
+// weaker kind while the tougher kinds come in by their shares. (It was 3 at every threat.)
+function wildMix(n, th) {
+  const mix = wolfMix(n, th), extra = Math.max(0, Math.floor(th) - THREAT.WILD);
+  let low = 0; while (low < mix.length - 1 && !mix[low]) low++;
+  mix[low] += extra;
+  return mix;
+}
 function newWild(sp, k, home, i = 0) {
   const S = WILD[sp], a = i * 2.1 + hash(home.kx, home.ky, 117) * 7, hp = Math.round(S.hp * S.kinds[k].hp), r = S.n > 1 ? S.roam : 0;
   return { sp, k, home, x: home.x + Math.cos(a) * r, y: home.y + Math.sin(a) * r, a, vx: 0, vy: 0, walk: Math.random() * 7, hp, mhp: hp, hurt: 0, biteCd: 0, bite: 0, target: null, ph: a, pr: r, roamT: 2 + Math.random() * 6 };
@@ -3238,7 +3263,7 @@ function updateWilds(dt) {
       if (!h || wilds.some(w => w.home.key === h.key) || !homeReady('wild', h, HOME_IN) || damWithin(h.x, h.y, 260)) return;
       const S = WILD[h.sp];
       if (S.n === 1) { wilds.push(newWild(h.sp, h.k, h)); return; }
-      const mix = wolfMix(S.n, foeThreat(h.cx, h.cy));
+      const mix = wildMix(S.n, foeThreat(h.cx, h.cy));
       let i = 0;
       for (let k = 0; k < mix.length; k++) for (let j = 0; j < mix[k]; j++, i++) wilds.push(newWild(h.sp, k, h, i));
     });
@@ -3424,6 +3449,14 @@ function hitWolf(w, amt) {
 // to where they last saw you, look about, and go back to camp.
 // Kept simple on purpose (the owner's rule: one shot each every 2 seconds). There used to be a 2.6s reload with a
 // chase, a faster aim within 120px and a musket-butt club up close; all three are gone, so don't bring them back.
+// Levels of hunter (2026-12-17, the owner's balance pass), the shared rule: each KIND_X (1.5x) the last in health and
+// in the musket's shot; a camp has one level for good (kindRoll at its place, as an eagle's territory). The looks are
+// mine: an olive coat and blaze-orange vest, a gray coat and red vest, a white winter coat and black vest.
+const HUNTER_KINDS = [
+  { nm: 'Hunter',     coat: '#4b5a32', vest: '#e07a1f', hat: '#3a2a1a', crown: '#e07a1f' },
+  { nm: 'Trapper',    coat: '#5d616b', vest: '#c0392b', hat: '#2b2b30', crown: '#c0392b' },
+  { nm: 'Marksman',   coat: '#e6eaf0', vest: '#1f1f24', hat: '#cfd5de', crown: '#1f1f24' },
+].map((h, k) => ({ ...h, hp: kindX(k), dmg: kindX(k) }));
 const HUNTER_HP = 800, MUSKET_DMG = 70, /* the owner's, raised from 40 when health was doubled */ HUNTER_SIGHT = 340, HUNTER_FOV = 0.55; // HP was 420 until the owner's 400
 // Aiming: a shot every AIM_T seconds; the last LOCK_T of each the aim is frozen, so that's your window to dodge.
 const AIM_T = 2, LOCK_T = 0.5;
@@ -3476,9 +3509,10 @@ const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d 
 const sightOf = () => HUNTER_SIGHT * (isNight() ? 0.7 : 1);
 const shooting = h => h.st === 'aim'; // it has a beaver in its sights
 function newHunter(c, i) {
+  const k = c.k || 0, hp = Math.round(HUNTER_HP * HUNTER_KINDS[k].hp);
   const ang = i * Math.PI + hash(c.cx, c.cy, 83) * 3, seat = [c.x + Math.cos(ang) * 46, c.y + Math.sin(ang) * 30];
   return { camp: c, x: seat[0], y: seat[1], a: ang, base: ang, ph: Math.random() * 7, st: 'watch', t: 0, target: null,
-    hp: HUNTER_HP, mhp: HUNTER_HP, hurt: 0, post: seat, postT: 4 + Math.random() * 8, walk: 0, moving: false, lx: 0, ly: 0, locked: false, aimX: 0, aimY: 0 };
+    k, hp, mhp: hp, hurt: 0, post: seat, postT: 4 + Math.random() * 8, walk: 0, moving: false, lx: 0, ly: 0, locked: false, aimX: 0, aimY: 0 };
 }
 // can hunter h see t? (inside the cone, in range, no cliff in between; anything right next to them is heard)
 function hunterSees(h, t, wide) {
@@ -3510,7 +3544,7 @@ function fireMusket(h) {
   for (let i = 0; i < 8; i++) parts.push({ x: mx, y: my - 6, vx: ca * 60 + (Math.random() - .5) * 50, vy: sa * 60 - 30 - Math.random() * 30, life: 0.8, t: 0, c: i % 2 ? '#ddd' : '#aaa', s: 4 + Math.random() * 4 });
   floatText(mx, my - 30, 'BANG!', '#fff3b0', 15);
   if (Math.hypot(h.x - player.x, h.y - player.y) < 700) shake = Math.max(shake, 4);
-  if (hit) hurtBeaver(hit, MUSKET_DMG);
+  if (hit) hurtBeaver(hit, MUSKET_DMG * HUNTER_KINDS[h.k || 0].dmg);
 }
 function hitHunter(h, amt, from) {
   h.hp -= amt; h.hurt = 0.18;
@@ -3535,7 +3569,7 @@ function updateHunters(dt) {
       const t = huntCamp(kx, ky);
       if (!t || camps.some(c => c.key === t.key) || !homeReady('hunter', t, 2800)) return;
       if (damWithin(t.x, t.y, 350)) return; // dams keep hunters away
-      const c = { ...t, hunters: [] };
+      const c = { ...t, hunters: [], k: kindRoll(foeThreat(t.cx, t.cy), hash(t.cx, t.cy, 127)) };
       camps.push(c);
       for (let i = 0; i < 2; i++) { const h = newHunter(c, i); c.hunters.push(h); hunters.push(h); }
     });
@@ -4026,6 +4060,7 @@ function hitFoe(f, amt, from, air) {
 function splat(w) { wasps.splice(wasps.indexOf(w), 1); tally(); floatText(w.x, w.y - 10, 'splat!', '#ffe14d', 13); } // any hit kills a wasp
 
 // ---------- zombies ----------
+// Zombies are the one enemy with a single kind (the owner's, 2026-12-17: levels were tried and taken out the same day).
 function spawnZombie(x, y, extra) {
   if (zombies.length >= ZOMBIE_MAX) return null;
   const z = Object.assign({ x, y, vx: 0, vy: 0, a: Math.random() * 7, walk: 0, hp: ZOMBIE_HP, mhp: ZOMBIE_HP, hurt: 0, biteCd: 1, bite: 0, rise: 0, moving: false, lurch: Math.random() * 7, target: null }, extra);
@@ -5588,9 +5623,9 @@ function drawHunter(h) {
   const st = h.moving ? Math.sin(h.walk * 1.2) * 5 : 0;
   ctx.fillStyle = '#2e2418'; // boots
   ctx.beginPath(); ctx.ellipse(st, -8, 6, 4, 0, 0, 7); ctx.ellipse(-st, 8, 6, 4, 0, 0, 7); ctx.fill();
-  const coat = h.hurt > 0 ? '#d0453a' : '#4b5a32';
+  const HK = HUNTER_KINDS[h.k || 0], coat = h.hurt > 0 ? '#d0453a' : HK.coat;
   ctx.fillStyle = coat; ctx.beginPath(); ctx.ellipse(0, 0, 11, 17, 0, 0, 7); ctx.fill();          // shoulders / coat
-  ctx.fillStyle = '#e07a1f'; ctx.beginPath(); ctx.ellipse(-2, 0, 6, 13, 0, 0, 7); ctx.fill();         // blaze-orange vest
+  ctx.fillStyle = HK.vest; ctx.beginPath(); ctx.ellipse(-2, 0, 6, 13, 0, 0, 7); ctx.fill();         // vest
   // musket held forward
   ctx.save();
   ctx.fillStyle = '#5a3a1f'; ctx.fillRect(2, 3, 22, 4);
@@ -5598,8 +5633,8 @@ function drawHunter(h) {
   ctx.fillStyle = '#e0b48a'; ctx.beginPath(); ctx.arc(10, 8, 3.6, 0, 7); ctx.arc(18, 5, 3.6, 0, 7); ctx.fill(); // hands
   ctx.restore();
   ctx.fillStyle = '#e0b48a'; ctx.beginPath(); ctx.arc(2, 0, 7, 0, 7); ctx.fill();                     // head
-  ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.ellipse(1, 0, 10, 11, 0, 0, 7); ctx.fill();         // hat brim
-  ctx.fillStyle = '#e07a1f'; ctx.beginPath(); ctx.arc(1, 0, 6.5, 0, 7); ctx.fill();                   // orange crown
+  ctx.fillStyle = HK.hat; ctx.beginPath(); ctx.ellipse(1, 0, 10, 11, 0, 0, 7); ctx.fill();         // hat brim
+  ctx.fillStyle = HK.crown; ctx.beginPath(); ctx.arc(1, 0, 6.5, 0, 7); ctx.fill();                   // crown
   ctx.restore();
   foeBar(h, h.y - 52, 36, 5, '#ffb347');
   if (h.st === 'search') { ctx.font = '900 18px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText('?', h.x, h.y - 50); }
@@ -6872,7 +6907,7 @@ window.__beaver = {
   // enemies
   wilds, WILD, wildAt, wildHome, newWild, updateWilds, hitWild,
   snakes, SNAKE_KINDS, SNAKE_HP, SNAKE_DMG, snakeDen, snakeGroup, updateSnakes, hitSnake,
-  wolves, WOLF_KINDS, wolfMix, kindShares, KIND_X, EAGLE_KINDS, EAGLE_HP, EAGLE_DMG, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
+  wolves, WOLF_KINDS, packSize, HUNTER_KINDS, kindRoll, wildMix, popNest, wolfMix, kindShares, KIND_X, EAGLE_KINDS, EAGLE_HP, EAGLE_DMG, spawnPack, zombies, spawnZombie, spawnHorde, eagles, eagleTerritory,
   hunters, camps, shots, huntCamp, campClearing, hitHunter, hitEagle, fireMusket, razeCamp,
   // stranded beavers
   startRescue: () => startEvent('rescue'), endRescue: endEvent, get rescue() { return rescue; }, RESCUE_AGGRO,
