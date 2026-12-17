@@ -234,7 +234,7 @@ From the owner's list, against the current build:
 - ~~Trees should have more life.~~ Done: 3× to 17× the life, and the kinds are spread out along the threat curve. To be judged in play.
 - **More ways to raise kits** (see Growing the family).
 - **More maturity levels.**
-- Night is meant to be optional and rewarding: 3 minutes long, skippable with Sleep inside a dam's ring, and the first reward is built (trees felled at night give 1.5× wood). More night incentives are to come.
+- Night is meant to be optional and rewarding: 3 minutes long, skippable with Sleep inside a dam's ring, and the first reward is built (trees felled at night give 2× wood). More night incentives are to come.
 - ~~Dams grant too much population.~~ Cut to 4 a level, then to 4 for a new dam and 2 a Grow, with dams at 2,000 doubling (3,000 until the owner cut it), the home dam's Grows from 50 tripling, and a built dam's from half its price rising 1.5× (the owner's numbers); to be judged in play.
 - **Buildings need a rework** (see Building).
 - **More resources**, eventually.

@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797534646;
+const BUILD = 1797535536;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -4919,7 +4919,7 @@ function updateWolves(dt) {
 }
 
 // `by` is whoever felled it and so gets the wood: a worker kit (its own load). With no `by` the wood is lost.
-const NIGHT_WOOD = 1.5;
+const NIGHT_WOOD = 2;
 function fell(t, dir, chained, by) {
   if (state.felled.has(t.key)) return;
   state.felled.add(t.key);
