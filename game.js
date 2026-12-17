@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797475732;
+const BUILD = 1797475799;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2738,7 +2738,7 @@ const rescueMark = () => rescue && { x: rescue.x, y: rescue.y, ic: '🆘', label
 // times its wood (in place of the night's 1.5). A wolf pack holds it (the owner's): a night pack for that place, as
 // guards (w.guard = the grove, the stranded beavers' rules), so they go for whoever comes to chop. Nothing to win or
 // lose: it ends with the night, and the wolves still alive leave.
-const GROVE_M = 100, GROVE_R = 4.5 * CELL, GROVE_X = 4; // (×4 and the golden sparkle are the owner's; it was ×3 and pale blue)
+const GROVE_M = 100, GROVE_R = 5.4 * CELL, GROVE_X = 5; // (the owner's: ×5 and 20% wider, since at ×4 and 4.5 cells it "isn't worth it"; the golden sparkle is theirs too)
 let grove = null; // { x, y }
 const inGrove = (x, y) => grove && Math.hypot(x - grove.x, y - grove.y) < GROVE_R;
 function groveStart() {
