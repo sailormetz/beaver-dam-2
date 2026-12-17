@@ -24,7 +24,11 @@
   #meat { margin-left: 12px; color: #ffd9cf; }
   #carryN { font-size: 12px; font-weight: 800; opacity: .9; margin: 1px 0 0 24px; }
   #tally { font-size: 12px; font-weight: 800; opacity: .85; margin-top: 1px; }
-  #trees { font-size: 14px; font-weight: 800; opacity: .95; margin-top: 2px; }
+  #trees { font-size: 14px; font-weight: 800; opacity: .95; margin-top: 2px; white-space: nowrap; }
+  #famBrk { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; padding: 1px 7px; background: #000c; border-radius: 7px; font-size: 13px; line-height: 17px; vertical-align: 1px; }
+  #famBrk:empty { display: none; }
+  #famBrk .fbN { color: #fff; }
+  #famBrk .fbS { width: 1px; align-self: stretch; margin: 3px 0; background: #fff5; }
   .bar { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 13px; }
   .track { width: 150px; height: 9px; background: #0006; border: 2px solid #3b2412; border-radius: 6px; overflow: hidden; }
   .fill { height: 100%; width: 0; transition: width .15s, background .3s; }
@@ -203,7 +207,7 @@
 <div id="hud">
   <div id="top">
     <svg id="ring" viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="19"/><circle class="arc" id="ringArc" cx="23" cy="23" r="19"/><text id="ringIc" x="23" y="24">☀️</text></svg>
-    <div><div id="res"><span id="wood">🪵 0</span><span id="ore" title="Ore: a rare drop from blasted cliff blocks">🪨 0</span><span id="meat" title="Meat: animals drop it, loggers carry it home, beavers grow up on it">🥩 0</span></div><div id="trees"><span id="treeN">🌲 0</span> · <span id="famHud">🦫 0/4</span><span id="fishHud" style="display:none"></span></div><div id="tally">☠️ 0 killed · 🪦 0 lost</div></div>
+    <div><div id="res"><span id="wood">🪵 0</span><span id="ore" title="Ore: a rare drop from blasted cliff blocks">🪨 0</span><span id="meat" title="Meat: animals drop it, loggers carry it home, beavers grow up on it">🥩 0</span></div><div id="trees"><span id="treeN">🌲 0</span> · <span id="famHud">🦫 0/4</span><span id="famBrk" title="On a job: workers · demolition · warriors · archers"></span><span id="fishHud" style="display:none"></span></div><div id="tally">☠️ 0 killed · 🪦 0 lost</div></div>
   </div>
   <div class="bar" id="hp" title="Health"><span>❤️</span><div class="track"><div class="fill" id="hpFill"></div></div></div>
   <div class="bar" id="carry" title="What your workers are carrying"><span>🧺</span><div class="track"><div class="fill" id="carryFill"></div></div></div>
@@ -275,7 +279,7 @@
 // then keeps that pair for ten minutes and through tab restores. If they differ: reload fresh (a new address, so the
 // phone's cache is skipped), every few seconds, up to MAX times; after that run whatever came (__pageV = 0).
 (function () {
-  var V = 1797540208, KEY = 'db2_vtry', MAX = 8, tries = 0;
+  var V = 1797540620, KEY = 'db2_vtry', MAX = 8, tries = 0;
   try { tries = +sessionStorage.getItem(KEY) || 0; } catch (e) {}
   window.__pageV = tries < MAX ? V : 0;
   function ok() {

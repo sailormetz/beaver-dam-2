@@ -40,7 +40,7 @@ The whole vision is in `DESIGN.md`. What matters most while coding:
 
 ## Files
 
-- `index.html`: all CSS, the HUD (day/night ring, stash and ore, tree and family count, HP bar and the 🧺 field-load bar), the Family & Upgrades `#panel` (track cards are `.tCard`), the `#build` menu, the `#stanceBtn` strategy button (bottom centre), and the `#helpBtn` ? button (bottom right) that toggles the `#help` card. Its last script is the loader that adds `game.js?v=<build>` and checks the build (see Deploying), plus the `#mapBtn` dam button and `#map` overlay.
+- `index.html`: all CSS, the HUD (day/night ring, stash and ore, tree and family count with `#famBrk` beside it (the owner's: a black bar with how many are on a job, then workers, demolition, warriors and archers in their `KJOBS` colours, order `FAM_BRK`; filled in `refreshUI`, guarded for an older page), HP bar and the 🧺 field-load bar), the Family & Upgrades `#panel` (track cards are `.tCard`), the `#build` menu, the `#stanceBtn` strategy button (bottom centre), and the `#helpBtn` ? button (bottom right) that toggles the `#help` card. Its last script is the loader that adds `game.js?v=<build>` and checks the build (see Deploying), plus the `#mapBtn` dam button and `#map` overlay.
 - `game.js`: the whole game in one IIFE (about 5,100 lines), plain Canvas 2D. There is no build step, framework or dependency.
 - `README.md`: player-facing mechanics as they are today. Keep it in step when gameplay changes.
 - `DESIGN.md`: the vision, the table of gaps between it and the build, and the open questions. When a change closes a gap or settles a question, update it in the same commit.

@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797540208;
+const BUILD = 1797540620;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1931,6 +1931,7 @@ const famEl = document.createElement('div');
 famEl.className = 'fam';
 // One kit budget: every kit is free (resting at a dam) or has one of the jobs below. + only ever uses free kits,
 // − always frees one, so the big "free" number is all you need to watch.
+const FAM_BRK = ['worker', 'demo', 'warrior', 'archer']; // the HUD's family breakdown, in the owner's order
 const KJOBS = [ // ds: what the row says while nobody has the job
   { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040', ds: 'chop and haul near you' },
   { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a', ds: 'tough: fight up close' },
@@ -2133,6 +2134,14 @@ function refreshUI() {
   if ($meat) $meat.textContent = meatTx; // (an older page has no #meat)
   const capN = popCap(), fs = famSize();
   $('famHud').textContent = `🦫 ${fs}/${capN}`;
+  // beside it, the family at a glance (the owner's): how many are on a job, then workers, demolition, warriors and
+  // archers, each in its panel colour, on a black bar (an older page has no #famBrk)
+  const $brk = $('famBrk');
+  if ($brk) {
+    const on = FAM_BRK.reduce((n, j) => n + state.fam[j], 0);
+    const html = on ? `<b class="fbN">${on}</b><i class="fbS"></i>` + FAM_BRK.map(j => `<b style="color:${KJOBS.find(k => k.j === j).col}">${state.fam[j]}</b>`).join('') : '';
+    if ($brk.dataset.h !== html) { $brk.dataset.h = html; $brk.innerHTML = html; }
+  }
   refreshKits(fs, capN);
   if (panelOpen()) refreshStats();
   // section badges: how many things you could buy right now

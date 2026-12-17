@@ -10,6 +10,7 @@ This page describes the game as it plays today. Where it's headed (more units, b
 
 - Desktop: WASD / arrows to walk, 1 / 2 to buy Chop / Haul, 3 Blast, 4 / 5 the warriors' Weapon / Armor, 6 Grow the Dam, 7 / 8 the archers' Weapon / Armor, 9 Your Health, 0 the workers' Health, Q / E / R / T to make a free kit a worker / warrior / archer / demolition beaver, F to change strategy, U (or Esc to close) for the upgrades panel, B for the build menu (C toggles canal digging, V new dam, N nursery). Tap the little ? in the bottom-right corner for help.
 - Phone: hold & drag anywhere to steer.
+- 🦫 **Family at a glance**: beside the 🦫 count (family / room) a small black bar shows how many beavers are on a job, then how many are workers, demolition beavers, warriors and archers, each number in its job's colour (orange, purple, red, blue). It's there wherever you are.
 - 📊 **Tallies**: under the tree and family counts, the HUD keeps a running count of ☠️ enemies killed (wolves, zombies, hunters, eagles, storm beasts and wasps, by anyone: fighters or lightning) and 🪦 beavers lost (every kit that dies). They're saved with your game.
 - 🗺️ **Map**: the round dam button above the ? (or M) opens a big overhead map: the river, your canals and ponds, every dam with its level, cliffs, and where the forest still stands versus where you've cleared it. Drag to pan, pinch (or scroll) or use −/+ to zoom, 🎯 to jump back to yourself. The game pauses while it's open.
 
