@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797468017;
+const BUILD = 1797469609;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -405,8 +405,8 @@ const noFight = () => state.stance === 'retreat';  // fighters hold formation in
 // each side of straight back, so it stops short of your shoulders (the owner's: "tight arches around the player,
 // but not equal to the shoulder"). The nearest arc fills first; one that isn't full stays shoulder to shoulder and
 // centred behind you. (It was a square block of rows behind you, and before that a tight fan in FRONT of you.)
-// RETREAT keeps the original herd (the owner's): a square block of rows straight behind you, 1 to HERD_WIDE abreast,
-// with the fighters in ranks behind it (escortSpot's ordinary ranks, starting a gap behind herdBack).
+// RETREAT uses the same arcs (the owner's, from the formation test; it was a square block of rows), with the
+// demolition beavers' fan behind them and then the ranks: archers, then warriors (escortSpot).
 const HERD_R0 = 38, HERD_GAP = 26, HERD_WRAP = 1.22, HERD_WIDE = 6;
 const herdDemo = new Map(); // demolition beaver → [x, y, facing]: its place behind the herded workers (workFan fills it in Defensive and Retreat)
 let herdBack = 0; // how far behind you the herd's last arc is (0 when nobody is herded): demolition beavers tuck in behind it (escortSpot)
@@ -477,18 +477,9 @@ function workFan(dt) {
   const sz = AGE_SC[big] / AGE_SC[0];
   let i = 0, k = 0, r = FAN_R0;
   herdBack = 0;
-  if (state.stance === 'retreat' && ws.length) {
-    // Retreat: the original tight block straight behind you, sized to the biggest worker, all facing your way
-    const g = HERD_GAP * sz, wide = Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(ws.length * 0.7)))), ca = Math.cos(fanA), sa = Math.sin(fanA);
-    for (; i < ws.length; i++) {
-      const row = Math.floor(i / wide), inRow = Math.min(wide, ws.length - row * wide), back = HERD_R0 * sz + row * g, side = (i % wide - (inRow - 1) / 2) * g;
-      at.set(ws[i], i);
-      pts.push({ x: player.x - ca * back - sa * side, y: player.y - sa * back + ca * side, da: 0 });
-      herdBack = back;
-    }
-    r = herdBack;
-  } else if (herding() && ws.length) {
-    // Defensive: tight arcs behind you, sized to the biggest worker, all facing your way
+  if (herding() && ws.length) {
+    // Defensive and Retreat (the owner's, from the formation test): tight arcs behind you, sized to the biggest
+    // worker, all facing your way. (Retreat was a square block of rows until the owner chose the fan for both.)
     const g = HERD_GAP * sz;
     for (let j = 0, left = ws.length; left > 0; j++) {
       const rr = HERD_R0 * sz + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), left);
@@ -501,33 +492,27 @@ function workFan(dt) {
     }
     r = herdBack;
   }
-  // Demolition beavers line up as the workers do, right behind them (the owner's: "just like workers do, in a block
-  // behind workers", in Defensive and Retreat): the same rows (Retreat) or arcs (Defensive), carried on a gap behind
-  // the workers' last. herdBack then ends behind them, so Retreat's fighters rank up behind the demolition beavers.
+  // Demolition beavers stand in a tight fan of their own behind you, in every stance (the owner's, from the
+  // formation test). In Natural it is the first thing behind you (ESCORT_BACK out) and they leave it to blast.
+  // In Defensive and Retreat it is THE SAME SHAPE AS THE WORKERS' FAN, not arcs wrapped round it (the owner's:
+  // "the same tight fan shape, not a fan that wraps around the previous fan"): laid out as if the workers weren't
+  // there, then moved straight back just far enough that no demolition beaver is nearer than a gap to a worker's
+  // place. herdBack ends behind them, so the fighters' ranks (escortSpot) start a gap behind the demolition beavers.
   herdDemo.clear();
-  if (herding()) {
-    const ds = buddies.filter(b => b.job === 'demo' && !b.down);
-    if (ds.length) {
-      let db = 0; for (const b of ds) db = Math.max(db, b.age || 0);
-      const dz = AGE_SC[db] / AGE_SC[0], g = HERD_GAP * Math.max(dz, ws.length ? sz : 0), r0 = herdBack ? herdBack + g : HERD_R0 * dz;
-      if (state.stance === 'retreat') {
-        const wide = Math.max(1, Math.min(HERD_WIDE, Math.ceil(Math.sqrt(Math.max(ds.length, ws.length) * 0.7)))), ca = Math.cos(fanA), sa = Math.sin(fanA);
-        for (let q = 0; q < ds.length; q++) {
-          const row = Math.floor(q / wide), inRow = Math.min(wide, ds.length - row * wide), back = r0 + row * g, side = (q % wide - (inRow - 1) / 2) * g;
-          herdDemo.set(ds[q], [player.x - ca * back - sa * side, player.y - sa * back + ca * side, fanA]);
-          herdBack = back;
-        }
-      } else {
-        for (let j = 0, q = 0; q < ds.length; j++) {
-          const rr = r0 + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), ds.length - q);
-          for (let e = 0; e < m; e++, q++) {
-            const a = fanA + Math.PI + (e - (m - 1) / 2) * g / rr;
-            herdDemo.set(ds[q], [player.x + Math.cos(a) * rr, player.y + Math.sin(a) * rr, fanA]);
-          }
-          herdBack = rr;
-        }
-      }
+  const ds = buddies.filter(b => b.job === 'demo' && !b.down);
+  if (ds.length) {
+    let db = 0; for (const b of ds) db = Math.max(db, b.age || 0);
+    const herd = herding(), dz = AGE_SC[db] / AGE_SC[0], g = HERD_GAP * (herd ? Math.max(dz, ws.length ? sz : 0) : dz), r0 = (herd ? HERD_R0 : ESCORT_BACK) * dz;
+    const pl = []; let last = r0;
+    for (let j = 0, q = 0; q < ds.length; j++) {
+      const rr = r0 + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), ds.length - q);
+      for (let e = 0; e < m; e++, q++) { const a = fanA + Math.PI + (e - (m - 1) / 2) * g / rr; pl.push([player.x + Math.cos(a) * rr, player.y + Math.sin(a) * rr]); }
+      last = rr;
     }
+    const bx = -Math.cos(fanA), by = -Math.sin(fanA), need = g - 0.5; let d = 0;
+    if (herd) while (d < 2000 && pl.some(p => pts.some(w => Math.hypot(p[0] + bx * d - w.x, p[1] + by * d - w.y) < need))) d++;
+    ds.forEach((b, q) => herdDemo.set(b, [pl[q][0] + bx * d, pl[q][1] + by * d, fanA]));
+    herdBack = last + d;
   }
   while (i < ws.length) {
     r = FAN_R0 + k * FAN_RING;
@@ -3633,18 +3618,19 @@ function escortSpot(b) {
   // DEFENSIVE (the owner's formation; Retreat uses the ordinary ranks below, behind its block of workers): the
   // fighters stand in THE WORK FAN'S SHAPE, in front of you (the owner: "like the fan of workers in natural. that's
   // the shape"): the same rings (FAN_R0 out, FAN_RING apart), the same reach (±FAN_HALF) and the same spread along
-  // each ring as workFan gives the workers in Natural, each facing outward. Archers take the rings nearest you and
-  // warriors the rings beyond them, so warriors are the leading edge. The archers' first ring is the one right
-  // behind the warriors, and a new archer ring forms behind it, nearer you (the owner's rule); a new warrior ring
-  // forms farther out. Within a ring places go from its middle outward, alternating sides. Demolition beavers,
-  // who can't fight, tuck in a tight arc behind the workers.
+  // each ring as workFan gives the workers in Natural, each facing outward. Warriors take the rings nearest you and
+  // archers the rings beyond them, so archers are the leading edge (the owner's order, from the formation test; it
+  // was the other way round). Each kind fills the outermost of its own rings first. Within a ring places go from
+  // its middle outward, alternating sides.
   if (state.stance === 'defensive') {
     const ha = heading(), mid = (i, c) => (i % 2 ? 1 : -1) * (c % 2 ? Math.ceil(i / 2) : Math.floor(i / 2) + 0.5); // the i-th place of c, counted from the middle
     if (gi === 2) { const tg = ESCORT_GAP * AGE_SC[big], r = (herdBack || tg) + tg; return [player.x - Math.cos(ha + mid(k, len[2]) * tg / r) * r, player.y - Math.sin(ha + mid(k, len[2]) * tg / r) * r, ha]; }
     // the fan's rings m fighters need, from ring k0 out, as [radius, how many it holds]
     const rings = (m, k0) => { const rs = []; for (let j = k0, left = m; left > 0; j++) { const r = FAN_R0 + j * FAN_RING, cap = Math.max(2, Math.floor(2 * FAN_HALF * r / FAN_GAP)); rs.push([r, cap]); left -= cap; } return rs; };
-    const arch = rings(len[1], 0);
-    let rs = gi === 1 ? arch.slice().reverse() : rings(len[0], arch.length), m = len[gi], i = k; // archers: the outermost of their rings first
+    // warriors take the rings nearest you and archers the rings beyond them (the owner's order, from the formation
+    // test); each kind fills the outermost of its own rings first
+    const war = rings(len[0], 0);
+    let rs = (gi === 0 ? war : rings(len[1], war.length)).slice().reverse(), m = len[gi], i = k;
     for (const [r, cap] of rs) {
       const c = Math.min(cap, m);
       if (i < c) { const da = mid(i, c) * Math.min(2 * FAN_HALF / c, 0.8); return [player.x + Math.cos(ha + da) * r, player.y + Math.sin(ha + da) * r, ha + da]; }
@@ -3654,7 +3640,7 @@ function escortSpot(b) {
   }
   const gap = ESCORT_GAP * AGE_SC[big], wide = Math.max(3, Math.min(8, Math.ceil(Math.sqrt((len[0] + len[1] + len[2]) * 1.5))));
   const r = Math.floor(k / wide);
-  let row = r; for (let i = 0; i < gi; i++) row += Math.ceil(len[i] / wide); // each kind starts a new rank behind the last
+  let row = r; for (const i of gi === 0 ? [1] : gi === 1 ? [] : [0, 1]) row += Math.ceil(len[i] / wide); // each kind starts a new rank behind the last: archers, then warriors (the owner's order)
   const inRow = Math.min(wide, len[gi] - r * wide), col = k % wide;
   const ha = heading(), back = (herdBack ? herdBack + gap : ESCORT_BACK) + row * gap, side = (col - (inRow - 1) / 2) * gap;
   return [player.x - Math.cos(ha) * back - Math.sin(ha) * side, player.y - Math.sin(ha) * back + Math.cos(ha) * side, ha];
@@ -6268,9 +6254,9 @@ const FORM_UNITS = { worker: ['Workers', '#4aa3ff'], warrior: ['Warriors', '#ff5
 const FORM_PRESETS = {
   // Natural: the workers' fan in front (its rings fill from the nearest out, where Defensive's fighters fill the
   // outermost first), and everyone else in ranks behind, the first ESCORT_BACK from you
-  Natural: { sp: 26, gap: 0, r0: ESCORT_BACK, units: [['worker', 'wfan', 'front'], ['warrior', 'ranks', 'back'], ['archer', 'ranks', 'back'], ['demo', 'ranks', 'back']] },
-  Defensive: { sp: 26, gap: 0, r0: 38, units: [['archer', 'fan', 'front'], ['warrior', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
-  Retreat: { sp: 26, gap: 0, r0: 38, units: [['worker', 'pack', 'back'], ['demo', 'pack', 'back'], ['warrior', 'ranks', 'back'], ['archer', 'ranks', 'back']] },
+  Natural: { sp: 26, gap: 0, r0: ESCORT_BACK, units: [['worker', 'wfan', 'front'], ['demo', 'arcs', 'back'], ['archer', 'ranks', 'back'], ['warrior', 'ranks', 'back']] },
+  Defensive: { sp: 26, gap: 0, r0: 38, units: [['warrior', 'fan', 'front'], ['archer', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
+  Retreat: { sp: 26, gap: 0, r0: 38, units: [['worker', 'arcs', 'back'], ['demo', 'arcs', 'back'], ['archer', 'ranks', 'back'], ['warrior', 'ranks', 'back']] },
 };
 const formCfg = { sp: 26, gap: 0, r0: 38, units: [] };
 const formAt = new Map(); // beaver → [x, y, facing]
