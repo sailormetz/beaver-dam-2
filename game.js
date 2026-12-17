@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797470518;
+const BUILD = 1797474422;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -955,6 +955,42 @@ const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'arc
 // target, so nobody chases anybody. There is NO knockback anywhere, no lunge, and no ring of slots round a foe
 // (ringSlot is gone: it made fights wander). FOE_GUARD still caps jabs on one foe to about six a second.
 const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
+// Bodies in a melee never stand on top of each other (the owner: fights were "a jumbled mess of stacked bodies").
+// It is the archers' rule, shared: apartStep gives the step that moves `e` away from every other body in `list`
+// nearer than gapOf(o) px, harder the nearer, up to APART_PUSH px/s, plus at once whatever a pair is short of
+// APART_MIN of its gap. Two on exactly one spot part by their place in the list. Fighting warriors keep WAR_GAP
+// from each other and each kind of melee foe its own gap from its own kind. And a melee foe with prey keeps
+// CROSS_GAP from every beaver, as a fighting warrior does from every melee foe: it must stay under MELEE_STOP, so a
+// foe and its prey (who stand MELEE_STOP apart) never push each other, and it only moves a body off the OTHER
+// bodies it would stand on (a wolf used to stand inside the warriors beside the one it was biting). Reach, stop
+// distance and targeting are untouched, so this is no ring of slots: those on one target slide sideways round it
+// into an arc, and one that finds no room waits just behind.
+const APART_PUSH = 320, APART_MIN = 0.7, WAR_GAP = 28, WOLF_GAP = 30, SNAKE_GAP = 26, ZOMBIE_GAP = 26, CROSS_GAP = 30;
+function apartStep(e, list, gapOf, dt, ok) {
+  let px = 0, py = 0, hx = 0, hy = 0;
+  for (const o of list) {
+    if (o === e || (ok && !ok(o))) continue;
+    const gap = gapOf(o);
+    let dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy);
+    if (d >= gap) continue;
+    const real = d;
+    if (d < 0.01) { const a = list.indexOf(e) * 2.4; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
+    const k = (1 - real / gap) / d;
+    px += dx * k; py += dy * k;
+    const min = gap * APART_MIN; // never nearer than this, however they came together: step the shortfall at once
+    if (real < min) { hx += dx / d * (min - real); hy += dy / d * (min - real); }
+  }
+  const p = Math.hypot(px, py);
+  if (p < 0.001 && !hx && !hy) return null;
+  if (p >= 0.001) { const sp = APART_PUSH * Math.min(1, p * 2) * dt; hx += px / p * sp; hy += py / p * sp; }
+  return [hx, hy];
+}
+// a melee foe with prey steps apart from its own kind (after it has moved)
+function foeApart(e, list, gap, dt, rad, ok) {
+  if (!e.target) return;
+  const st = apartStep(e, list, () => gap, dt, ok), cr = apartStep(e, buddies, () => CROSS_GAP, dt); // its own kind, then the beavers
+  if (st || cr) moveCollide(e, e.x + (st ? st[0] : 0) + (cr ? cr[0] : 0), e.y + (st ? st[1] : 0) + (cr ? cr[1] : 0), rad);
+}
 const CLIFF_HP = 1000;                                       // a low cliff block's HP (only a demolition beaver's dynamite takes it off)
 const cliffHp = (cx, cy) => CLIFF_HP * 2 ** Math.max(0, cliffLv(cx, cy)); // each height level doubles it: 1,000, 2,000, 4,000 (the owner's; 100, 200, 400 before)
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (saved in db2_build.h, so a half-blasted block keeps its damage over a reload)
@@ -3128,6 +3164,7 @@ function updateSnakes(dt) {
     s.vx += (dx / d * sp + nx * 30 - s.vx) * Math.min(1, dt * 6);
     s.vy += (dy / d * sp + ny * 30 - s.vy) * Math.min(1, dt * 6);
     moveCollide(s, s.x + s.vx * dt, s.y + s.vy * dt, 10);
+    foeApart(s, snakes, SNAKE_GAP, dt, 10);
     pushOutOfZones(s, 12);
     const v = Math.hypot(s.vx, s.vy);
     if (facePrey(s, dt)) { if (v > 25) s.walk += dt * v * 0.06; } else if (v > 8) { s.a += angTo(s.a, Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 10); s.walk += dt * v * 0.06; }
@@ -3237,6 +3274,7 @@ function updateWilds(dt) {
     w.vx += (dx / d * sp + nx * 30 - w.vx) * Math.min(1, dt * 6);
     w.vy += (dy / d * sp + ny * 30 - w.vy) * Math.min(1, dt * 6);
     moveCollide(w, w.x + w.vx * dt, w.y + w.vy * dt, S.rad);
+    foeApart(w, wilds, S.gap, dt, S.rad);
     pushOutOfZones(w, S.rad + 2);
     const v = Math.hypot(w.vx, w.vy);
     if (facePrey(w, dt)) { if (v > 25) w.walk += dt * v * 0.07; } else if (v > 8) { w.a += angTo(w.a, Math.atan2(w.vy, w.vx)) * Math.min(1, dt * 8); w.walk += dt * v * 0.07; }
@@ -3682,11 +3720,7 @@ function warriorAI(b, dt) {
   else {
     kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, wasp ? 30 : MELEE_STOP); // walk straight at it and stop in reach
     if (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
-    for (const o of buddies) { // fighting warriors shuffle apart a little, so they don't stand inside each other
-      if (o === b || o.job !== 'warrior' || !o.foe) continue;
-      const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 20) { b.x += dx / d * 40 * dt; b.y += dy / d * 40 * dt; }
-    }
+    if (!wasp) kitApart(b, dt, WAR_GAP, o => o.job === 'warrior' && o.foe, true); // fighting warriors never stand inside each other
     if (b.jabCd <= 0 && Math.hypot(foe.x - b.x, foe.y - b.y) < (wasp ? 32 : MELEE) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
         && (wasp || !(foe.guardT > now))) { // no gang-jabbing: one jab per FOE_GUARD per foe
       b.jabCd = JAB_CD / ageSpd(b); b.jab = 1;
@@ -3706,31 +3740,22 @@ const foeAlive = f => zombies.includes(f) || wolves.includes(f) || snakes.includ
 // Archers in a fight never stand on top of each other (the owner's rule: they used to end up in one heap, since
 // each walks to the same foe and stops at the same range, and all fall back to the same place when hit). Each one
 // is pushed away from any other fighting archer nearer than ARCHER_GAP px (for kits; wider for teens and adults),
-// harder the nearer they are, up to ARCHER_PUSH px/s; two on exactly one spot part by their place in the family.
-// Any pair nearer than ARCHER_MIN of the gap is moved apart at once.
-const ARCHER_GAP = 30, ARCHER_PUSH = 320, ARCHER_MIN = 0.7;
-function archerApart(b, dt) {
-  let px = 0, py = 0, hx = 0, hy = 0;
-  for (const o of buddies) {
-    if (o === b || o.job !== 'archer' || !o.fighting) continue;
-    const gap = ARCHER_GAP * (AGE_SC[b.age || 0] + AGE_SC[o.age || 0]) / 2 / AGE_SC[0];
-    let dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy);
-    if (d >= gap) continue;
-    if (d < 0.01) { const a = buddies.indexOf(b) * 2.4; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
-    const real = Math.hypot(b.x - o.x, b.y - o.y), k = (1 - real / gap) / d;
-    px += dx * k; py += dy * k;
-    // and never nearer than ARCHER_MIN of the gap, however they came together (one joining a fight from its rank
-    // can walk into another): step the whole shortfall at once
-    const min = gap * ARCHER_MIN;
-    if (real < min) { hx += dx / d * (min - real); hy += dy / d * (min - real); }
+// harder the nearer they are (apartStep, the rule every melee body shares).
+const ARCHER_GAP = 30;
+const MELEE_FOES = [wolves, snakes, wilds, zombies], FOE_UP = o => !o.leaving && !o.dust && !(o.rise < 1);
+const ageGap = (gap, b, o) => gap * (AGE_SC[b.age || 0] + AGE_SC[o.age || 0]) / 2 / AGE_SC[0]; // wider for teens and adults
+function kitApart(b, dt, gap, ok, foes) {
+  let st = apartStep(b, buddies, o => ageGap(gap, b, o), dt, ok);
+  if (foes) for (const l of MELEE_FOES) { // (warriors) and off every melee foe too
+    const cr = apartStep(b, l, () => CROSS_GAP, dt, FOE_UP);
+    if (cr) st = st ? [st[0] + cr[0], st[1] + cr[1]] : cr;
   }
-  if (hx || hy) { b.x += hx; b.y += hy; }
-  const p = Math.hypot(px, py);
-  if (p < 0.001 && !hx && !hy) return;
-  if (p >= 0.001) { const sp = ARCHER_PUSH * Math.min(1, p * 2) * dt; b.x += px / p * sp; b.y += py / p * sp; }
+  if (!st) return;
+  b.x += st[0]; b.y += st[1];
   cliffPush(b, 12);
   if (!state.ventured) holdKit(b);
 }
+const archerApart = (b, dt) => kitApart(b, dt, ARCHER_GAP, o => o.job === 'archer' && o.fighting);
 function archerAI(b, dt) {
   const [foe, kind] = noFight() ? [null] : pickFoe(b, true);
   b.following = !foe; b.foe = null;
@@ -4084,6 +4109,7 @@ function updateZombies(dt) {
     z.vx += (ux * go + sx * 28 - z.vx) * Math.min(1, dt * 4); z.vy += (uy * go + sy * 28 - z.vy) * Math.min(1, dt * 4);
     const wade = inWaterAt(z.x, z.y) ? 0.5 : 1; // zombies can't swim
     moveCollide(z, z.x + z.vx * wade * dt, z.y + z.vy * wade * dt, 12);
+    foeApart(z, zombies, ZOMBIE_GAP, dt, 12, o => o.rise >= 1 && !o.dust);
     pushOutOfZones(z, 14);
     const v = Math.hypot(z.vx, z.vy);
     z.moving = v > 8;
@@ -4726,6 +4752,7 @@ function updateWolves(dt) {
     w.vy += (dy / d * sp + sy * 40 - w.vy) * Math.min(1, dt * 6);
     const wade = inWaterAt(w.x, w.y) ? WOLF_WADE : 1;
     moveCollide(w, w.x + w.vx * wade * dt, w.y + w.vy * wade * dt, 12);
+    if (!w.leaving) foeApart(w, wolves, WOLF_GAP, dt, 12, o => !o.leaving);
     // wolves won't set foot in the dam's safe zone
     if (!w.leaving) pushOutOfZones(w, 14);
     const v = Math.hypot(w.vx, w.vy);
