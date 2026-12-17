@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797538547;
+const BUILD = 1797539856;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -3746,19 +3746,18 @@ function foeScan(b, see) {
   for (const h of hunters) { if (far(h)) continue; const d = dist(h); if (d < 460 && (shooting(h) || d < 260) && !idleFar(h, d)) see(h, 'hunter', d); }
   for (const e of eagles) { if (e.st === 'circle' || (war && e.alt >= 0.5) || far(e)) continue; const d = dist(e); if (d < 380) see(e, 'eagle', d); }
 }
-// ONE PASS HANDS OUT EVERY FIGHTER'S ENEMY, once a frame (the owner's: fighters in every stance go first for enemies
-// attacking lesser beavers; it used to be each fighter on its own going for the nearest, with a separate "take the
-// aggro" rule in Defensive only, so twelve warriors could all pick one wolf while another ate a logger). For a
-// warrior, an enemy is COVERED when it is already on a warrior or another warrior has been sent at it this frame;
-// for an archer, unless it is on a worker, a demolition beaver or you. Covered ones come after every uncovered one, and
-// within each the nearest comes first (FOE_STICK px of favour for the one it had last frame, so nobody flips between
-// two at the same distance). So a warrior goes first for an enemy on an archer, a worker or you, or one nobody has
-// yet; an archer for one on a worker or you, else the nearest. (Archers were first given the warriors' rule, and lost
-// more: sent one to each loose enemy they spread their fire, and they turned from a wolf biting the archer beside
-// them to a loose one.) The best pair in the whole family is settled first,
-// then the next, and so on. A warrior standing in reach of its enemy keeps it (it is fighting). Only RING_FIT
-// warriors are sent at one enemy; one left over when every ring it could join is full waits a row back from the
-// nearest (b.reserve) and gets the next free place. Wasps only for a fighter with nothing bigger. Retreat: nobody.
+// ONE PASS HANDS OUT EVERY FIGHTER'S ENEMY, once a frame. It used to be each fighter on its own going for the
+// nearest, with a separate "take the aggro" rule in Defensive only, so twelve warriors could all pick one wolf while
+// another ate a logger. THE OWNER'S RULE: WARRIORS ARE THE ONLY ONES WHO GO TO PULL AGGRO, from every other beaver
+// and from you; ARCHERS AIM TO KILL, the nearest; they still pull an enemy off a worker or you by hitting it (hitFoe's rank rule),
+// but never leave a target to go and pull one. For a warrior an enemy is COVERED
+// when it is already on a warrior or another warrior has been sent at it this frame; uncovered ones (on an archer, a
+// worker, a demolition beaver, a free kit, you, or on nobody yet) come first, one warrior to each, then the covered.
+// Within each the nearest comes first, with FOE_STICK px of favour for last frame's, so nobody flips between two at
+// the same distance. The best pair in the whole family is settled first, then the next, and so on. A warrior
+// standing in reach of its enemy keeps it (it is fighting). Only RING_FIT warriors are sent at one enemy; one left
+// over when every ring it could join is full waits a row back from the nearest (b.reserve) and gets the next free
+// place. Wasps only for a fighter with nothing bigger. Retreat: nobody.
 const FOE_STICK = 60;
 function assignFighters() {
   const F = [];
@@ -3785,8 +3784,7 @@ function assignFighters() {
       const r = aggroRank(b);
       for (const o of b.opts) {
         if (!room(b, o.f)) continue;
-        const c = claims.get(o.f), tr = o.f.target === player ? 3 : aggroRank(o.f.target); // (you don't count: see above)
-        const covered = r > 1 ? tr >= r || (c && c.r >= r) : tr !== 0; // (an archer: only an enemy on a worker or you comes first)
+        const c = claims.get(o.f), covered = r < 2 || aggroRank(o.f.target) >= 2 || (c && c.war > 0); // (archers: all alike, the nearest)
         const sc = (covered ? 1e4 : 0) + o.d - (o.f === b.lastFoe ? FOE_STICK : 0);
         if (sc < bs) { bs = sc; bb = b; bo = o; }
       }
@@ -4183,6 +4181,7 @@ function foesNear(x, y, r) {
 //     so warriors take enemies off archers and everyone else, archers off everyone but warriors, and nobody steals
 //     from its own kind (a ring of warriors on a moose, or a line of archers on a wolf, used to pull it round
 //     several times a second). It replaced a 4s hold after each jab (AGGRO_T) and a lock while a warrior was in reach.
+//     Archers pull only by hitting what they shoot at; only warriors go looking to pull (assignFighters).
 // Per enemy: a hunter turns unless it has already locked its aim (the shot it telegraphed still goes where it
 // showed); a circling eagle starts hunting whoever hit it; a gator only ever takes a beaver that is swimming.
 // Hurt beavers used to limp home at half health (`down`). The owner turned that off, first for warriors and then
