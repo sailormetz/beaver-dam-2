@@ -59,7 +59,7 @@ What the wood tiers do, and what they cost. The table shows tiers 1 to 4; **tier
 | Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds, in tiers 1 / 2 / 3 / 4 | The first level of each tier costs 🪵 (each later one 1.5× the last; tier 1 as above) | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
 |---|---|---|---|---|---|
 | 🪓 Chop | 1 / 2 / 4 / 8 damage a swing | +0.1 / 0.2 / 0.4 / 0.8 | 100 (rising) · 540 · 3,240 · 19,440 | 1,800 · 10,800 · 64,800 | 384,935 (tiers 1 to 4) |
-| 🧺 Haul | 20 / 40 / 80 / 160 wood a worker | +2 / 4 / 8 / 16 | 94 (rising) · 540 · 3,240 · 19,440 | 1,800 · 10,800 · 64,800 | 384,190 |
+| 🧺 Haul | 40 / 80 / 160 / 320 wood a worker | +4 / 8 / 16 / 32 | 94 (rising) · 540 · 3,240 · 19,440 | 1,800 · 10,800 · 64,800 | 384,190 |
 | 🗡️ Weapon (warriors) | 10 / 15 / 22.5 / 33.8 a jab | +0.5 / 0.75 / 1.1 / 1.7 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
 | 🛡️ Armor (warriors) | 300 / 450 / 675 / 1,013 HP | +15 / 23 / 34 / 51 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
 | 🏹 Weapon (archers) | 20 / 30 / 45 / 67.5 a shot | +1 / 1.5 / 2.3 / 3.4 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |

@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797541541;
+const BUILD = 1797544480;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -950,7 +950,7 @@ const chopHand = (l = state.lv.chop) => { l = handLv('chop', l); const c = CHOP[
 const kitDmg = l => chopHand(l).dmg;
 const timberChance = () => 0.03 * tierOf('chop');                             // a felled tree knocks the next one over: 3% a Chop tier
 // Haul, per hand tier: what one worker carries.
-const HAUL = [20, 40, 80, 160, 320, 640, 1280];
+const HAUL = [40, 80, 160, 320, 640, 1280, 2560]; // the owner's: a kit carries 40 at the start (20 before), each tier double
 // The owner's (2026-12-17): base 20, each tier double the last, and a tier's five levels add 50% of its start
 // together (lvX, 10% a level, as on Chop), so 5/5 is 1.5x and the next tier new is 2x.
 const kitCap = (l = state.lv.haul) => { l = handLv('haul', l); return Math.round(HAUL[Math.floor(l / TIER_N)] * lvX(l)); };
