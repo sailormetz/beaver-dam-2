@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797541295;
+const BUILD = 1797541541;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -153,7 +153,7 @@ const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurserie
 // prices are flat: they never rise. Meanwhile the beavers are out of the family, in the lily pond of the dam where
 // it was bought, eating a steak on a lily pad with a countdown over them (the `growing` list). Every dam has a lily pond, a cove on
 // its bank; its lilies are scenery now (pondSize of them, always in flower).
-const GROW_MEAT = [25, 50];       // meat to raise a teen (from 3 kits), an adult (from 3 teens); the owner's, "to start" (it was 1,500 / 6,000 wood)
+const GROW_MEAT = [25, 50];       // meat to raise a teen (from 4 kits), an adult (from 4 teens); the owner's, "to start" (it was 1,500 / 6,000 wood)
 const GROW_T = [180, 360];         // seconds in the pond, by the age going in: 3 minutes for a teen, 6 for an adult (the owner's; it was 6 for both)
 const GROW_TXT = GROW_T.map(t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); // "3:00", "6:00"
 const LILY_WOOD = 300;             // wood an old save gets back for each lily it held
@@ -1211,13 +1211,13 @@ const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant wh
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
 const WOLF_HP = 300, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => { let n = growing.length * GROW_N; for (const j of JOBS) n += state.fam[j]; return n; }; // beavers growing up in a pond still take their places
-// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, which frees two places in the
-// population (GROW_N is 3, the owner's, 2026-12-17; it was 4). b.age: 0 kit, 1 teen, 2 adult.
+// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, which frees three places in the
+// population (GROW_N 4; the owner tried 3 on 2026-12-17 and went back). b.age: 0 kit, 1 teen, 2 adult.
 // Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage (chop, jab, shot,
 // blast) and load. Both were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
 // Cut on 2026-12-17 (the owner's balance pass: players have more beavers sooner than planned): both 1 / 1.25 / 1.5
 // (were 1 / 1.5 / 2 and 1 / 2 / 4).
-const GROW_N = 3, AGE_X = [1, 1.25, 1.5], AGE_HP = [1, 1.25, 1.5];
+const GROW_N = 4, AGE_X = [1, 1.25, 1.5], AGE_HP = [1, 1.25, 1.5];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
 // shot, a demolition beaver's throw). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner
 // added it to make growing up more worth it; with it, 4 kits → 1 teen keeps 1.5 × 1.25 / 4 = 47% of their output,
