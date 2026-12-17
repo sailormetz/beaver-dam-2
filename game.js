@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797536309;
+const BUILD = 1797536390;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -4120,32 +4120,30 @@ function foesNear(x, y, r) {
 // Targeting, kept simple (the owner's rules), the same for every enemy:
 //  1. An enemy locks onto the first beaver it picks and stays on it until that beaver dies or reaches a dam's ring
 //     (nobody re-picks the nearest every so often any more).
-//  2. Aggro: a hit pulls it off. A warrior's jab puts it on that warrior and holds it for AGGRO_T seconds; an
-//     archer's arrow pulls it only when no warrior holds it. So warriors in the fight keep enemies off everyone else.
+//  2. Aggro by rank (the owner's): warriors 2, archers 1, everyone else 0 (workers, demolition, free kits, you). A
+//     hit pulls an enemy onto the attacker only when the attacker's rank is higher than that of the beaver it is on,
+//     so warriors take enemies off archers and everyone else, archers off everyone but warriors, and nobody steals
+//     from its own kind (a ring of warriors on a moose, or a line of archers on a wolf, used to pull it round
+//     several times a second). It replaced a 4s hold after each jab (AGGRO_T) and a lock while a warrior was in reach.
 // Per enemy: a hunter turns unless it has already locked its aim (the shot it telegraphed still goes where it
 // showed); a circling eagle starts hunting whoever hit it; a gator only ever takes a beaver that is swimming.
 // Hurt beavers used to limp home at half health (`down`). The owner turned that off, first for warriors and then
 // for workers: pulling the family back is what the Defensive and Retreat stances and the dam ring are for. It is off
 // for every job now; the `down` code is still there behind this flag.
 const RETREAT_HURT = false;
-const AGGRO_T = 4;
+const AGGRO_RANK = { warrior: 2, archer: 1 };
+const aggroRank = t => !t || !(t === player || buddies.includes(t)) ? -1 : t === player ? 0 : AGGRO_RANK[t.job] || 0; // -1: on nobody (or someone gone)
 // air: an arrow can hit an eagle at any height
 function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
   if (buddies.includes(from) && !inSafeZone(from.x, from.y) && !wasps.includes(f)) {
-    const war = from.job === 'warrior';
-    // A foe already biting a warrior in reach stays on it (the owner: "while it's engaged in combat it shouldn't
-    // refocus"; every jab from a ring of warriors used to pull it round, several times a second). It turns only
-    // once that warrior dies, leaves its reach or reaches a dam.
-    const t = f.target, held = t && t !== from && t.job === 'warrior' && buddies.includes(t) && Math.hypot(t.x - f.x, t.y - f.y) < MELEE + 6;
-    if (!held && (war || !(f.aggroT > now))) {
+    if (f.target !== from && aggroRank(from) > aggroRank(f.target)) {
       const gator = beasts.includes(f) && f.kind === 'gator', hunter = hunters.includes(f);
       const ok = gator ? !f.hold && wetAt(from.x, from.y) : hunter ? shooting(f) && !f.locked : true;
       if (ok) {
         f.target = from;
         if (eagles.includes(f) && f.st === 'circle') { f.st = 'hunt'; f.cd = Math.max(f.cd, 0.7); }
       }
-      if (war) f.aggroT = now + AGGRO_T;
     }
   }
   if (zombies.includes(f)) hitZombie(f, amt);
