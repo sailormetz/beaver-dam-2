@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797467757;
+const BUILD = 1797468017;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -6258,7 +6258,7 @@ function edgeArrow(wx, wy, col, name, urgent, size, alpha = 1) {
 // stack outward in the panel's order. Three sliders: the space between beavers, the gap between units, and how far
 // the first unit stands from the player. The line at the foot of the panel spells the set-up out, to quote back.
 const FORM_N = 10;
-const FORM_PATS = [['pack', 'Tight pack'], ['ranks', 'Ranks'], ['arcs', 'Tight fan'], ['fan', 'Wide fan'], ['line', 'Line'], ['column', 'Column'], ['ring', 'Circle']];
+const FORM_PATS = [['pack', 'Tight pack'], ['ranks', 'Ranks'], ['arcs', 'Tight fan'], ['fan', 'Wide fan'], ['wfan', 'Work fan'], ['line', 'Line'], ['column', 'Column'], ['ring', 'Circle']];
 const FORM_SIDES = [['front', 'In front', 0], ['back', 'Behind', Math.PI], ['left', 'Left', -Math.PI / 2], ['right', 'Right', Math.PI / 2]];
 const FORM_UNITS = { worker: ['Workers', '#4aa3ff'], warrior: ['Warriors', '#ff5a4a'], archer: ['Archers', '#58c26a'], demo: ['Demolition', '#ffd23f'] };
 // The two presets are the real stances, place for place (checked against the game with 10 of each), but for one
@@ -6266,6 +6266,9 @@ const FORM_UNITS = { worker: ['Workers', '#4aa3ff'], warrior: ['Warriors', '#ff5
 // [job, pattern, side]. 'ranks' is what fighters stand in with nothing to fight, and in Retreat (escortSpot's
 // ordinary ranks): rows 3 to 8 abreast by how many stand in ranks in all, ESCORT_GAP apart, wider than a pack.
 const FORM_PRESETS = {
+  // Natural: the workers' fan in front (its rings fill from the nearest out, where Defensive's fighters fill the
+  // outermost first), and everyone else in ranks behind, the first ESCORT_BACK from you
+  Natural: { sp: 26, gap: 0, r0: ESCORT_BACK, units: [['worker', 'wfan', 'front'], ['warrior', 'ranks', 'back'], ['archer', 'ranks', 'back'], ['demo', 'ranks', 'back']] },
   Defensive: { sp: 26, gap: 0, r0: 38, units: [['archer', 'fan', 'front'], ['warrior', 'fan', 'front'], ['worker', 'arcs', 'back'], ['demo', 'arcs', 'back']] },
   Retreat: { sp: 26, gap: 0, r0: 38, units: [['worker', 'pack', 'back'], ['demo', 'pack', 'back'], ['warrior', 'ranks', 'back'], ['archer', 'ranks', 'back']] },
 };
@@ -6274,18 +6277,19 @@ const formAt = new Map(); // beaver → [x, y, facing]
 // on a narrow screen the open panel covers the lower half, so the view is drawn with you a fifth of the screen higher
 const formCamOff = () => { const el = FORMTEST && W < 600 && $('ft'); return el && !el.classList.contains('shut') ? VH() * 0.2 : 0; };
 // how far apart a pattern's rows (or rings) are, for beavers s apart: the wide fan's rings are the work fan's
-const formPitch = (pat, s) => pat === 'fan' ? s * FAN_RING / HERD_GAP : pat === 'ranks' ? s * ESCORT_GAP * AGE_SC[0] / HERD_GAP : s;
+const formPitch = (pat, s) => pat === 'fan' || pat === 'wfan' ? s * FAN_RING / HERD_GAP : pat === 'ranks' ? s * ESCORT_GAP * AGE_SC[0] / HERD_GAP : s;
 // n beavers of one unit, the first row r from the player, s apart: their places as [forward, sideways, turn from the
 // unit's heading] in the unit's own frame, and how far out the last of them stands. The patterns are the game's own:
 // 'arcs' is workFan's Defensive herd, 'pack' its Retreat block, 'fan' the work fan's rings as escortSpot gives them
 // to Defensive's fighters (first ring FAN_R0 out, the outermost ring filled first, each beaver facing outward).
 function formUnit(pat, n, r, s, wideN) {
   const pts = []; let last = r;
-  if (pat === 'fan') {
+  if (pat === 'fan' || pat === 'wfan') {
     const step = formPitch(pat, s), rings = [];
     for (let k = 0, left = n; left > 0; k++) { const rr = Math.max(r, FAN_R0 * s / HERD_GAP) + k * step, cap = Math.max(2, Math.floor(2 * FAN_HALF * rr / step)); rings.push([rr, cap]); left -= cap; }
     last = rings[rings.length - 1][0];
-    for (let left = n, k = rings.length - 1; k >= 0 && left > 0; k--) {
+    if (pat === 'fan') rings.reverse(); // Defensive's fighters fill the outermost ring first; the work fan the nearest
+    for (let left = n, k = 0; k < rings.length && left > 0; k++) {
       const [rr, cap] = rings[k], m = Math.min(cap, left), da = Math.min(2 * FAN_HALF / m, 0.8);
       for (let q = 0; q < m; q++) { const a = (q - (m - 1) / 2) * da; pts.push([Math.cos(a) * rr, Math.sin(a) * rr, a]); }
       left -= m;
@@ -6356,6 +6360,7 @@ function formTestStart() {
 #ft .ftH{display:flex;align-items:center;gap:5px;padding:6px 6px}
 #ft .ftH button{font-size:13px;padding:0 7px;flex:1}
 #ft .ftH button[data-tog]{flex:0 0 40px}
+#ft .ftH select{flex:1.4}
 #ft button{font:700 14px Trebuchet MS,sans-serif;min-height:40px;min-width:40px;border-radius:8px;border:0;background:#35506b;color:#fff3dc;padding:0 10px}
 #ft .ftB{padding:0 10px 10px}
 #ft .ftU{display:flex;align-items:center;gap:5px;margin:4px 0}
@@ -6373,7 +6378,7 @@ function formTestStart() {
   const sum = () => formCfg.units.map(([j, p, sd]) => `${FORM_UNITS[j][0]}: ${FORM_PATS.find(x => x[0] === p)[1]}, ${FORM_SIDES.find(x => x[0] === sd)[1].toLowerCase()}`).join('\n') + `\nspace ${formCfg.sp} · gap ${formCfg.gap} · first ${formCfg.r0}`;
   let tab = 'u';
   const draw = () => {
-    el.innerHTML = `<div class="ftH"><button data-tab="u" class="${tab === 'u' ? 'on' : ''}">Units</button><button data-tab="s" class="${tab === 's' ? 'on' : ''}">Spacing</button>${Object.keys(FORM_PRESETS).map(k => `<button data-pre="${k}">${k}</button>`).join('')}<button data-tog="1">${el.classList.contains('shut') ? '▲' : '▼'}</button></div><div class="ftB">`
+    el.innerHTML = `<div class="ftH"><button data-tab="u" class="${tab === 'u' ? 'on' : ''}">Units</button><button data-tab="s" class="${tab === 's' ? 'on' : ''}">Spacing</button><select data-pre="1"><option value="">Stance…</option>${Object.keys(FORM_PRESETS).map(k => `<option${formCfg.name === k ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-tog="1">${el.classList.contains('shut') ? '▲' : '▼'}</button></div><div class="ftB">`
       + (tab !== 'u' ? '' : formCfg.units.map(([j, p, sd], i) => `<div class="ftU"><button data-up="${i}">▲</button><span style="color:${FORM_UNITS[j][1]}">${i + 1}. ${FORM_UNITS[j][0]}</span>`
         + `<select data-pat="${i}">${FORM_PATS.map(([v, t]) => `<option value="${v}"${v === p ? ' selected' : ''}>${t}</option>`).join('')}</select>`
         + `<select data-side="${i}">${FORM_SIDES.map(([v, t]) => `<option value="${v}"${v === sd ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join(''))
@@ -6383,23 +6388,25 @@ function formTestStart() {
   const preset = k => { const p = FORM_PRESETS[k]; formCfg.sp = p.sp; formCfg.gap = p.gap; formCfg.r0 = p.r0; formCfg.units = p.units.map(u => u.slice()); formCfg.name = k; draw(); };
   el.addEventListener('click', e => {
     const d = e.target.dataset; if (!d) return;
-    if (d.pre) preset(d.pre);
-    else if (d.tab) { tab = d.tab; el.classList.remove('shut'); draw(); }
+    if (d.tab) { tab = d.tab; el.classList.remove('shut'); draw(); }
     else if (d.tog) { el.classList.toggle('shut'); draw(); }
     else if (d.up !== undefined) { const i = +d.up; if (i > 0) { const u = formCfg.units; [u[i - 1], u[i]] = [u[i], u[i - 1]]; draw(); } }
   });
   el.addEventListener('change', e => {
     const d = e.target.dataset;
+    if (d.pre) { if (e.target.value) preset(e.target.value); return; }
+    formCfg.name = '';
     if (d.pat !== undefined) formCfg.units[+d.pat][1] = e.target.value;
     else if (d.side !== undefined) formCfg.units[+d.side][2] = e.target.value;
-
+    else return;
+    draw(); // (the stance picker goes back to "Stance…": this is no longer that stance)
   });
   el.addEventListener('input', e => {
     const k = e.target.dataset.sl; if (!k) return;
     formCfg[k] = +e.target.value; $('ftv_' + k).textContent = formCfg[k]; $('ftSum').textContent = sum();
   });
   for (const t of ['pointerdown', 'touchstart', 'touchmove']) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
-  preset('Defensive');
+  preset('Natural');
 }
 
 // ---------- the nap ----------
