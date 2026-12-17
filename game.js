@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797540841;
+const BUILD = 1797540948;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -158,7 +158,7 @@ const GROW_T = [180, 360];         // seconds in the pond, by the age going in: 
 const GROW_TXT = GROW_T.map(t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); // "3:00", "6:00"
 const LILY_WOOD = 300;             // wood an old save gets back for each lily it held
 const pondLv = lv => Math.max(1, lv);                 // the home dam at level 0 grows lilies like a level 1 dam
-const pondSize = lv => 2 + pondLv(lv);                // lilies the pond holds: 3, 4, 5...
+const pondSize = lv => 1;                             // lilies the pond holds: one (the owner's, 2026-12-17; it was 2 + the dam's level)
 const lilyR = lv => Math.min(125, 78 + 5 * lv);       // the lily cove's radius, px
 // The lily pond is a cove: a smaller circle bulging out of the dam's ring on the bank away from the river (east at
 // home), about a third of it inside the ring. It is water and part of the dam's safe zone. Memoised per dam and level.
@@ -1932,6 +1932,9 @@ famEl.className = 'fam';
 // One kit budget: every kit is free (resting at a dam) or has one of the jobs below. + only ever uses free kits,
 // − always frees one, so the big "free" number is all you need to watch.
 const FAM_BRK = ['worker', 'demo', 'warrior', 'archer']; // the HUD's family breakdown, in the owner's order
+// its colours are the units' own on the field (the owner's): the head bands (workers blue, demolition yellow, warriors
+// red) and the archers' green cloak, brightened to read on black
+const FAM_COL = { worker: '#5aa6f0', demo: '#ffe14d', warrior: '#ff5a4a', archer: '#7cc84a' };
 const KJOBS = [ // ds: what the row says while nobody has the job
   { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040', ds: 'chop and haul near you' },
   { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a', ds: 'tough: fight up close' },
@@ -2140,7 +2143,7 @@ function refreshUI() {
   const $brk = $('famBrk');
   if ($brk) {
     const on = FAM_BRK.reduce((n, j) => n + state.fam[j], 0);
-    const html = on ? `<b class="fbN">${on}</b><i class="fbS"></i>` + FAM_BRK.map(j => `<b style="color:${KJOBS.find(k => k.j === j).col}">${state.fam[j]}</b>`).join('') : '';
+    const html = on ? `<b class="fbN">${on}</b><i class="fbS"></i>` + FAM_BRK.map(j => `<b style="color:${FAM_COL[j]}">${state.fam[j]}</b>`).join('') : '';
     if ($brk.dataset.h !== html) { $brk.dataset.h = html; $brk.innerHTML = html; }
   }
   refreshKits(fs, capN);
@@ -2469,6 +2472,7 @@ function updatePonds(dt) {
   const dams = allDams();
   for (const d of dams) {
     const p = pondOf(d), n = pondSize(d.lv);
+    if (p.lilies.length > n) p.lilies.length = n;
     while (p.lilies.length < n) { const sp = lilySpot(d, p) || { a: p.lilies.length * 2.4, f: 0.5 }; p.lilies.push({ a: sp.a, f: sp.f, born: now }); }
   }
   const seen = new Map(); // dam key -> groups placed there so far this frame
@@ -2476,16 +2480,18 @@ function updatePonds(dt) {
     const g = growing[i], d = dams.find(q => damKey(q) === g.key) || dams[0], p = pondOf(d);
     g.key = damKey(d); g.t += dt;
     if (g.t >= GROW_T[g.age]) { growing.splice(i--, 1); grownUp(g, d); continue; }
-    // the group stands round one lily pad with a steak on it (a pad each while there are enough), biting at it now and then
+    // the first group stands round the pond's one lily pad with a steak on it; any more each have a steak floating
+    // at their own place round the cove (so groups don't stand on each other), biting at it now and then
     const k = seen.get(g.key) || 0; seen.set(g.key, k + 1);
-    const L = p.lilies[k % p.lilies.length], q = lilyXY(d, L), R = 30 * AGE_SC[g.age] / AGE_SC[0];
+    const L0 = p.lilies[0], L = k < p.lilies.length ? p.lilies[k] : { a: L0.a + k * 2.1, f: 0.62 };
+    const q = lilyXY(d, L), R = 30 * AGE_SC[g.age] / AGE_SC[0];
     if (!g.kits) g.kits = Array.from({ length: GROW_N }, () => ({ job: 'idle', age: g.age, eat: true, down: false, moving: false, walk: 0, chomp: 0, jab: 0, carry: 0, logs: 0, cd: Math.random() * 1.5, x: 0, y: 0, a: 0 }));
-    g.at = q; g.lily = L; // where the countdown and their steak go
+    g.at = q; g.lily = k < p.lilies.length ? L : null; // where the countdown and their steak go
     g.kits.forEach((m, j) => {
-      const a = L.a + 2.2 + Math.floor(k / p.lilies.length) * 0.78 + j * 6.283 / GROW_N;
+      const a = L.a + 2.2 + j * 6.283 / GROW_N;
       m.x = q.x + Math.cos(a) * R; m.y = q.y + Math.sin(a) * R; m.a = a + Math.PI;
       m.chomp = Math.max(0, m.chomp - dt * 3);
-      if ((m.cd -= dt) <= 0) { m.cd = 0.8 + Math.random() * 0.9; m.chomp = 1; L.hit = now; if (onScreen(q.x, q.y)) chip(q.x + (Math.random() - .5) * 10, q.y - 4, Math.random() < 0.5 ? '#bfe9ff' : '#d9534a'); }
+      if ((m.cd -= dt) <= 0) { m.cd = 0.8 + Math.random() * 0.9; m.chomp = 1; L.hit = now; g.hit = now; if (onScreen(q.x, q.y)) chip(q.x + (Math.random() - .5) * 10, q.y - 4, Math.random() < 0.5 ? '#bfe9ff' : '#d9534a'); }
     });
   }
 }
@@ -2572,6 +2578,11 @@ function lilySprites(d, sprites) {
   }
   for (const g of growing) if (g.key === dk && g.kits) {
     const sc = 0.8 * AGE_SC[g.age];
+    if (!g.lily && g.at) sprites.push({ y: g.at.y, f: () => { // a group with no lily: its steak floats on the water
+      const left = 1 - g.t / GROW_T[g.age], hit = Math.max(0, 1 - (now - (g.hit || -9)) * 4), x = g.at.x + Math.sin(now * 40) * hit * 1.5, y = g.at.y + Math.sin(now * 1.3 + g.at.x * 0.1) * 1.3;
+      ctx.strokeStyle = 'rgba(223,244,255,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y + 4, 16, 7, 0, 0, 7); ctx.stroke();
+      drawSteak(x, y - 2, 36 * (0.45 + 0.55 * left), Math.sin(now * 0.8 + g.at.x) * 0.15 + 0.3);
+    } });
     for (const m of g.kits) sprites.push({ y: m.y, f: () => {
       drawBeaver(m, sc, AGE_FUR.worker[g.age]);
       ctx.fillStyle = 'rgba(63,154,163,0.5)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + 5, 21 * sc / 0.8, 9 * sc / 0.8, 0, 0, Math.PI); ctx.fill(); // half under water
