@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797533694;
+const BUILD = 1797534646;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1023,6 +1023,17 @@ const JOB_NM = { idle: 'kit', worker: 'worker', warrior: 'warrior', archer: 'arc
 // target, so nobody chases anybody. There is NO knockback anywhere, no lunge, and no ring of slots round a foe
 // (ringSlot is gone: it made fights wander). FOE_GUARD still caps jabs on one foe to about six a second.
 const MELEE = 44, MELEE_STOP = MELEE - 8, FOE_GUARD = 0.16;
+// A fight stands still until it is over (the owner saw fights slide about): a melee foe that has reached its prey
+// (MELEE_STOP) is planted and doesn't step again until the prey is out of reach (MELEE), so being nudged a few px
+// doesn't set it walking. d: how far its prey is.
+function planted(e, d) {
+  if (d < MELEE_STOP) e.planted = true; else if (d > MELEE - 2) e.planted = false;
+  return e.planted;
+}
+// The ring round one foe: room for RING_FIT warriors of that size shoulder to shoulder (7 kits, 5 teens, 4 adults).
+// One that finds the ring full waits a row back (RING_WAIT) instead of pushing in: pushing in shoved its neighbours
+// into the foe and slid the whole fight about (measured: with 10 kit warriors on a moose, 19px a second).
+const RING_FIT = g => Math.max(2, Math.floor(2 * Math.PI * (MELEE_STOP - 3) / g)), RING_WAIT = 30;
 // Bodies in a melee never stand on top of each other (the owner: fights were "a jumbled mess of stacked bodies").
 // It is the archers' rule, shared: apartStep gives the step that moves `e` away from every other body in `list`
 // nearer than gapOf(o) px, harder the nearer, up to APART_PUSH px/s, plus at once whatever a pair is short of
@@ -3231,7 +3242,7 @@ function updateSnakes(dt) {
     if (s.target) {
       tx = s.target.x; ty = s.target.y;
       const d = Math.hypot(tx - s.x, ty - s.y);
-      if (d < MELEE_STOP) sp = 0;
+      if (planted(s, d)) sp = 0;
       if (d < MELEE && s.biteCd <= 0) {
         s.biteCd = SNAKE_BITE_CD; s.bite = 1; s.a = Math.atan2(ty - s.y, tx - s.x);
         hurtBeaver(s.target, SNAKE_DMG * SNAKE_KINDS[s.k].dmg, s);
@@ -3348,7 +3359,7 @@ function updateWilds(dt) {
     if (w.target) {
       tx = w.target.x; ty = w.target.y;
       const d = Math.hypot(tx - w.x, ty - w.y);
-      if (d < MELEE_STOP) sp = 0;
+      if (planted(w, d)) sp = 0;
       if (d < MELEE && w.biteCd <= 0) {
         w.biteCd = ATK_CD; w.bite = 1; w.a = Math.atan2(ty - w.y, tx - w.x);
         hurtBeaver(w.target, S.dmg * S.kinds[w.k].dmg, w);
@@ -3820,11 +3831,29 @@ function warriorAI(b, dt) {
   const wasp = kind === 'wasp', far = Math.hypot(b.x - player.x, b.y - player.y) > 350 ? 1.6 : 1;
   b.following = !foe;
   b.foe = wasp ? null : foe; b.fighting = !!b.foe;
+  if (b.ring && b.ring !== b.foe) b.ring = null;
   // (warriors used to run to guard whoever a high eagle was hunting; it looked like running away from the eagle, and
   // the owner had it removed: they hold their ranks until it swoops)
   if (!foe) holdRank(b, dt, far);
   else {
-    kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, wasp ? 30 : MELEE_STOP); // walk straight at it and stop in reach
+    const fd = Math.hypot(foe.x - b.x, foe.y - b.y);
+    if (wasp) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, 30);
+    else {
+      // a place in the ring round it, if there is room; else wait a row back until one frees up
+      const gap = ageGap(WAR_GAP, b, b);
+      if (b.ring !== foe) {
+        b.ring = null; b.inReach = false;
+        if (fd < MELEE_STOP + gap + RING_WAIT + 10) {
+          let n = 0;
+          for (const o of buddies) if (o !== b && o.ring === foe && o.job === 'warrior') n++;
+          if (n < RING_FIT(gap)) b.ring = foe;
+        }
+      }
+      if (b.ring === foe) { // in the ring: walk in, then stand until the foe is out of reach
+        if (fd <= MELEE_STOP + 1) b.inReach = true; else if (fd > MELEE - 2) b.inReach = false;
+        if (!b.inReach) kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, MELEE_STOP); else b.moving = false;
+      } else kitWalk(b, foe.x, foe.y, FIGHTER_SPEED, dt, MELEE_STOP + gap + RING_WAIT);
+    }
     if (!b.moving || Math.hypot(foe.x - b.x, foe.y - b.y) < 60) b.a = Math.atan2(foe.y - b.y, foe.x - b.x);
     if (!wasp) kitApart(b, dt, WAR_GAP, o => o.job === 'warrior' && o.foe, true); // fighting warriors never stand inside each other
     if (b.jabCd <= 0 && Math.hypot(foe.x - b.x, foe.y - b.y) < (wasp ? 32 : MELEE) && (kind !== 'eagle' || foe.alt < 0.5) // eagles: only when they swoop low
@@ -4106,7 +4135,11 @@ function hitFoe(f, amt, from, air) {
   amt = Math.max(1, Math.round(amt));
   if (buddies.includes(from) && !inSafeZone(from.x, from.y) && !wasps.includes(f)) {
     const war = from.job === 'warrior';
-    if (war || !(f.aggroT > now)) {
+    // A foe already biting a warrior in reach stays on it (the owner: "while it's engaged in combat it shouldn't
+    // refocus"; every jab from a ring of warriors used to pull it round, several times a second). It turns only
+    // once that warrior dies, leaves its reach or reaches a dam.
+    const t = f.target, held = t && t !== from && t.job === 'warrior' && buddies.includes(t) && Math.hypot(t.x - f.x, t.y - f.y) < MELEE + 6;
+    if (!held && (war || !(f.aggroT > now))) {
       const gator = beasts.includes(f) && f.kind === 'gator', hunter = hunters.includes(f);
       const ok = gator ? !f.hold && wetAt(from.x, from.y) : hunter ? shooting(f) && !f.locked : true;
       if (ok) {
@@ -4831,7 +4864,7 @@ function updateWolves(dt) {
       if (w.target) {
         tx = w.target.x; ty = w.target.y;
         const d = Math.hypot(tx - w.x, ty - w.y);
-        if (d < MELEE_STOP) sp = 0;                      // in reach: stand and bite (no lunge any more)
+        if (planted(w, d)) sp = 0;                       // in reach: stand and bite (no lunge any more)
         if (d < MELEE && w.biteCd <= 0) biteBeaver(w, w.target);
       } else if (g) { // circle the stranded kits
         w.orbit += dt * 0.6;
