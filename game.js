@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797474422;
+const BUILD = 1797474729;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -861,7 +861,7 @@ const trackCost = (id, l = state.lv[id]) => {
   return Math.ceil(T ? tierUpCost(id, T - 1) * LV_START * Math.pow(LV_G, step) : UP_X * t.base * Math.pow(t.g1 || TRACK_G, step));
 };
 const handLv = (id, l = state.lv[id]) => Math.min(l, trackMax(id));
-const W_HP = [100, 200, 400], workerHp = (l = state.lv.coat) => { l = handLv('coat', l); return Math.round(W_HP[Math.floor(l / TIER_N)] * (1 + 0.1 * (l % TIER_N))); }; // a worker's health by its Health ladder (W_HP[0] is BUDDY_HP)
+const W_HP = [200, 400, 800], workerHp = (l = state.lv.coat) => { l = handLv('coat', l); return Math.round(W_HP[Math.floor(l / TIER_N)] * (1 + 0.1 * (l % TIER_N))); }; // a worker's health by its Health ladder (W_HP[0] is BUDDY_HP)
 // What a level is worth, on every ladder: LV_X (10%) of the tier's starting value, added each level (not compounded),
 // so a tier at 5/5 is 1.5x its start: Chop goes 1, 1.1 ... 1.5, then 2, 2.2 ... 3. The owner's rule; it was 15% compounding
 // (2x a tier), which made cheap levels far too strong.
@@ -928,7 +928,7 @@ const WAR_DMG = 1, WAR_HP = 1.5, BOW_DMG = 2, BOW_HP = 0.5; // WAR_DMG was 0.7 u
 // 20 damage (a wolf is meant to be deadlier than a kit warrior). Tiers and maturity scale these. (Before: workers
 // 45; warriors 120 and 7; archers 40 and 20; wolves 120 and 15.)
 // Each tier doubles the last, as Chop does (the owner's rule; they were 10/20/35/60/100 and 100/200/350/600/1000).
-const F_DMG = [10, 20, 40, 80, 160, 320, 640], F_HP = [100, 200, 400, 800, 1600, 3200, 6400];
+const F_DMG = [10, 20, 40, 80, 160, 320, 640], F_HP = [200, 400, 800, 1600, 3200, 6400, 12800]; // (health was doubled everywhere on 2026-12-16, see BUDDY_HP)
 const baseDmg = l => F_DMG[Math.floor(l / TIER_N)] * lvX(l), baseHp = l => F_HP[Math.floor(l / TIER_N)] * lvX(l);
 const n1 = v => +v.toFixed(1);
 const spearDmg = (l = state.lv.arms) => n1(WAR_DMG * baseDmg(handLv('arms', l)));
@@ -1002,7 +1002,7 @@ const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) :
 const cost = u => u.id === 'dam' ? damGrowCost(curDam()) : heartCost(state.lv.heart); // the dam you're standing in, or your next tier of health
 
 const state = {
-  wood: 0, ore: 0, total: 0, felledCount: 0, hp: 100, cycle: 0,
+  wood: 0, ore: 0, total: 0, felledCount: 0, hp: 200, cycle: 0,
   lv: { chop: 0, haul: 0, coat: 0, arms: 0, armor: 0, bow: 0, garb: 0, blast: 0, dam: 0, heart: 0 }, // track levels (TRACKS) plus the home dam and your health's tier
   kills: 0, lost: 0,                  // running tallies: enemies killed, beavers lost
   stance: 'natural',                  // the family's strategy: 'natural' | 'defensive' | 'retreat' (see STANCES)
@@ -1028,7 +1028,7 @@ let shake = 0, now = 0;
 const field = { load: 0, cap: 0 }; // everything being carried right now, and how much could be (the HUD 🧺 bar)
 
 // ---------- wasps ----------
-const MAX_HP = 100, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10;
+const MAX_HP = 200, WASP_DMG = 2.5, /* the owner's (was 5) */ WASP_LIFE = 10;
 
 // ---------- day / night + wolves ----------
 // Three minutes of day and three of night (the owner's numbers; it was 2 and 1). The night is long on purpose: it is
@@ -1045,12 +1045,16 @@ const SLOW_SP = 150, MED_SP = 180, FAST_SP = 200;
 const SPEED = 210;
 const KIT_SPEED = SLOW_SP, FIGHTER_SPEED = MED_SP, MATE_SPEED = SPEED;
 const NURSERY_T = 300;       // a nursery's kit takes 5 minutes
-const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, PACK_FIRST = 10, BUDDY_HP = 100; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
+// HEALTH WAS DOUBLED FOR EVERY BEAVER AND EVERY ENEMY on 2026-12-16 (the owner: battles "end so soon before I know
+// what's going on"), and no damage was changed, so a fight is the same fight at half the pace. The numbers doubled:
+// BUDDY_HP, W_HP, F_HP, MAX_HP (you), WOLF_HP, SNAKE_HP, ZOMBIE_HP, EAGLE_HP, HUNTER_HP, WILD's and BEAST's hp, and
+// with them a kit's healing at a dam (50 a second) and what makes a gator let go (120). Wasps still die in one hit.
+const WOLF_DMG = 20, WOLF_BITE_CD = ATK_CD, WOLF_SPEED = MED_SP, PACK = 4, PACK_EVERY = 60, PACK_FIRST = 10, BUDDY_HP = 200; // PACK + 1 for each whole threat level: 5 throughout threat 1 (the owner's; it was 3 + 1), 6 in threat 2
 const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant while RETREAT_HURT is off); at 0 it dies for good
 // The first QUICK_KITS females of a game give their kit the moment they nest, so a new family starts at once (the
 // owner asked). It's counted for the whole game, not per dam: a new dam's first females wait like any others.
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
-const WOLF_HP = 150, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
+const WOLF_HP = 300, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => { let n = growing.length * GROW_N; for (const j of JOBS) n += state.fam[j]; return n; }; // beavers growing up in a pond still take their places
 // Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, which frees three places in the
 // population. b.age: 0 kit, 1 teen, 2 adult.
@@ -1075,7 +1079,7 @@ const ageN = (job, age) => { let n = 0; for (const b of buddies) if (b.job === j
 const wolves = [];
 // Zombies: slow, tanky undead beavers that come in hordes. Lots of HP, weak bites, shamble at well
 // under half your speed. Two hordes rise each night (at dusk and at midnight) and crumble at dawn.
-const ZOMBIE_HP = 200, ZOMBIE_DMG = 3, // (the owner's: 220 and 6 made hordes too strong; the horde's size was kept)
+const ZOMBIE_HP = 400, ZOMBIE_DMG = 3, // (the owner's: 220 and 6 made hordes too strong; the horde's size was kept)
    ZOMBIE_BITE_CD = ATK_CD, ZOMBIE_SPEED = 70, ZOMBIE_AGGRO = 650, ZOMBIE_MAX = 90;
 const zombies = [];
 // (Treasure chests and the warrior gear they held are gone: a fighter is what its two tracks make it.)
@@ -1083,7 +1087,7 @@ const jabDmg = () => spearDmg();
 // Eagles: always out, day and night. Each one owns a territory and circles over it; get too close
 // and it dive-bombs you (or any beaver). Tougher than wolves: more HP, bigger hits, and spears only
 // reach it when it swoops low.
-const EAGLE_HP = 300, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_EVERY = 3, /* seconds between dives; 2 until the owner asked for 3 */ EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240;
+const EAGLE_HP = 600, EAGLE_DMG = 80, /* the owner's: solo, so strong; a dive almost one-shots a kit worker (they were 260 and 25) */ EAGLE_EVERY = 3, /* seconds between dives; 2 until the owner asked for 3 */ EAGLE_AGGRO = 165, EAGLE_LEASH = 520, EAGLE_RESPAWN = 240;
 const eagles = [];
 let nightSpawned = false, warned = false, hordeTwo = false, packCd = 0;
 const isNight = () => state.cycle >= DAY_LEN;
@@ -3105,7 +3109,7 @@ function hitEagle(e, amt) {
 // any beaver, so you can outrun them), letting go past SNAKE_LEASH from their den. Kill a den's last snake and it
 // rests for SNAKE_RESPAWN seconds and then is somewhere else in its home area; a den you leave half-killed fills up
 // again, where it was, once you're far away.
-const SNAKE_HP = 100, SNAKE_DMG = 10, SNAKE_BITE_CD = ATK_CD, SNAKE_SPEED = SLOW_SP;
+const SNAKE_HP = 200, SNAKE_DMG = 10, SNAKE_BITE_CD = ATK_CD, SNAKE_SPEED = SLOW_SP;
 const SNAKE_AGGRO = 170, SNAKE_LEASH = 420, SNAKE_RESPAWN = 240, SNAKE_PER = 0.5;
 const snakeGroup = th => Math.round(1.5 + SNAKE_PER * th); // 2 in threat 1, +1 for every 2 points
 const SNAKE_KINDS = [
@@ -3198,13 +3202,13 @@ function hitSnake(s, amt) {
 const WILD_RESPAWN = 240;
 const wildKinds = rows => rows.map(([nm, sc, coat, mid, dark, tip, hurt], k) => ({ nm, sc, coat, mid, dark, tip, hurt, hp: kindX(k), dmg: kindX(k) }));
 const WILD = {
-  fox: { biome: 'W', n: 3, hp: 100, dmg: 30, speed: MED_SP, aggro: 170, leash: 420, rad: 9, gap: 24, roam: 34, bar: [26, 26], icon: '🦊', nm: 'FOX', draw: drawFox,
+  fox: { biome: 'W', n: 3, hp: 200, dmg: 30, speed: MED_SP, aggro: 170, leash: 420, rad: 9, gap: 24, roam: 34, bar: [26, 26], icon: '🦊', nm: 'FOX', draw: drawFox,
     kinds: wildKinds([['Brown fox', 1, '#b8622a', '#96481c', '#3a2418', '#f4ead8', '#f0d8b8'], ['Gray fox', 1.12, '#858a94', '#646974', '#33363d', '#eceef2', '#e8e0d0'], ['White fox', 1.25, '#f3f5f8', '#d3d9e2', '#8f98a8', '#ffffff', '#ffb3a6']]) },
-  hog: { biome: 'E', n: 3, hp: 600, dmg: 10, speed: MED_SP, aggro: 170, leash: 420, rad: 12, gap: 32, roam: 40, bar: [34, 32], icon: '🐗', nm: 'WARTHOG', draw: drawHog,
+  hog: { biome: 'E', n: 3, hp: 1200, dmg: 10, speed: MED_SP, aggro: 170, leash: 420, rad: 12, gap: 32, roam: 40, bar: [34, 32], icon: '🐗', nm: 'WARTHOG', draw: drawHog,
     kinds: wildKinds([['Brown warthog', 1, '#7a5a40', '#4e3524', '#3a281c', '#f3ead2', '#e8d0b0'], ['Gray warthog', 1.12, '#7d7f86', '#4c4e56', '#36383f', '#f3ead2', '#e8e0d0'], ['White warthog', 1.25, '#eceae4', '#b9b6ae', '#8a8780', '#fffdf2', '#ffb3a6']]) },
-  jaguar: { biome: 'S', n: 1, hp: 450, dmg: 70, speed: FAST_SP, aggro: 260, leash: 420, rad: 12, gap: 30, roam: 30, bar: [38, 34], icon: '🐆', nm: 'JAGUAR', draw: drawJaguar,
+  jaguar: { biome: 'S', n: 1, hp: 900, dmg: 70, speed: FAST_SP, aggro: 260, leash: 420, rad: 12, gap: 30, roam: 30, bar: [38, 34], icon: '🐆', nm: 'JAGUAR', draw: drawJaguar,
     kinds: wildKinds([['Brown jaguar', 1, '#c98f3c', '#a8702a', '#2a1c10', '#f6e6c4', '#f4e0b8'], ['Gray jaguar', 1.12, '#8f939c', '#6f737c', '#22242a', '#e4e6ea', '#e8e0d0'], ['White jaguar', 1.25, '#f1f3f6', '#d2d7df', '#5a6170', '#ffffff', '#ffb3a6']]) },
-  moose: { biome: 'N', n: 1, hp: 900, dmg: 40, speed: SLOW_SP, aggro: 140, leash: 300, rad: 16, gap: 40, roam: 30, bar: [48, 50], icon: '🦌', nm: 'MOOSE', draw: drawMoose,
+  moose: { biome: 'N', n: 1, hp: 1800, dmg: 40, speed: SLOW_SP, aggro: 140, leash: 300, rad: 16, gap: 40, roam: 30, bar: [48, 50], icon: '🦌', nm: 'MOOSE', draw: drawMoose,
     kinds: wildKinds([['Brown moose', 1, '#6a4a30', '#4a3120', '#2e1e14', '#d9c39a', '#e8d0b0'], ['Gray moose', 1.12, '#767a84', '#555962', '#32353c', '#dcd6c6', '#e8e0d0'], ['White moose', 1.25, '#f0f2f5', '#c9cfd9', '#7c8494', '#e6d9b8', '#ffb3a6']]) },
 };
 const WILD_OF = { W: 'fox', E: 'hog', S: 'jaguar', N: 'moose' };
@@ -3420,7 +3424,7 @@ function hitWolf(w, amt) {
 // to where they last saw you, look about, and go back to camp.
 // Kept simple on purpose (the owner's rule: one shot each every 2 seconds). There used to be a 2.6s reload with a
 // chase, a faster aim within 120px and a musket-butt club up close; all three are gone, so don't bring them back.
-const HUNTER_HP = 400, MUSKET_DMG = 40, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55; // HP was 420 until the owner's 400
+const HUNTER_HP = 800, MUSKET_DMG = 40, HUNTER_SIGHT = 340, HUNTER_FOV = 0.55; // HP was 420 until the owner's 400
 // Aiming: a shot every AIM_T seconds; the last LOCK_T of each the aim is frozen, so that's your window to dodge.
 const AIM_T = 2, LOCK_T = 0.5;
 const MUSKET_W = 16, LANE_W = 22; // hit half-width around the shot line; the drawn danger lane is a bit wider, to be fair
@@ -4137,10 +4141,10 @@ const STORMS = {
 };
 // storm foes, next to the regulars (brown wolf 150 HP / 20 bite, zombie 220 / 6, eagle 300 / 80, hunter 420 / 40):
 const BEAST = {
-  wolverine: { ic: '🦡', hp: 180, dmg: 8,  cd: ATK_CD, sp: FAST_SP, aggro: 600, r: 12, every: 35 }, // fast, relentless nibbles
-  bear:      { ic: '🐻', hp: 600, dmg: 35, cd: ATK_CD, sp: SLOW_SP, aggro: 520, r: 22, every: 55 }, // the tankiest foe (no knockback any more)
-  gator:     { ic: '🐊', hp: 300, dmg: 30, cd: 4,   sp: SLOW_SP, aggro: 420, r: 16, every: 12 }, // lurks underwater, grabs swimmers
-  raccoon:   { ic: '🦝', hp: 90,  dmg: 0,  cd: 0,   sp: FAST_SP, aggro: 900, r: 11, every: 30 }, // steals wood and runs
+  wolverine: { ic: '🦡', hp: 360, dmg: 8,  cd: ATK_CD, sp: FAST_SP, aggro: 600, r: 12, every: 35 }, // fast, relentless nibbles
+  bear:      { ic: '🐻', hp: 1200, dmg: 35, cd: ATK_CD, sp: SLOW_SP, aggro: 520, r: 22, every: 55 }, // the tankiest foe (no knockback any more)
+  gator:     { ic: '🐊', hp: 600, dmg: 30, cd: 4,   sp: SLOW_SP, aggro: 420, r: 16, every: 12 }, // lurks underwater, grabs swimmers
+  raccoon:   { ic: '🦝', hp: 180, dmg: 0,  cd: 0,   sp: FAST_SP, aggro: 900, r: 11, every: 30 }, // steals wood and runs
 };
 const beasts = [], strikes = [], fires = new Map(), topples = [];
 let stormSpawnCd = 4, stormNext = 3, windA = Math.random() * 7, windTo = windA, windCd = 0, flash = 0, stormHud = '';
@@ -4347,7 +4351,7 @@ function updateBeasts(dt) {
       else if (e.st === 'grab') {
         const t = e.hold, alive = t && (t === player || buddies.includes(t));
         e.holdT += dt; sp = 0;
-        if (!alive || e.taken >= 60 || e.holdT > (t === player ? 2 : 8) || inSafeZone(e.x, e.y)) { if (alive && e.taken >= 60) floatText(e.x, e.y - 40, '🐊 lets go!', '#fff3a0', 15); release(e); }
+        if (!alive || e.taken >= 120 || e.holdT > (t === player ? 2 : 8) || inSafeZone(e.x, e.y)) { if (alive && e.taken >= 120) floatText(e.x, e.y - 40, '🐊 lets go!', '#fff3a0', 15); release(e); }
         else {
           t.x = e.x + Math.cos(e.a) * 18; t.y = e.y + Math.sin(e.a) * 18;
           if (t !== player) { e.dps = (e.dps || 0) + 6 * dt; if (e.dps >= 3) { hurtBeaver(t, Math.floor(e.dps), e); e.dps -= Math.floor(e.dps); } }
@@ -5017,7 +5021,7 @@ function update(dt) {
   // (the rates are for 100 health and grow with your health upgrade, so a full heal takes as long at every tier)
   const top = maxHp();
   if (player.hp < top) {
-    const rate = (inSafeZone(player.x, player.y) ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0) * top / MAX_HP;
+    const rate = (inSafeZone(player.x, player.y) ? 40 * floodHeal(player.x, player.y) : now - hurtT > 4 ? 2 : 0) * top / 100;
     player.hp = Math.min(top, player.hp + rate * dt);
   }
   state.hp = player.hp;
@@ -5057,7 +5061,7 @@ function update(dt) {
     const MX = maxHpOf(b);
     b.chomp = Math.max(0, b.chomp - dt * 5); b.jab = Math.max(0, b.jab - dt * 4); b.jabCd -= dt;
     if (b.hp > MX) b.hp = MX; // (a worker with a Health tier that changes job)
-    if (dd) b.hp = Math.min(MX, b.hp + 25 * floodHeal(b.x, b.y) * dt);
+    if (dd) b.hp = Math.min(MX, b.hp + 50 * floodHeal(b.x, b.y) * dt);
     if (b.down && b.hp >= MX) { b.down = false; b.target = null; }
     // the nap takes everyone, fighters in a fight included (the owner's rule: in the safe zone everything naps)
     if (b.down || napDam || b.job === 'idle') {
