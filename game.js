@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797540620;
+const BUILD = 1797540841;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -2101,6 +2101,7 @@ function buy(u) {
   if (u.id === 'dam') {
     const d = curDam();
     if (d.main) state.lv.dam++; else d.ref.lv++;
+    clearDamGround(allDams().find(q => damKey(q) === damKey(d))); // the bigger pond and cove may reach into a cliff
     floatText(d.x, d.y - 20, 'DAM GROWS!', '#7fd3ff', 26);
     floatText(d.x, d.y + 6, `🦫 Room for ${popCap()} beavers`, '#bfefff', 15);
     shake = Math.max(shake, 6);
@@ -2290,9 +2291,42 @@ function outpostSpot() {
   spot.ok = false;
   if (!best) spot.why = 'Stand by a canal you dug';
   else if (allDams().some(d => Math.hypot(d.x - spot.x, d.y - spot.y) < DAM_MIN_GAP)) spot.why = 'Too close to another dam';
+  else if ((spot.block = damBlockers(spot)).length) {
+    const b = spot.block, n = k => b.filter(q => q.k === k).length, c = n('cliff'), t = n('tree'), f = n('foe');
+    spot.why = f ? '⚠️ Enemies in the way' : [c && `🪨 ${c} cliff${c > 1 ? 's' : ''}`, t && `🌲 ${t} tree${t > 1 ? 's' : ''}`].filter(Boolean).join(' and ') + ' in the way: needs clear ground';
+  }
   else if (state.wood < outpostCost()) spot.why = `Need ${fmt(outpostCost())} 🪵 in stash`;
   else { spot.ok = true; spot.why = `A new Lv1 dam: drop-off, safe, +${POP_DAM} population`; }
   return spot;
+}
+// A new dam needs clear ground (the owner's): its pond (the Lv1 circle) and its lily cove, with the cove's tree-free
+// bank, must hold no cliff block (any cell that reaches into them, not only the ones whose centre is in: a block on
+// the cove's edge used to stand on top of the pond), no standing tree and no enemy. Returns what is in the way.
+function damBlockers(sp) {
+  const d = { cx: sp.cx, cy: sp.cy, x: sp.x, y: sp.y, lv: 1 }, r = damZone(1), c = coveOf(d), out = [];
+  const reach = (x, y, pad, bank) => Math.hypot(x - d.x, y - d.y) < r + pad || Math.hypot(x - c.x, y - c.y) < c.r + pad + bank;
+  const R = Math.ceil((Math.hypot(c.x - d.x, c.y - d.y) + c.r + 40) / CELL);
+  for (let cy = sp.cy - R; cy <= sp.cy + R; cy++) for (let cx = sp.cx - R; cx <= sp.cx + R; cx++) {
+    if (isCliff(cx, cy) && cellTouches(cx, cy, d.x, d.y, r) || isCliff(cx, cy) && cellTouches(cx, cy, c.x, c.y, c.r)) out.push({ k: 'cliff', x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL });
+    else { const t = treeAt(cx, cy); if (t && reach(t.x, t.y, 10, 20)) out.push({ k: 'tree', x: t.x, y: t.y }); }
+  }
+  for (const f of foesNear(d.x, d.y, Math.hypot(c.x - d.x, c.y - d.y) + c.r + 60)) if (reach(f.x, f.y, 40, 0)) out.push({ k: 'foe', x: f.x, y: f.y });
+  return out;
+}
+// does cell (cx, cy) reach into the circle at (x, y) of radius r?
+function cellTouches(cx, cy, x, y, r) {
+  const nx = Math.max(cx * CELL, Math.min(x, (cx + 1) * CELL)), ny = Math.max(cy * CELL, Math.min(y, (cy + 1) * CELL));
+  return Math.hypot(nx - x, ny - y) < r;
+}
+// A dam's pond and cove turn the cells whose centre is inside them to water, which hides cliffs there; a block whose
+// centre is just outside still stood, drawn over the water. This opens every such block (rubble, as a blast would):
+// run for every dam on load (fixes dams built before) and when a dam grows.
+function clearDamGround(d) {
+  const c = coveOf(d), R = Math.ceil((Math.hypot(c.x - d.x, c.y - d.y) + c.r) / CELL) + 1;
+  let n = 0;
+  for (let cy = d.cy - R; cy <= d.cy + R; cy++) for (let cx = d.cx - R; cx <= d.cx + R; cx++)
+    if (!blasted.has(cx + ',' + cy) && rawCliff(cx, cy) >= 0 && (cellTouches(cx, cy, d.x, d.y, d.r) || cellTouches(cx, cy, c.x, c.y, c.r))) { openCliff(cx, cy); n++; }
+  return n;
 }
 function digCanal(sp) {
   if (sp.cost) { state.wood -= sp.cost; digAt = sp.cx + ',' + sp.cy; floatText(player.x, player.y - 34, '-' + sp.cost + ' 🪵', '#7fd3ff', 13); }
@@ -2626,9 +2660,11 @@ function drawBuildGhost() {
     if (ns.ok) drawNursery(ns, true);
   }
   const d = outpostSpot();
-  if (canals.has(d.cx + ',' + d.cy)) {
+  if (canals.has(d.cx + ',' + d.cy)) { // the new dam's pond and cove, and a red ring on whatever is in the way
     ctx.strokeStyle = d.ok ? 'rgba(127,255,160,0.7)' : 'rgba(255,138,107,0.6)'; ctx.lineWidth = 2; ctx.setLineDash([3, 8]);
-    ctx.beginPath(); ctx.arc(d.x, d.y, damZone(1), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.stroke(zoneOutline({ cx: d.cx, cy: d.cy, x: d.x, y: d.y, lv: 1, r: damZone(1) })); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,90,70,0.85)'; ctx.lineWidth = 3;
+    for (const b of d.block || []) { ctx.beginPath(); ctx.arc(b.x, b.y - (b.k === 'tree' ? 10 : b.k === 'cliff' ? 8 : 0), b.k === 'cliff' ? 22 : 16, 0, 7); ctx.stroke(); }
   }
 }
 
@@ -6828,7 +6864,7 @@ function drawDam(d) {
     }
   }
   ctx.restore();
-  drawZoneRing(d.x, d.y, d.r);
+  drawZoneRing(d);
   const named = damNames.has(damKey(d));
   if (L > 0 || named) { // a named dam always shows its name; an unnamed one only once it has grown
     ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
@@ -6839,17 +6875,29 @@ function drawDam(d) {
   drawHealLabel(d);
 }
 
-function drawZoneRing(x, y, r) {
+// The safe zone's outline: the dam's circle and its lily cove as one shape (the owner's: the ring traces the pond).
+// Each circle's arc that lies outside the other, joined where they cross. d: a dam, or {x, y, cx, cy, lv, r}.
+function zoneOutline(d) {
+  const x = d.x, y = d.y, r = d.r, c = coveOf(d), D = Math.hypot(c.x - x, c.y - y), p = new Path2D();
+  if (D >= r + c.r || D <= Math.abs(r - c.r)) { p.arc(x, y, r, 0, 7); if (D > r - c.r) { p.moveTo(c.x + c.r, c.y); p.arc(c.x, c.y, c.r, 0, 7); } return p; }
+  const phi = Math.atan2(c.y - y, c.x - x), al = Math.acos((r * r + D * D - c.r * c.r) / (2 * r * D)), be = Math.acos((c.r * c.r + D * D - r * r) / (2 * c.r * D));
+  p.arc(x, y, r, phi + al, phi - al + Math.PI * 2);
+  p.arc(c.x, c.y, c.r, phi + Math.PI + be, phi + Math.PI - be + Math.PI * 2);
+  p.closePath();
+  return p;
+}
+function drawZoneRing(d) {
+  const x = d.x, y = d.y, r = d.r;
   ctx.font = '900 13px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3;
   if (field.load <= 0) {
     ctx.strokeStyle = `rgba(255,214,120,${0.35 + 0.3 * darkness()})`; ctx.setLineDash([4, 10]);
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.stroke(zoneOutline(d)); ctx.setLineDash([]);
     ctx.lineWidth = 4; ctx.strokeStyle = '#1b1b3b';
     outText('SAFE ZONE', x, y - r - 8, '#ffd678');
   } else {
     const pz = 1 + Math.sin(now * 4) * 0.04;
     ctx.strokeStyle = 'rgba(127,255,160,0.7)'; ctx.setLineDash([10, 8]);
-    ctx.beginPath(); ctx.arc(x, y, r * pz, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.save(); ctx.translate(x, y); ctx.scale(pz, pz); ctx.translate(-x, -y); ctx.stroke(zoneOutline(d)); ctx.restore(); ctx.setLineDash([]);
     ctx.lineWidth = 4; ctx.strokeStyle = '#1b3b20';
     const lbl = 'DROP WOOD · SAFE ZONE';
     outText(lbl, x, y - r - 8, '#7fffa0');
@@ -7037,6 +7085,7 @@ function frame(t) {
 // (a green screen on every load until the cookie was cleared).
 setBuild(getCookie('db2_build_open') === '1');
 loadEvent(); // (an event that was running when the game was last saved)
+for (const d of allDams()) clearDamGround(d); // (dams built before ponds needed clear ground: no block over the water)
 if (FORMTEST) formTestStart();
 refreshUI();
 // a new game starts with no family at all: point the player at the first thing to do
