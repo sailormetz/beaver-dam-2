@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797540948;
+const BUILD = 1797541295;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -1936,10 +1936,10 @@ const FAM_BRK = ['worker', 'demo', 'warrior', 'archer']; // the HUD's family bre
 // red) and the archers' green cloak, brightened to read on black
 const FAM_COL = { worker: '#5aa6f0', demo: '#ffe14d', warrior: '#ff5a4a', archer: '#7cc84a' };
 const KJOBS = [ // ds: what the row says while nobody has the job
-  { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: '#e0a040', ds: 'chop and haul near you' },
-  { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: '#e0604a', ds: 'tough: fight up close' },
-  { j: 'archer', ic: '🏹', nm: 'Archers', key: 'R', col: '#4f9fd8', ds: 'frail: shoot hard from range' },
-  { j: 'demo', ic: '🧨', nm: 'Demolition', key: 'T', col: '#a070e0', ds: 'blast the cliffs near you' },
+  { j: 'worker', ic: '🪓', nm: 'Workers', key: 'Q', col: FAM_COL.worker, ds: 'chop and haul near you' },
+  { j: 'warrior', ic: '🗡️', nm: 'Warriors', key: 'E', col: FAM_COL.warrior, ds: 'tough: fight up close' },
+  { j: 'archer', ic: '🏹', nm: 'Archers', key: 'R', col: FAM_COL.archer, ds: 'frail: shoot hard from range' },
+  { j: 'demo', ic: '🧨', nm: 'Demolition', key: 'T', col: FAM_COL.demo, ds: 'blast the cliffs near you' },
 ];
 // The three tabs pick which kind of beaver (kits, teens, adults) the + and − buttons and Grow up act on.
 famEl.innerHTML = `<div class="kAges">${AGES.map((g, a) => `<button class="kAge" data-a="${a}"><span class="kAgeIc" style="font-size:${[15, 21, 28][a]}px">🦫</span><span class="kAgeTx"><b>${g[2]}</b><small></small></span></button>`).join('')}</div>
