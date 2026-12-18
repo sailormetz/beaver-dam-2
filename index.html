@@ -42,15 +42,15 @@
   #pClose:active { transform: translateY(2px); box-shadow: 0 1px 0 #2a180b; }
   .pTop h2 { margin: 0; flex: 1; font-size: 17px; text-transform: uppercase; letter-spacing: 2px; color: #ffd98a; }
   #pWood { font-weight: 900; font-size: 18px; color: #fff3dc; }
-  #ups { flex: 1; overflow-y: auto; padding: 10px; touch-action: pan-y; overscroll-behavior: contain; }
-  .sec { margin-bottom: 10px; border: 2px solid #3b2412; border-radius: 12px; background: #3b2412aa; overflow: hidden; }
-  .secHead { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 8px 12px; background: #6b4220; border: 0; color: #ffd98a; font: 900 16px Trebuchet MS, sans-serif; text-align: left; cursor: pointer; }
+  #ups { flex: 1; overflow-y: auto; padding: 8px; touch-action: pan-y; overscroll-behavior: contain; }
+  .sec { margin-bottom: 7px; border: 2px solid #3b2412; border-radius: 10px; background: #3b2412aa; overflow: hidden; }
+  .secHead { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; background: #6b4220; border: 0; color: #ffd98a; font: 900 14px Trebuchet MS, sans-serif; text-align: left; cursor: pointer; }
   .secT { flex: 1; }
-  .secB { font-size: 13px; color: #fff3dc; background: #3f8f35; border-radius: 9px; padding: 2px 8px; }
+  .secB { font-size: 12px; color: #fff3dc; background: #3f8f35; border-radius: 9px; padding: 2px 8px; }
   .secB:empty { display: none; }
   .secArr { transition: transform .15s; font-size: 14px; }
   .sec.open .secArr { transform: rotate(90deg); }
-  .secBody { display: none; padding: 8px; }
+  .secBody { display: none; padding: 6px; }
   .sec.open .secBody { display: block; }
   .secBody > .up:last-child { margin-bottom: 0; }
   .kAges { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -86,38 +86,40 @@
   .kB.plus { background: #3f8f35; }
   .kB:disabled, .kAll:disabled { opacity: .35; cursor: default; }
   .kAll { width: 100%; min-height: 42px; margin-top: 8px; border: 2px solid #3b2412; border-radius: 10px; background: #6b4220; color: #fff3dc; font: 900 13px Trebuchet MS, sans-serif; cursor: pointer; }
-  .stCard, .tCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 12px; padding: 8px; margin-bottom: 8px; }
+  .stCard, .tCard { background: #5b3a1e; border: 2px solid #3b2412; border-radius: 10px; padding: 6px 7px; margin-bottom: 6px; }
   .stHd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; }
-  .stHd b { font-size: 16px; color: #ffd98a; }
+  .stHd b { font-size: 14px; color: #ffd98a; }
   .stHd small { font-size: 11px; opacity: .8; }
-  .stTb { width: 100%; border-collapse: collapse; font-size: 14px; }
-  .stTb th { font-size: 12px; text-align: right; color: #ffd98a; padding: 3px 4px; width: 18%; }
-  .stTb td { padding: 5px 4px; text-align: right; border-top: 1px solid #3b241288; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stTb { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .stTb th { font-size: 11px; text-align: right; color: #ffd98a; padding: 2px 4px; width: 18%; }
+  .stTb td { padding: 3px 4px; text-align: right; border-top: 1px solid #3b241288; font-weight: 800; font-variant-numeric: tabular-nums; }
   .stTb td:first-child { text-align: left; font-weight: 600; opacity: .9; }
   .stTb .stHave td { color: #9bffb0; }
   .stNote { font-size: 12px; opacity: .75; padding: 0 4px 2px; }
-  .tTop { display: flex; align-items: center; gap: 8px; }
-  .tIc { font-size: 30px; width: 38px; text-align: center; flex: none; }
+  .tTop { display: flex; align-items: center; gap: 6px; }
+  .tIc { font-size: 22px; width: 28px; text-align: center; flex: none; }
   .tTx { flex: 1; min-width: 0; }
-  .tNm { font-size: 15px; }
-  .tNow { font-size: 12px; opacity: .9; line-height: 1.3; }
-  .tLv { font-size: 17px; color: #ffd98a; white-space: nowrap; }
-  .tLadder { display: flex; gap: 2px; margin: 7px 0 4px; }
-  .tLadder span { flex: 1; min-width: 0; height: 26px; display: grid; place-items: center; font-size: 14px; border-radius: 6px; background: #3b2412; opacity: .4; overflow: hidden; }
+  .tNm { font-size: 13px; }
+  .tNow { font-size: 11px; opacity: .85; line-height: 1.25; }
+  .tLv { font-size: 14px; color: #ffd98a; white-space: nowrap; }
+  .tLadder { display: flex; gap: 2px; margin: 5px 0 3px; }
+  .tLadder span { flex: 1; min-width: 0; height: 18px; display: grid; place-items: center; font-size: 11px; border-radius: 6px; background: #3b2412; opacity: .4; overflow: hidden; }
   .tLadder span.done { opacity: .8; background: #4d6b2c; }
   .tLadder span.lock { opacity: .28; background: #2a1a0d; font-size: 11px; }
   .tLadder span.cur { opacity: 1; background: #8a5a2e; box-shadow: inset 0 0 0 2px #ffd98a; }
-  .tPips { display: flex; gap: 3px; margin-bottom: 7px; }
-  .tPips i { flex: 1; height: 7px; border-radius: 4px; background: #3b2412; }
+  .tPips { display: flex; gap: 3px; margin-bottom: 5px; }
+  .tPips i { flex: 1; height: 5px; border-radius: 4px; background: #3b2412; }
   .tPips i.on { background: #ffd23f; }
-  .tCard .tBuy { margin-bottom: 0; min-height: 52px; }
+  .tCard .tBuy { margin-bottom: 0; min-height: 40px; padding: 4px 8px; }
+  .tCard .tBuy .ds:empty { display: none; }
+  .tCard .tBuy .nm { font-size: 15px; }
   .tCard .tBuy.grow { background: #2f7f4a; border-color: #b8ffcb; box-shadow: 0 3px 0 #17402a, 0 0 12px #7fffa0aa; }
   .up { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 6px; text-align: left; margin-bottom: 6px; padding: 6px 8px; border: 2px solid #3b2412; border-radius: 10px; background: #8a5a2e; color: #fff3dc; font: inherit; cursor: pointer; box-shadow: 0 3px 0 #3b2412; }
   .up:hover:not(:disabled) { background: #a06a38; }
   .up:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #3b2412; }
   .up:disabled { opacity: .45; cursor: default; }
-  .up .ic { font-size: 20px; text-align: center; }
-  .up .nm { font-weight: 800; font-size: 14px; }
+  .up .ic { font-size: 18px; text-align: center; }
+  .up .nm { font-weight: 800; font-size: 13px; }
   .up .ds { font-size: 11px; opacity: .85; }
   .up .cost { font-weight: 900; font-size: 13px; color: #ffd98a; white-space: nowrap; }
   .up .key, #buildBtn .key { font-size: 10px; opacity: .6; }
@@ -279,7 +281,7 @@
 // then keeps that pair for ten minutes and through tab restores. If they differ: reload fresh (a new address, so the
 // phone's cache is skipped), every few seconds, up to MAX times; after that run whatever came (__pageV = 0).
 (function () {
-  var V = 1797544480, KEY = 'db2_vtry', MAX = 8, tries = 0;
+  var V = 1797602770, KEY = 'db2_vtry', MAX = 8, tries = 0;
   try { tries = +sessionStorage.getItem(KEY) || 0; } catch (e) {}
   window.__pageV = tries < MAX ? V : 0;
   function ok() {
