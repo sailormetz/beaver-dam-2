@@ -51,21 +51,23 @@ Possible later units:
 
 ### Upgrade ladders
 
-Every unit has its own upgrade ladders, all **the same shape**: **7 tiers of 5 levels** for now (a new tier starts at 0/5 and all five levels are bought, so 41 upgrades a ladder; special upgrades may come after). A tier is a complete upgrade to the next tool (axe to hand saw) and is **steep** in cost; a level is a small, cheap buff to the tool you have.
+Every unit has its own upgrade ladders, all **the same shape**: **10 tiers of 5 levels** (a new tier starts at 0/5 and all five levels are bought, so 59 upgrades a ladder; special upgrades may come after). A tier is a complete upgrade to the next tool (axe to hand saw) and is **steep** in cost; a level is a small, cheap buff to the tool you have.
 
 Why steep tiers: a family gets stronger by three levers (how many beavers, their upgrades, their maturity), and today it is easy to throw bodies at a problem and get what upgrades would have given. Tiers should be something headcount can't stand in for.
 
-**Wood buys the first four tiers.** Tiers 5 to 7 are named and shown locked: they wait for the later resources, so the best tools have to be earned with something new. The owner's read: adults with tier-4 wood tools feels like the right ceiling before resource gathering widens.
+**Wood buys all ten tiers** (the owner's, 2026-12-18). The ladders were 7 tiers with the top ones locked, waiting for later resources; the owner found each tier too expensive and the top too weak for the far threat levels, and asked for 10 unlocked tiers, the step into tier 2 at 1,500 for Chop and Haul and each later step 4× the last (it was 6×). Stats still double each tier on Chop and Haul. Whether later resources should buy some tiers again is open.
 
-| Ladder | 1 | 2 | 3 | 4 | 5 | 6 🔒 | 7 🔒 |
-|---|---|---|---|---|---|---|---|
-| Chop | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw |
-| Haul | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart |
-| Weapon (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
-| Armor | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate |
-| Weapon (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
-| Armor (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
-| Blast | Small dynamite | TNT | Powder keg | Nitro barrel | Mega bomb | Rocket charge | Mountain breaker |
+| Ladder | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Chop | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw | Twin chainsaw | Feller | Harvester |
+| Haul | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart | Log raft | Freight wagon | Barge |
+| Weapon (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd | Glaive | War fork | Ironwood lance |
+| Armor | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate | Full plate | Tower plate | Ironwood plate |
+| Weapon (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest | Composite bow | Repeating crossbow | Great bow |
+| Armor (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle | Ranger cloak | Shadow cloak | Owl mantle |
+| Blast | Small dynamite | TNT | Powder keg | Nitro barrel | Mega bomb | Rocket charge | Mountain breaker | Quake charge | Earthshaker | Cliff ender |
+
+Names of tiers 8 to 10 are placeholders (Claude's); the beavers wear tier 7's look on them for now.
 
 ### Maturity
 
@@ -256,7 +258,7 @@ Names differ in places: the code and the game's own screens still say **worker**
 | Vision | Build today | Gap |
 |---|---|---|
 | Four units | Worker, demolition beaver, warrior, archer | Names only. |
-| Ladders of one shape, three categories a unit | Built: seven ladders of 7 tiers × 5 levels (plus the workers' Health, a short ladder of 3 tiers the owner asked for: 100 / 200 / 400), the first five tiers bought with wood and tiers 6–7 shown locked. Chop doubles each tier (1, 2, 4, 8, 16: the owner's rule, after 1 / 3 / 7 / 25 tore through trees). Each tier is its tool plus 5 bought levels. Levels in tier 1 rise 10% each; in later tiers the first costs 30% of the tier's step and each after it 1.5× the last (the owner's rule; it was 20% rising 1.25×, then for a moment a flat 30%, which the owner called a bug). The owner set the step into tier 2 (1,800 Chop and Haul, 5,000 for weapons, armor and Blast; armor was 4,000 until the fighters' ladders were re-cut to Chop's formula: stats doubling each tier, the first level 500 rising 1.5×) after the first prices (3,600 to 18,000) took far too long to reach; each later step is 6× the last (8× until the owner cut it). Both fighters' ladders are named Weapon and Armor. Buying all seven ladders through tier 4 costs about 5.7 million wood. Loggers have 2 ladders, fighters 2 each, demolitionists 1. | Stats and prices are placeholders until the pass with trees and enemies. Nothing yet makes a tier do what headcount can't (a tree or enemy that needs a minimum tier). No third category for anyone. Haul-and-return speed comes from maturity, not an upgrade. Blast radius grows with the Blast tier, not its own category. No obstacle types beyond cliffs. |
+| Ladders of one shape, three categories a unit | Built: seven ladders of 10 tiers × 5 levels, all bought with wood (plus the workers' Health, a short ladder of 3 tiers the owner asked for: 100 / 200 / 400). Chop doubles each tier (1, 2, 4, 8, 16: the owner's rule, after 1 / 3 / 7 / 25 tore through trees). Each tier is its tool plus 5 bought levels. Levels in tier 1 rise 10% each; in later tiers the first costs 30% of the tier's step and each after it 1.5× the last (the owner's rule; it was 20% rising 1.25×, then for a moment a flat 30%, which the owner called a bug). The owner set the step into tier 2 (1,500 Chop and Haul (was 1,800), 5,000 for weapons, armor and Blast; armor was 4,000 until the fighters' ladders were re-cut to Chop's formula: stats doubling each tier, the first level 500 rising 1.5×) after the first prices (3,600 to 18,000) took far too long to reach; each later step is 4× the last (8×, then 6×, until the owner cut it). Both fighters' ladders are named Weapon and Armor. A whole Chop or Haul ladder costs about 650 million wood, a fighter's 2.17 billion, Blast 866 million. Loggers have 2 ladders, fighters 2 each, demolitionists 1. | Stats and prices are placeholders until the pass with trees and enemies. Nothing yet makes a tier do what headcount can't (a tree or enemy that needs a minimum tier). No third category for anyone. Haul-and-return speed comes from maturity, not an upgrade. Blast radius grows with the Blast tier, not its own category. No obstacle types beyond cliffs. |
 | Kit / teen / adult at 4:1 | Built: 4:1 (3:1 tried and reverted), ×2 health a step (teen ×2, adult ×4: the owner cut it from ×2.5 / ×6.25), damage and load ×1.5 for a teen and ×2 for an adult (the owner cut the adult from ×2.25), action speed ×1.25 / ×1.5. Health is meant to be the main gain (the owner's call: ×3 on everything was far too strong, since lost kits are replaced at once). | No **courage** stat. No special tiers. |
 | Wild females, 1 kit each | Built: 3 wild females kept 45–65 m from the player; one you pick up is replaced 90 s later, not at once; any number can follow, but only as many nest as there is population room for, plus 2 that wait for room (the rest go back to the wild). A nest gives its kit after 45 s; the first 4 nested at the home dam give theirs at once, so a new family starts quickly. | None. |
 | Nursery staffed by a female | A lodge that makes a kit every 5 minutes by itself; no female, no upgrades. | Staffing, upgrades. |

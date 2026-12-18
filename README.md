@@ -35,36 +35,43 @@ This page describes the game as it plays today. Where it's headed (more units, b
 
 ## The upgrade ladders
 
-Every job has its own ladders, and every ladder is the same shape: **7 tiers of 5 levels**. A tier is a new tool; a level is a small improvement to the tool you have. A new tool starts at 0/5, and you buy all five of its levels before the next tool. **Tiers are steep**: the step to the second tool costs 1,800 for Chop and Haul and 5,000 for the fighters' weapons and armor and for Blast, and each later step costs 6 times the one before. On the first tool each level costs 10% more than the last (Chop's is set by hand: 100, then 1.5 times each: 150, 225, 338, 507; **the fighters' weapons and armor follow the same formula from 500**: 500, 750, 1,125, 1,688, 2,532). On every later tool the first level costs 30% of what the tool cost and each level after that 1.5 times the last (after the 1,800 hatchet: 540, 810, 1,215, 1,823, 2,734, so 7,122 for all five). Upgrades are bought in the panel at a dam and apply to every beaver in that job at once.
+Every job has its own ladders, and every ladder is the same shape: **10 tiers of 5 levels, all bought with wood**. A tier is a new tool; a level is a small improvement to the tool you have. A new tool starts at 0/5, and you buy all five of its levels before the next tool. **Tiers are steep**: the step to the second tool costs 1,500 for Chop and Haul, 5,000 for the fighters' weapons and armor and 2,000 for Blast, and **each later step costs 4 times the one before**. On the first tool each level costs 10% more than the last (Chop's is set by hand: 100, then 1.5 times each: 150, 225, 338, 507; **the fighters' weapons and armor follow the same formula from 500**: 500, 750, 1,125, 1,688, 2,532). On every later tool the first level costs 30% of what the tool cost and each level after that 1.5 times the last (after the 1,500 hatchet: 450, 675, 1,013, 1,519, 2,279). Upgrades are bought in the panel at a dam and apply to every beaver in that job at once. A ladder has 59 upgrades (50 levels and 9 new tools).
 
-**The first five tiers can be bought, with wood.** Tiers 6 and 7 are shown locked 🔒: they are waiting for resources that aren't in the game yet. So a ladder has 29 upgrades to buy for now (25 levels and 4 new tools).
+| Ladder | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 🪓 **Chop** (workers) | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw | Twin chainsaw | Feller | Harvester |
+| 🧺 **Haul** (workers) | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart | Log raft | Freight wagon | Barge |
+| 🧥 **Health** (workers) | Fur | Thick coat | Work vest | — | — | — | — | — | — | — |
+| 🗡️ **Weapon** (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd | Glaive | War fork | Ironwood lance |
+| 🛡️ **Armor** (warriors) | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate | Full plate | Tower plate | Ironwood plate |
+| 🏹 **Weapon** (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest | Composite bow | Repeating crossbow | Great bow |
+| 🧣 **Armor** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle | Ranger cloak | Shadow cloak | Owl mantle |
+| 🧨 **Blast** (demolition) | Small dynamite | TNT | Powder keg | Nitro barrel | Mega bomb | Rocket charge | Mountain breaker | Quake charge | Earthshaker | Cliff ender |
 
-| Ladder | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Tier 5 | 🔒 Tier 6 | 🔒 Tier 7 |
-|---|---|---|---|---|---|---|---|
-| 🪓 **Chop** (workers) | Teeth | Flint hatchet | Bronze axe | Iron axe | Bow saw | Crosscut saw | Chainsaw |
-| 🧺 **Haul** (workers) | Cheek pouch | Bark basket | Pack frame | Travois | Wheelbarrow | Hand cart | Log cart |
-| 🧥 **Health** (workers) | Fur | Thick coat | Work vest | — | — | — | — |
-| 🗡️ **Weapon** (warriors) | Sharpened stick | Wooden spear | Flint spear | Bronze spear | Iron pike | Steel pike | Halberd |
-| 🛡️ **Armor** (warriors) | Fur | Hide vest | Bark plate | Boiled leather | Bronze scale | Iron scale | Steel plate |
-| 🏹 **Weapon** (archers) | Sling | Short bow | Hunting bow | Recurve bow | Longbow | Crossbow | Arbalest |
-| 🧣 **Armor** (archers) | Leaf cloak | Fur hood | Padded jerkin | Leather jerkin | Studded leather | Brigandine | Feather mantle |
-| 🧨 **Blast** (demolition) | Small dynamite | TNT | Powder keg | Nitro barrel | Mega bomb | Rocket charge | Mountain breaker |
+Tools 8 to 10 look like tool 7 on the beavers for now.
 
-**The workers' Health ladder is the short one: 3 tiers only.** A worker has 100 health in Fur, 200 in a Thick coat and 400 in a Work vest, and each of the 5 levels adds 10% of that (150, 300 and 600 at 5/5), before maturity. Its first level costs 300 and each after it 1.5× the last (300, 450, 675, 1,013, 1,519), then 1,800 for the Thick coat (levels 540 to 2,734) and 10,800 for the Work vest (levels 3,240 to 16,403); 66,407 in all. Free kits and demolition beavers stay at 100.
+**The workers' Health ladder is the short one: 3 tiers only.** A worker has 100 health in Fur, 200 in a Thick coat and 400 in a Work vest, and each of the 5 levels adds 10% of that (150, 300 and 600 at 5/5), before maturity. Its first level costs 300 and each after it 1.5× the last (300, 450, 675, 1,013, 1,519), then 1,800 for the Thick coat (levels 540 to 2,734) and 7,200 for the Work vest (levels 2,160 to 10,935); 48,564 in all. Free kits and demolition beavers stay at 100.
 
 **Every level adds 10% of what its tool starts with**, so a tool at 5/5 is one and a half times as good as when it was new (teeth chop 1, then 1.1, 1.2 … 1.5; the flint hatchet 3, 3.3 … 4.5).
 
-What the wood tiers do, and what they cost. The table shows tiers 1 to 4; **tier 5** starts at Chop 16, Haul 320, a warrior's jab 50.6 and health 1,519, an archer's shot 101 and health 506, Blast 80 (with 100% spill), and its step costs 6 times the step before it (388,800 for Chop and Haul, 1,080,000 for weapons, armor and Blast), with levels starting at 30% of that and rising 1.5 times each. Whole ladders through tier 5: Chop and Haul about 2.31 million, weapons, armor and Blast 6.42 million. **Chop and Haul double each tier** (Chop 1, 2, 4, 8, 16; Haul 20, 40, 80, 160, 320), so a tool at 5/5 is three quarters of the next tool new. **The fighters' weapons and armor grow 1.5× a tier, and each of their levels adds 5% of the tier's start** (25% at 5/5), so at 5/5 they are 83% of the next tool new. **These numbers are placeholders**: they will be redone together with the trees' and enemies' numbers.
+What the tiers do, and what they cost. **Chop and Haul double each tier**, so a tool at 5/5 is three quarters of the next tool new. **The fighters' weapons and armor grow 1.5× a tier, and each of their levels adds 5% of the tier's start** (25% at 5/5), so at 5/5 they are 83% of the next tool new. Blast doubles each tier (5, 10, 20 … 2,560 cliff damage a throw; a low block has 1,000 health), with 0 / 25 / 50 / 75% spill into the blocks beside on tools 1 to 4 and 100% after. **These numbers are placeholders**: they will be redone together with the trees' and enemies' numbers.
 
-| Ladder | At the start of tiers 1 / 2 / 3 / 4 | A level adds, in tiers 1 / 2 / 3 / 4 | The first level of each tier costs 🪵 (each later one 1.5× the last; tier 1 as above) | The step to tiers 2 / 3 / 4 costs 🪵 | Whole ladder |
+Chop and Haul, tier by tier (their prices are the same from tier 2 on; Haul's tier 1 levels are 94, 104, 114, 125, 138):
+
+| Tier | Chop: damage a swing (new → 5/5) | Haul: wood a worker (new → 5/5) | Step into this tier 🪵 | Its five levels 🪵 | Whole ladder so far 🪵 |
 |---|---|---|---|---|---|
-| 🪓 Chop | 1 / 2 / 4 / 8 damage a swing | +0.1 / 0.2 / 0.4 / 0.8 | 100 (rising) · 540 · 3,240 · 19,440 | 1,800 · 10,800 · 64,800 | 384,935 (tiers 1 to 4) |
-| 🧺 Haul | 40 / 80 / 160 / 320 wood a worker | +4 / 8 / 16 / 32 | 94 (rising) · 540 · 3,240 · 19,440 | 1,800 · 10,800 · 64,800 | 384,190 |
-| 🗡️ Weapon (warriors) | 10 / 15 / 22.5 / 33.8 a jab | +0.5 / 0.75 / 1.1 / 1.7 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
-| 🛡️ Armor (warriors) | 300 / 450 / 675 / 1,013 HP | +15 / 23 / 34 / 51 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
-| 🏹 Weapon (archers) | 20 / 30 / 45 / 67.5 a shot | +1 / 1.5 / 2.3 / 3.4 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
-| 🧣 Armor (archers) | 100 / 150 / 225 / 338 HP | +5 / 8 / 11 / 17 | 500 (rising 1.5×) · 1,500 · 9,000 · 54,000 | 5,000 · 30,000 · 180,000 | 1,072,190 |
-| 🧨 Blast | 5 / 10 / 20 / 40 cliff damage a throw (a low block has 1,000 health); 0 / 25 / 50 / 75% of it spills into the blocks beside | +0.5 / 1 / 2 / 4 | 200 (rising 1.5×) · 600 · 3,600 · 21,600 | 2,000 · 12,000 · 72,000 | 428,876 |
+| 1 | 1 → 1.5 | 40 → 60 | — | 100 … 507 (1,320) | 1,320 |
+| 2 | 2 → 3 | 80 → 120 | 1,500 | 450 … 2,279 (5,936) | 8,756 |
+| 3 | 4 → 6 | 160 → 240 | 6,000 | 1,800 … 9,113 (23,738) | 38,494 |
+| 4 | 8 → 12 | 320 → 480 | 24,000 | 7,200 … 36,450 (94,950) | 157,444 |
+| 5 | 16 → 24 | 640 → 960 | 96,000 | 28,800 … 145,800 (379,800) | 633,244 |
+| 6 | 32 → 48 | 1,280 → 1,920 | 384,000 | 115,200 … 583,200 (1.52M) | 2.54M |
+| 7 | 64 → 96 | 2,560 → 3,840 | 1.54M | 460,800 … 2.33M (6.08M) | 10.15M |
+| 8 | 128 → 192 | 5,120 → 7,680 | 6.14M | 1.84M … 9.33M (24.3M) | 40.6M |
+| 9 | 256 → 384 | 10,240 → 15,360 | 24.6M | 7.37M … 37.3M (97.2M) | 162M |
+| 10 | 512 → 768 | 20,480 → 30,720 | 98.3M | 29.5M … 149M (389M) | 650M |
+
+The fighters' four ladders and Blast follow the same rules from their own starts: weapons and armor step to tier 2 for 5,000 (then 20,000, 80,000 …; 2.17 billion for a whole ladder), Blast for 2,000 (then 8,000, 32,000 …; 866 million).
 
 Each Chop tier also adds a 3% chance that a falling tree knocks the next one over.
 
