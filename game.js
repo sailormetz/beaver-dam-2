@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797602770;
+const BUILD = 1797603411;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -136,12 +136,12 @@ const FORMTEST = /[?&]formtest\b/.test(location.search);
 let mateDebt = [];                 // seconds left on each of those waits (declared up here because load() fills it)
 const blasted = new Set();         // 'cx,cy' cliff cells the demolition crew blew up
 const CANAL_COST = 20, DAM_MIN_GAP = 12 * CELL;
-// Dam prices (the owner's): a new dam costs DAM_BASE (2,000), doubling with each one built (it was 3,000, and 2,000
-// and +80% before that). A built dam's first Grow costs half of what that dam cost to build, and each one after it
-// GROW_G (1.5x) the last. The home dam's first Grow is HOME_GROW (50; it was 100, and 200 before) and its Grows
-// triple (HOME_G, beside damGrowCost, which has the reason).
-const DAM_BASE = 2000, HOME_GROW = 50, GROW_G = 1.5;
-const damBuildCost = i => DAM_BASE * Math.pow(2, i);        // the i-th dam you build (0-based)
+// Dam prices (the owner's, 2026-12-18): a new dam costs DAM_BASE (2,000) plus DAM_STEP (3,000) for each one built
+// before it: 2,000, 5,000, 8,000, 11,000 (it doubled). A built dam's first Grow costs GROW_START (30%) of what that dam
+// cost to build, and each one after adds GROW_ADD (10%) of it: 30%, 40%, 50%... (it was half, then 1.5x each). The
+// home dam has no build price and keeps its own: the first Grow HOME_GROW (50), tripling (HOME_G, beside damGrowCost).
+const DAM_BASE = 2000, DAM_STEP = 3000, HOME_GROW = 50, GROW_START = 0.3, GROW_ADD = 0.1;
+const damBuildCost = i => DAM_BASE + DAM_STEP * i;          // the i-th dam you build (0-based)
 const outpostCost = () => damBuildCost(outposts.length);
 // Nurseries: beaver lodges built in a dam's pond. Each one raises a kit every NURSERY_T (5 minutes)
 // while there's room in the family for it; a dam holds 2 per level.
@@ -1149,9 +1149,9 @@ const cliffHp = (cx, cy) => CLIFF_HP * 2 ** Math.max(0, cliffLv(cx, cy)); // eac
 const cliffDmg = new Map();                                 // 'cx,cy' → damage taken (saved in db2_build.h, so a half-blasted block keeps its damage over a reload)
 // what the next Grow costs at dam d (an allDams() entry)
 // The home dam breaks the pattern on purpose (the owner's call): its Grows triple (HOME_G), since 1.5x made it
-// far too cheap for too long; every built dam's rise GROW_G (1.5).
+// far too cheap for too long. A built dam starts at lv 1, so its first Grow is GROW_START of its price.
 const HOME_G = 3;
-const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) : damBuildCost(outposts.indexOf(d.ref)) / 2 * Math.pow(GROW_G, d.lv - 1));
+const damGrowCost = d => Math.ceil(d.main ? HOME_GROW * Math.pow(HOME_G, d.lv) : damBuildCost(outposts.indexOf(d.ref)) * (GROW_START + GROW_ADD * (d.lv - 1)) - 1e-6);
 const cost = u => u.id === 'dam' ? damGrowCost(curDam()) : heartCost(state.lv.heart); // the dam you're standing in, or your next tier of health
 
 const state = {
