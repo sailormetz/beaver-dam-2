@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797559410;
+const BUILD = 1797564629;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -894,15 +894,15 @@ const TRACKS = [
     tiers: [['🦫', 'Fur'], ['🧥', 'Thick coat'], ['🦺', 'Work vest']] },
   // The fighters' four ladders follow Chop's formula exactly (the owner's rule): stats double each tier, a level adds
   // 10%, tier 1 levels rise 1.5x in price, later tiers start at 30% of the step and rise 1.5x. The owner's prices:
-  // the first level 500 (base 400 x UP_X) and the step to tier 2 5,000, the same for weapons and armor.
-  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Weapon', base: 400, g1: 1.5, up: 5000,
+  // the first level 500 (base 400 x UP_X) and the step to tier 2 3,000 (5,000 until the owner cut it, 2026-12-18), the same for weapons and armor.
+  { id: 'arms', job: 'warrior', ic: '🗡️', nm: 'Weapon', base: 400, g1: 1.5, up: 3000,
     tiers: [['🥢', 'Sharpened stick'], ['🗡️', 'Wooden spear'], ['🗡️', 'Flint spear'], ['🔱', 'Bronze spear'], ['🔱', 'Iron pike'], ['⚔️', 'Steel pike'], ['🪓', 'Halberd']] },
-  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', base: 400, g1: 1.5, up: 5000,
+  { id: 'armor', job: 'warrior', ic: '🛡️', nm: 'Armor', base: 400, g1: 1.5, up: 3000,
     tiers: [['🧥', 'Fur'], ['🦺', 'Hide vest'], ['🪵', 'Bark plate'], ['🥋', 'Boiled leather'], ['🔶', 'Bronze scale'], ['⛓️', 'Iron scale'], ['🛡️', 'Steel plate']] },
   // archers: the same prices as the warriors' two tracks
-  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Weapon', base: 400, g1: 1.5, up: 5000,
+  { id: 'bow', job: 'archer', ic: '🏹', nm: 'Weapon', base: 400, g1: 1.5, up: 3000,
     tiers: [['🪨', 'Sling'], ['🏹', 'Short bow'], ['🏹', 'Hunting bow'], ['🏹', 'Recurve bow'], ['🎯', 'Longbow'], ['🎯', 'Crossbow'], ['🎯', 'Arbalest']] },
-  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Armor', base: 400, g1: 1.5, up: 5000,
+  { id: 'garb', job: 'archer', ic: '🧣', nm: 'Armor', base: 400, g1: 1.5, up: 3000,
     tiers: [['🍃', 'Leaf cloak'], ['🧣', 'Fur hood'], ['🥋', 'Padded jerkin'], ['🧤', 'Leather jerkin'], ['📌', 'Studded leather'], ['🦺', 'Brigandine'], ['🪶', 'Feather mantle']] },
   // demolition beavers: one track. Only they break cliffs: the workers' Rock track (picks, hammers, drills) and
   // their chipping were removed when the owner asked for cliffs to be the demolition beavers' job alone.
@@ -929,7 +929,7 @@ const isTierUp = (id, l = state.lv[id]) => l % TIER_N === TIER_L && l < trackMax
 // Tier 1 has no step to take 30% of: its first level is UP_X x `base`, each one after the track's `g1` (1.5, on
 // Chop and the fighters' ladders) or else TRACK_G (10%) times the last.
 const TRACK_G = 1.1, UP_X = 1.25, LV_START = 0.3, LV_G = 1.5;
-// The owner set the step into tier 2 by hand (`up`: 1,500 for Chop and Haul, 5,000 for the fighters' ladders, 2,000
+// The owner set the step into tier 2 by hand (`up`: 1,500 for Chop and Haul, 3,000 for the fighters' ladders (was 5,000), 2,000
 // for Blast; the first cut, 6 x a level of the new tier at 8 x a tier, was "way too expensive"). Each later tier step
 // is the track's `r` (Chop and Haul 4), else TIER_R (6), times the one before.
 const tierUpCost = (id, T) => TR[id].up * Math.pow(TR[id].r || TIER_R, T);                // from tier T (0-based) into the next
