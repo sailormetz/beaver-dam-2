@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797603411;
+const BUILD = 1797604289;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -153,7 +153,7 @@ const nurseryCost = () => Math.round(NURSERY_BASE * Math.pow(NURSERY_G, nurserie
 // prices are flat: they never rise. Meanwhile the beavers are out of the family, in the lily pond of the dam where
 // it was bought, eating a steak on a lily pad with a countdown over them (the `growing` list). Every dam has a lily pond, a cove on
 // its bank; its lilies are scenery now (pondSize of them, always in flower).
-const GROW_MEAT = [25, 50];       // meat to raise a teen (from 4 kits), an adult (from 4 teens); the owner's, "to start" (it was 1,500 / 6,000 wood)
+const GROW_MEAT = [10, 20];       // meat to raise a teen (from a kit), an adult (from a teen); the owner's, 2026-12-18 (25 / 50 "to start"; 1,500 / 6,000 wood before)
 const GROW_T = [180, 360];         // seconds in the pond, by the age going in: 3 minutes for a teen, 6 for an adult (the owner's; it was 6 for both)
 const GROW_TXT = GROW_T.map(t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); // "3:00", "6:00"
 const LILY_WOOD = 300;             // wood an old save gets back for each lily it held
@@ -1211,13 +1211,13 @@ const WOUNDED = 0.5; // a kit at or below half HP limps home to heal (dormant wh
 const QUICK_KITS = 4; // 4 since the owner raised it from 2 (a whole starting family at once), and only at the home dam
 const WOLF_HP = 300, JAB_CD = ATK_CD, GESTATION = 45; // seconds a nesting female is pregnant (the owner cut it from 120 to 80, then to 45)
 const famSize = () => { let n = growing.length * GROW_N; for (const j of JOBS) n += state.fam[j]; return n; }; // beavers growing up in a pond still take their places
-// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, which frees three places in the
-// population (GROW_N 4; the owner tried 3 on 2026-12-17 and went back). b.age: 0 kit, 1 teen, 2 adult.
+// Growing up: GROW_N kits become one teen, GROW_N teens one adult, for good, freeing GROW_N - 1 places in the
+// population (GROW_N 1 since 2026-12-18, the owner's: one kit is one teen, so no places are freed; it was 4, 3 tried once). b.age: 0 kit, 1 teen, 2 adult.
 // Health is the point of growing up: AGE_HP (x2.5 an age) on health, AGE_X (x1.5 an age) on damage (chop, jab, shot,
 // blast) and load. Both were x3 (1, 3, 9); the owner found that far too strong, since lost kits are replaced at once.
 // Cut on 2026-12-17 (the owner's balance pass: players have more beavers sooner than planned): both 1 / 1.25 / 1.5
 // (were 1 / 1.5 / 2 and 1 / 2 / 4).
-const GROW_N = 4, AGE_X = [1, 1.25, 1.5], AGE_HP = [1, 1.25, 1.5];
+const GROW_N = 1, AGE_X = [1, 1.25, 1.5], AGE_HP = [1, 1.25, 1.5];
 // Action speed: how fast a beaver repeats its action (a worker's chop swing, a warrior's jab, an archer's
 // shot, a demolition beaver's throw). Kits 1×, teens 1.25×, adults 1.5×: every cooldown is divided by it. The owner
 // added it to make growing up more worth it; with it, 4 kits → 1 teen keeps 1.5 × 1.25 / 4 = 47% of their output,
@@ -1774,10 +1774,11 @@ function assign(job, dir, age = selAge) {
 // spend the time in the lily pond of the dam you're at (a group in `growing`); the grown one takes the job most of
 // them had (a tie goes by JOBS_FIRST: worker, then warrior, archer, demolition), keeps their wood, and steps out of
 // the pond at full health.
+const ageNm = (n, age) => AGES[age][n === 1 ? 0 : 1]; // '1 kit', '4 kits'
 function growUp(age = selAge) {
   if (age >= 2) return;
   const pool = JOBS.flatMap(j => onFoot(j, age));
-  if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${AGES[age][1]} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
+  if (pool.length < GROW_N) return nag(`🌱 It takes ${GROW_N} ${ageNm(GROW_N, age)} to raise ${age ? 'an' : 'a'} ${AGES[age + 1][0]} (you have ${pool.length})`);
   if (!inSafeZone(player.x, player.y)) return nag('🔒 Beavers grow up at a dam');
   const price = GROW_MEAT[age];
   if (state.meat < price) return nag(`${MEAT_IC} Raising ${age ? 'an' : 'a'} ${AGES[age + 1][0]} costs ${price} meat (you have ${state.meat})`);
@@ -1787,7 +1788,7 @@ function growUp(age = selAge) {
   for (const b of gone) { n[b.job]++; carry += b.carry || 0; state.meat += b.meat || 0; state.fam[b.job]--; buddies.splice(buddies.indexOf(b), 1); }
   const job = JOBS_FIRST.reduce((p, j) => n[j] > n[p] ? j : p); // the first in JOBS_FIRST with the most
   growing.push({ key: damKey(curDam()), age, job, carry, t: 0 });
-  floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${AGES[age][1]} are off to the pond: 1 ${AGES[age + 1][0]} in ${GROW_TXT[age]}`, '#9bffb0', 17);
+  floatText(player.x, player.y - 60, `🌱 ${GROW_N} ${ageNm(GROW_N, age)} ${GROW_N === 1 ? 'is' : 'are'} off to the pond: 1 ${AGES[age + 1][0]} in ${GROW_TXT[age]}`, '#9bffb0', 17);
   refreshUI(); save();
 }
 // everyone rests: every kit is free
@@ -2049,11 +2050,11 @@ function refreshKits(fs, capN) {
     const nBusy = growing.length * GROW_N, busy = nBusy ? ` · ${nBusy} growing up now` : '';
     gb.classList.toggle('arm', armed && have >= GROW_N && !short);
     gb.disabled = have < GROW_N || short;
-    const head = `🌱 Grow up: ${GROW_N} ${A[1]} + ${wd} → 1 ${N[0]}`;
-    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${hpX} the health and ×${dmgX} the damage and load${spdTxt}.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
-      : short ? `${head}<small>You have ${state.meat} of ${fc} meat. Animals drop it and your loggers bring it home.${nBusy ? ` ${nBusy} are growing up now.` : ''}</small>`
-      : armed ? `⚠️ Tap again: ${GROW_N} ${A[1]} and ${wd} become 1 ${N[0]}<small>They spend ${GROW_TXT[selAge]} in this dam's pond first. This can't be undone.</small>`
-      : `${head}<small>takes ${GROW_TXT[selAge]} in this dam's pond · ×${hpX} health · ×${dmgX} damage and load · ${spd}× action speed · frees ${GROW_N - 1} places · can't be undone${busy}</small>`;
+    const head = `🌱 Grow up: ${GROW_N} ${ageNm(GROW_N, selAge)} + ${wd} → 1 ${N[0]}`;
+    gb.innerHTML = have < GROW_N ? `${head}<small>You have ${have} ${nm(have)}. ${an} ${N[0]} has ×${hpX} the health and ×${dmgX} the damage and load${spdTxt}.${nBusy ? ` Growing up now: ${nBusy}.` : ''}</small>`
+      : short ? `${head}<small>You have ${state.meat} of ${fc} meat. Animals drop it and your loggers bring it home.${nBusy ? ` Growing up now: ${nBusy}.` : ''}</small>`
+      : armed ? `⚠️ Tap again: ${GROW_N} ${ageNm(GROW_N, selAge)} and ${wd} become 1 ${N[0]}<small>They spend ${GROW_TXT[selAge]} in this dam's pond first. This can't be undone.</small>`
+      : `${head}<small>takes ${GROW_TXT[selAge]} in this dam's pond · ×${hpX} health · ×${dmgX} damage and load · ${spd}× action speed · ${GROW_N > 1 ? `frees ${GROW_N - 1} places · ` : ''}can't be undone${busy}</small>`;
   }
   $('kAll').disabled = !KJOBS.some(k => roleN(k.j));
 }
