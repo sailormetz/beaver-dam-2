@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797564082;
+const BUILD = 1797566143;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -625,6 +625,7 @@ function oreChance(cx, cy) { if (inVein(cx, cy)) return 1; const d = biome(cx, c
 function dropOre(cx, cy, by) {
   if (Math.random() >= oreChance(cx, cy)) return;
   const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL, room = b => b.job === 'demo' && (b.ore || 0) < ORE_CAP;
+  if (by === 'dozer') { state.ore++; floatText(x, y - 54, `+1 ${ORE_IC} ORE!`, '#bfe6ff', 18); return; } // grandpa's dozer: straight to the stash
   let to = by && buddies.includes(by) && room(by) ? by : null;
   if (!to) for (const b of buddies) if (room(b) && (!to || Math.hypot(b.x - x, b.y - y) < Math.hypot(to.x - x, to.y - y))) to = b;
   if (to) to.ore = (to.ore || 0) + 1;
@@ -6382,6 +6383,7 @@ function draw() {
   const hurtFlash = now - hurtT < 0.15 ? '#d0453a' : null;
   const blink = now < invulnUntil && Math.floor(now * 12) % 2 === 0;
   if (!blink) sprites.push({ y: player.y, f: () => dozer.on ? drawDozer(player) : drawBeaver(player, 1, hurtFlash) });
+  drawGore();
   sprites.sort((a, b) => a.y - b.y);
   for (const s of sprites) s.f();
 
@@ -6427,6 +6429,7 @@ function draw() {
     ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(s.x - cx * 14, s.y - cy * 14); ctx.lineTo(s.x - cx * 9, s.y - cy * 9); ctx.stroke();
     ctx.fillStyle = '#dfe6ee'; ctx.beginPath(); ctx.arc(s.x + cx * 1.5, s.y + cy * 1.5, 2, 0, 7); ctx.fill();
   }
+  drawKabooms();
   drawSabos();
   for (const p of parts) {
     ctx.globalAlpha = 1 - p.t / p.life;
@@ -7120,6 +7123,8 @@ let dozerTick = 0;
 function updateDozer(dt) {
   dozer.crunch = Math.max(0, dozer.crunch - dt);
   for (let i = sabos.length - 1; i >= 0; i--) { sabos[i].t += dt; if (sabos[i].t > sabos[i].life) sabos.splice(i, 1); }
+  for (let i = kabooms.length - 1; i >= 0; i--) { kabooms[i].t += dt; if (kabooms[i].t > kabooms[i].life) kabooms.splice(i, 1); }
+  for (let i = gore.length - 1; i >= 0; i--) { gore[i].t += dt; if (gore[i].t > GORE_LIFE) gore.splice(i, 1); }
   if (!dozer.on) return;
   if (state.stance !== 'retreat') { dozer.prev = state.stance; state.stance = 'retreat'; refreshStance(); } // the stance button can't call them out of the back
   const a = player.a, c = Math.cos(a), s = Math.sin(a);
@@ -7145,6 +7150,93 @@ function updateDozer(dt) {
     dozer.crunch = 0.3; shake = Math.max(shake, 3 + t.t);
     if (left <= 0) fell(t, (t.x - player.x) * -s + (t.y - player.y) * c >= 0 ? 1 : -1, false, 'dozer');
     else hp.set(t.key, left);
+  }
+  // rocks: every cliff block near the blade (or under the dozer) goes up in a fireball, before cliffPush can stop it
+  const fx = player.x + c * 60, fy = player.y + s * 60;
+  for (const [ox, oy, rad] of [[fx, fy, DOZER_ROCK], [player.x, player.y, 40]]) {
+    const c0x = Math.floor((ox - rad) / CELL), c1x = Math.floor((ox + rad) / CELL), c0y = Math.floor((oy - rad) / CELL), c1y = Math.floor((oy + rad) / CELL);
+    for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
+      if (!isCliff(cx, cy)) continue;
+      const kx = (cx + 0.5) * CELL, ky = (cy + 0.5) * CELL;
+      if (Math.hypot(kx - ox, ky - oy) > rad + CELL * 0.5) continue;
+      chewCliff(cx, cy, 1e9, 14, 'dozer');
+      kaboom(kx, ky - 10, 70 + Math.random() * 40, 'fire');
+      dozer.crunch = 0.4;
+    }
+  }
+  // enemies: anything it touches is splattered (eagles too, however high)
+  for (const list of [wolves, snakes, wilds, zombies, hunters, beasts, eagles, wasps]) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const f = list[i]; if (!f) continue;
+      const fy2 = f.y - (list === eagles ? (f.alt || 0) * 60 : 0);
+      if (Math.hypot(f.x - fx, fy2 - fy) > DOZER_KILL && Math.hypot(f.x - player.x, fy2 - player.y) > 50) continue;
+      const x = f.x, y = f.y, big = list === wasps ? 0.4 : list === snakes ? 0.7 : (f.sc || 1) * (list === wilds || list === beasts ? 1.3 : 1);
+      hitFoe(f, 1e7, player, true);
+      if (list.includes(f)) continue; // somehow survived (a lurking gator): no gore yet
+      splatter(x, y, big);
+    }
+  }
+}
+// ---------- the dozer's gore and fireballs ----------
+const kabooms = [], gore = [], GORE_LIFE = 25, DOZER_ROCK = 44, DOZER_KILL = 58;
+const GORE_SAY = ['SPLAT!', 'GIBBED!', 'SQUISH!', 'OBLITERATED', 'GRANDPA SAYS HI', 'PANCAKED', 'RIP 💀'];
+function kaboom(x, y, r, kind) {
+  kabooms.push({ x, y, r, kind, t: 0, life: kind === 'fire' ? 0.9 : 0.6, seed: Math.random() * 1000 });
+  shake = Math.max(shake, kind === 'fire' ? 12 : 8);
+  if (kind === 'fire') {
+    for (let i = 0; i < 24; i++) { const a = Math.random() * 7, v = 120 + Math.random() * 320; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, life: 0.5 + Math.random() * 0.6, t: 0, c: i % 3 ? '#ffb000' : i % 2 ? '#ff4a1a' : '#fff3a0', s: 3 + Math.random() * 4 }); }
+    for (let i = 0; i < 8; i++) parts.push({ x: x + (Math.random() - .5) * 30, y, vx: (Math.random() - .5) * 60, vy: -260 - Math.random() * 120, life: 1.4, t: 0, c: 'rgba(50,45,40,0.7)', s: 8 + Math.random() * 8 });
+    if (Math.random() < 0.5) floatText(x, y - 50, ['KABOOM!', 'BOOM!', 'KA-BLAMMO'][Math.floor(Math.random() * 3)], '#ff7a1a', 26);
+  }
+}
+function splatter(x, y, big) {
+  kaboom(x, y - 8, 40 + 35 * big, 'blood');
+  if (big > 0.6) kaboom(x + (Math.random() - .5) * 20, y - 14, 30 + 20 * big, 'fire');
+  for (let i = 0; i < 30 * big + 10; i++) { const a = Math.random() * 7, v = 100 + Math.random() * 380; parts.push({ x, y: y - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 220, life: 0.6 + Math.random() * 0.7, t: 0, c: i % 4 ? '#c40a0a' : i % 3 ? '#7a0000' : '#ff3030', s: 2 + Math.random() * 5 * Math.max(0.6, big) }); }
+  // a stain left on the ground: a big pool and droplets flung out
+  const blobs = [];
+  for (let i = 0; i < 10 + 8 * big; i++) { const a = Math.random() * 7, d = Math.random() * (50 + 60 * big); blobs.push([Math.cos(a) * d, Math.sin(a) * d * 0.6, 3 + Math.random() * 9 * big * (1 - d / (110 + 60 * big))]); }
+  gore.push({ x, y, r: 18 + 22 * big, blobs, t: 0, rot: Math.random() * 7 });
+  if (gore.length > 80) gore.shift();
+  floatText(x, y - 50, GORE_SAY[Math.floor(Math.random() * GORE_SAY.length)], '#ff2a2a', 22 + 8 * big);
+}
+// world space, under the sprites: the blood on the ground, drying and fading
+function drawGore() {
+  for (const g of gore) {
+    const k = g.t / GORE_LIFE, grow = Math.min(1, g.t * 5);
+    ctx.save(); ctx.translate(g.x, g.y); ctx.globalAlpha = 0.85 * (k > 0.7 ? (1 - k) / 0.3 : 1);
+    ctx.fillStyle = k > 0.3 ? '#5a0808' : '#8a0c0c';
+    ctx.beginPath(); ctx.ellipse(0, 0, g.r * grow, g.r * 0.6 * grow, g.rot, 0, 7); ctx.fill();
+    for (const [bx, by, br] of g.blobs) if (br > 0.5) { ctx.beginPath(); ctx.arc(bx * grow, by * grow, br, 0, 7); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,90,90,0.25)'; ctx.beginPath(); ctx.ellipse(-g.r * 0.25, -g.r * 0.15, g.r * 0.35 * grow, g.r * 0.15 * grow, g.rot, 0, 7); ctx.fill(); // wet shine
+    ctx.restore();
+  }
+}
+// world space, over the sprites: fireballs with a shockwave, and red bursts
+function drawKabooms() {
+  for (const b of kabooms) {
+    const k = b.t / b.life, e = 1 - Math.pow(1 - k, 3);
+    ctx.save(); ctx.translate(b.x, b.y);
+    if (b.kind === 'fire') {
+      ctx.globalAlpha = Math.max(0, 1 - k * 1.1);
+      const r = b.r * (0.4 + 0.8 * e), g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.2, '#fff3a0'); g.addColorStop(0.45, '#ffb000'); g.addColorStop(0.75, '#ff3d0a'); g.addColorStop(1, 'rgba(120,20,0,0)');
+      ctx.fillStyle = g; ctx.beginPath();
+      for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI * 2, rr = r * (0.8 + 0.25 * Math.sin(a * 5 + b.seed + b.t * 20)); i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      ctx.fill();
+      ctx.globalAlpha = Math.max(0, 0.9 - k); ctx.strokeStyle = '#fff6d0'; ctx.lineWidth = 6 * (1 - k) + 1;
+      ctx.beginPath(); ctx.ellipse(0, 10, b.r * 2 * e, b.r * 0.9 * e, 0, 0, 7); ctx.stroke(); // shockwave along the ground
+      ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
+      for (let i = 0; i < 10; i++) { const a = b.seed + i * 0.63, r0 = b.r * e, r1 = r0 + 30 * (1 - k); ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke(); }
+    } else {
+      ctx.globalAlpha = Math.max(0, 1 - k);
+      const r = b.r * (0.3 + 0.9 * e), g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, 'rgba(255,60,60,0.95)'); g.addColorStop(0.5, 'rgba(180,0,0,0.8)'); g.addColorStop(1, 'rgba(90,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#a00000';
+      for (let i = 0; i < 14; i++) { const a = b.seed * 3 + i * 0.45, d = b.r * 1.6 * e * (0.6 + (i % 3) * 0.25); ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d - 20 * Math.sin(k * Math.PI), 6 * (1 - k) + 1.5, 0, 7); ctx.fill(); }
+    }
+    ctx.restore();
   }
 }
 const DOZER_SAY = ['CRUNCH!', 'BRRRMM', 'TIMBERRR', 'SKRRRT', 'YEEHAW', 'KABLAM'];
@@ -7348,6 +7440,6 @@ window.__beaver = {
   // the map and the screen
   FORMTEST, formCfg, formAt, formUnit, formLayout, FORM_PRESETS,
   setMap, mapCell, get wakeLock() { return wakeLock; },
-  get dozer() { return dozer; }, setDozer, sabos,
+  get dozer() { return dozer; }, setDozer, sabos, kabooms, gore, splatter, kaboom,
 };
 })();
