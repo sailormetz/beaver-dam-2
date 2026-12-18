@@ -7,7 +7,7 @@
 // a script that looks for an element the page no longer has dies before the first frame (the owner's green screen).
 // BUILD is written by the pre-commit hook, the same number as V in index.html. If they differ, don't start: the
 // loader in index.html reloads the page fresh, and after a few tries lets whatever it has run (__pageV = 0).
-const BUILD = 1797544480;
+const BUILD = 1797564082;
 window.__build = BUILD;
 if (window.__pageV && window.__pageV !== BUILD) return;
 
@@ -129,6 +129,9 @@ const homes = { eagle: new Map(), snake: new Map(), hunter: new Map(), wild: new
 let homesDirty = false;
 // the running event, the last one's id and the days whose night and day rolls are done (see events). Up here because save() reads them.
 let event = null, eventLast = '', eventRolled = { n: -1, d: -1 };
+// Grandpa's dozer (a gag, see the dozer section near the end): declared up here because movePlayer, fell and draw read it
+let dozer = { own: false, on: false, prev: 'natural', crunch: 0, tread: 0, smokeT: 0 };
+const DOZER_SPEED = 300, DOZER_CHOP = 5000, DOZER_BACK = 50, sabos = []; // DOZER_BACK: the herd stands this much farther back, clear of the dozer
 const MATE_RESPAWN = 90;           // seconds before a wild female you picked up is replaced (see wild females)
 // THE FORMATION TEST: the address ?formtest opens the real game as a test bench for formations (see `// ----------
 // formation test`). Declared up here because load() and save() check it: the test never reads or writes a save.
@@ -482,7 +485,7 @@ function workFan(dt) {
     // worker, all facing your way. (Retreat was a square block of rows until the owner chose the fan for both.)
     const g = HERD_GAP * sz;
     for (let j = 0, left = ws.length; left > 0; j++) {
-      const rr = HERD_R0 * sz + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), left);
+      const rr = (HERD_R0 + (dozer.on ? DOZER_BACK : 0)) * sz + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), left);
       for (let q = 0; q < m; q++, i++) {
         const a = fanA + Math.PI + (q - (m - 1) / 2) * g / rr;
         at.set(ws[i], i);
@@ -502,7 +505,7 @@ function workFan(dt) {
   const ds = buddies.filter(b => b.job === 'demo' && !b.down);
   if (ds.length) {
     let db = 0; for (const b of ds) db = Math.max(db, b.age || 0);
-    const herd = herding(), dz = AGE_SC[db] / AGE_SC[0], g = HERD_GAP * (herd ? Math.max(dz, ws.length ? sz : 0) : dz), r0 = (herd ? HERD_R0 : ESCORT_BACK) * dz;
+    const herd = herding(), dz = AGE_SC[db] / AGE_SC[0], g = HERD_GAP * (herd ? Math.max(dz, ws.length ? sz : 0) : dz), r0 = (herd ? HERD_R0 + (dozer.on ? DOZER_BACK : 0) : ESCORT_BACK) * dz;
     const pl = []; let last = r0;
     for (let j = 0, q = 0; q < ds.length; j++) {
       const rr = r0 + j * g, m = Math.min(Math.max(1, Math.floor(2 * HERD_WRAP * rr / g) + 1), ds.length - q);
@@ -5020,6 +5023,7 @@ function fell(t, dir, chained, by) {
   if (hasNest(t)) popNest(t);
   hp.delete(t.key);
   const T = TYPES[t.t];
+  if (by === 'dozer') { dozerFell(t, dir, chained, T); return; }
   if (by && !buddies.includes(by)) by = undefined; // died meanwhile
   const room = by ? Math.max(0, capOf(by) - by.carry) : 0;
   // The night's first reward (the owner's): a tree that comes down while it is night gives NIGHT_WOOD times its wood.
@@ -5120,9 +5124,10 @@ function movePlayer(dt) {
     const inWater = inWaterAt(player.x, player.y);
     // no swimming speed in a canal while you're digging it (the owner's rule: digging must not be a fast way to travel)
     const slowDig = digging && canals.has(Math.floor(player.x / CELL) + ',' + Math.floor(player.y / CELL));
-    const sp = SPEED * (slowDig ? 1 : inWater ? SWIM : stormSlow(player.x, player.y));
+    const sp = dozer.on ? DOZER_SPEED : SPEED * (slowDig ? 1 : inWater ? SWIM : stormSlow(player.x, player.y));
     if (inWater && Math.random() < dt * 14) parts.push({ x: player.x - mx * 18 + (Math.random() - .5) * 14, y: player.y - my * 18 + 4, vx: -mx * 40 + (Math.random() - .5) * 30, vy: -my * 40 - 30, life: 0.4, t: 0, c: 'rgba(220,240,255,0.8)', s: 3 }); // wake
-    moveCollide(player, player.x + mx * sp * dt, player.y + my * sp * dt, 16);
+    if (dozer.on) { player.x += mx * sp * dt; player.y += my * sp * dt; cliffPush(player, 30); dozer.tread += sp * dt; } // the dozer plows trees, it doesn't bump them
+    else moveCollide(player, player.x + mx * sp * dt, player.y + my * sp * dt, 16);
     player.a = Math.atan2(my, mx);
     player.walk += dt * sp * 0.08;
   }
@@ -5260,6 +5265,7 @@ function update(dt) {
   now += dt;
   if (FORMTEST) state.cycle = 30; // always day
   movePlayer(dt);
+  updateDozer(dt);
 
   // healing: fast at the dam, slow trickle elsewhere once you've been left alone a bit
   // (at a dam a full heal takes HEAL_T seconds whatever your top health; the trickle is 2% of it a second)
@@ -6375,7 +6381,7 @@ function draw() {
   }
   const hurtFlash = now - hurtT < 0.15 ? '#d0453a' : null;
   const blink = now < invulnUntil && Math.floor(now * 12) % 2 === 0;
-  if (!blink) sprites.push({ y: player.y, f: () => drawBeaver(player, 1, hurtFlash) });
+  if (!blink) sprites.push({ y: player.y, f: () => dozer.on ? drawDozer(player) : drawBeaver(player, 1, hurtFlash) });
   sprites.sort((a, b) => a.y - b.y);
   for (const s of sprites) s.f();
 
@@ -6421,6 +6427,7 @@ function draw() {
     ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(s.x - cx * 14, s.y - cy * 14); ctx.lineTo(s.x - cx * 9, s.y - cy * 9); ctx.stroke();
     ctx.fillStyle = '#dfe6ee'; ctx.beginPath(); ctx.arc(s.x + cx * 1.5, s.y + cy * 1.5, 2, 0, 7); ctx.fill();
   }
+  drawSabos();
   for (const p of parts) {
     ctx.globalAlpha = 1 - p.t / p.life;
     ctx.fillStyle = p.c; ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
@@ -7089,6 +7096,193 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 
+// ---------- grandpa's dozer ----------
+// A gag the owner asked for (2026-12-17): a BUY DOZER button at the bottom of the Upgrades page, behind the password
+// "grandpa". The player then drives a bulldozer: DOZER_SPEED 300, a blade that deals DOZER_CHOP 5,000 to every tree
+// it touches (every DOZER_TICK s), wood straight into the stash, everyone else pulled into Retreat's formation behind
+// it, and a giant wobbling "I ❤️ Sabo" thrown out behind it for every tree it flattens. Saved in localStorage
+// db2_dozer. Not part of the design: leave it out of balance work.
+const DOZER_TICK = 0.1, DOZER_REACH = 34;
+try { const d = JSON.parse(localStorage.getItem('db2_dozer') || 'null'); if (d) Object.assign(dozer, { own: !!d.own, on: !!d.on, prev: d.prev || 'natural' }); } catch (e) {}
+function saveDozer() { if (!FORMTEST) try { localStorage.setItem('db2_dozer', JSON.stringify({ own: dozer.own, on: dozer.on, prev: dozer.prev })); } catch (e) {} }
+function setDozer(on) {
+  if (on === dozer.on) return;
+  dozer.on = on;
+  if (on) { dozer.prev = state.stance === 'retreat' ? dozer.prev : state.stance; state.stance = 'retreat'; } // everyone falls in behind
+  else state.stance = dozer.prev || 'natural';
+  for (const b of buddies) { b.pickT = 0; if (on) { b.target = null; b.hauling = false; } }
+  refreshStance();
+  floatText(player.x, player.y - 80, on ? '🚜 GRANDPA\'S DOZER IS ON THE JOB' : '🅿️ Dozer parked', on ? '#ffd23f' : '#ffe0b0', on ? 24 : 17);
+  if (on) shake = Math.max(shake, 8);
+  saveDozer(); save(); refreshDozerUI();
+}
+let dozerTick = 0;
+function updateDozer(dt) {
+  dozer.crunch = Math.max(0, dozer.crunch - dt);
+  for (let i = sabos.length - 1; i >= 0; i--) { sabos[i].t += dt; if (sabos[i].t > sabos[i].life) sabos.splice(i, 1); }
+  if (!dozer.on) return;
+  if (state.stance !== 'retreat') { dozer.prev = state.stance; state.stance = 'retreat'; refreshStance(); } // the stance button can't call them out of the back
+  const a = player.a, c = Math.cos(a), s = Math.sin(a);
+  // exhaust: puffs of black smoke, thicker while plowing
+  dozer.smokeT -= dt;
+  if (dozer.smokeT <= 0) {
+    dozer.smokeT = dozer.crunch > 0 ? 0.04 : player.moving ? 0.09 : 0.2;
+    const ex = player.x + c * 4 - s * -12, ey = player.y + s * 4 + c * -12 - 30;
+    parts.push({ x: ex, y: ey, vx: (Math.random() - .5) * 30 - c * 30, vy: -60 - Math.random() * 50, life: 0.9, t: 0, c: dozer.crunch > 0 ? 'rgba(40,40,40,0.75)' : 'rgba(90,90,90,0.55)', s: 4 + Math.random() * 4 });
+  }
+  dozerTick -= dt;
+  if (dozerTick > 0) return;
+  dozerTick = DOZER_TICK;
+  // the blade, and the body under it (so a tree it drives onto goes too)
+  const bx = player.x + c * 46, by = player.y + s * 46;
+  const seen = new Set();
+  for (const t of [...nearbyTrees(bx, by, DOZER_REACH), ...nearbyTrees(player.x, player.y, 26)]) {
+    if (seen.has(t.key) || state.felled.has(t.key)) continue;
+    seen.add(t.key);
+    const T = TYPES[t.t], left = (hp.has(t.key) ? hp.get(t.key) : T.hp) - DOZER_CHOP;
+    hitT.set(t.key, now);
+    for (let i = 0; i < 4; i++) chip(t.x + (Math.random() - .5) * 20, t.y - 6, i % 2 ? '#7a5230' : '#d9a066');
+    dozer.crunch = 0.3; shake = Math.max(shake, 3 + t.t);
+    if (left <= 0) fell(t, (t.x - player.x) * -s + (t.y - player.y) * c >= 0 ? 1 : -1, false, 'dozer');
+    else hp.set(t.key, left);
+  }
+}
+const DOZER_SAY = ['CRUNCH!', 'BRRRMM', 'TIMBERRR', 'SKRRRT', 'YEEHAW', 'KABLAM'];
+// fell() sends the dozer's trees here: all the wood goes straight into the stash, and Sabo gets a shout-out
+function dozerFell(t, dir, chained, T) {
+  const wood = T.wood * (inGrove(t.x, t.y) ? GROVE_X : isNight() ? NIGHT_WOOD : 1);
+  giveWood(wood);
+  state.felledCount++;
+  falling.push({ ...t, dir, t0: now, chained, by: 'dozer' });
+  floatText(t.x, t.y - T.r * 2, '+' + fmt(Math.max(1, wood)) + ' 🪵', '#ffe680', 15 + t.t * 3);
+  if (Math.random() < 0.35) floatText(t.x + (Math.random() - .5) * 60, t.y - T.r * 2 - 30, DOZER_SAY[Math.floor(Math.random() * DOZER_SAY.length)], '#ff9a3c', 22);
+  shake = Math.max(shake, 5 + t.t * 2);
+  // I ❤️ SABO: huge, wobbling, rainbow, flung out behind the dozer
+  const back = player.a + Math.PI + (Math.random() - .5) * 1.4, dist = 90 + Math.random() * 80;
+  sabos.push({ x: player.x + Math.cos(back) * dist, y: player.y + Math.sin(back) * dist - 30, vx: Math.cos(back) * 160, vy: Math.sin(back) * 160 - 120,
+    t: 0, life: 2.4, size: 54 + Math.random() * 46 + t.t * 6, hue: Math.random() * 360, spin: (Math.random() - .5) * 1.2, ph: Math.random() * 7 });
+  if (sabos.length > 40) sabos.shift();
+  refreshUI();
+}
+function drawSabos() {
+  for (const g of sabos) {
+    const k = g.t / g.life, pop = k < 0.12 ? 0.3 + 0.7 * Math.sin(k / 0.12 * Math.PI / 2) * 1.35 : 1 + 0.12 * Math.sin(g.t * 14 + g.ph); // pops in too big, then throbs
+    const x = g.x + g.vx * g.t * (1 - k / 2), y = g.y + g.vy * g.t + 60 * g.t * g.t;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(g.t * 9 + g.ph) * 0.35 + g.spin * g.t);
+    ctx.scale(pop * (1 + 0.15 * Math.sin(g.t * 21)), pop * (1 + 0.15 * Math.cos(g.t * 17)));
+    ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
+    ctx.font = `900 ${g.size}px Impact, Trebuchet MS, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const words = ['I', '❤️', 'SABO'], gap = g.size * 0.25;
+    const ws = words.map(w => ctx.measureText(w).width), total = ws.reduce((a, b) => a + b, 0) + gap * 2;
+    let cx = -total / 2;
+    words.forEach((w, i) => {
+      const wx = cx + ws[i] / 2, bounce = Math.sin(g.t * 16 + i * 1.7) * g.size * 0.12, hue = (g.hue + g.t * 400 + i * 90) % 360;
+      ctx.save(); ctx.translate(wx, bounce);
+      if (i === 1) ctx.scale(1.3 + 0.3 * Math.sin(g.t * 20), 1.3 + 0.3 * Math.sin(g.t * 20)); // the heart beats
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = g.size * 0.16; ctx.strokeStyle = '#1a0f08'; ctx.strokeText(w, 0, 0);
+      ctx.lineWidth = g.size * 0.06; ctx.strokeStyle = '#fff'; ctx.strokeText(w, 0, 0);
+      ctx.fillStyle = `hsl(${hue},100%,58%)`; ctx.fillText(w, 0, 0);
+      ctx.restore();
+      cx += ws[i] + gap;
+    });
+    ctx.restore();
+  }
+}
+// The dozer, from above like the beavers, facing +x: two tracks with moving treads, a yellow body with hazard
+// stripes, a cab with the crowned driver, an exhaust stack, a flashing beacon and a big steel blade that shudders
+// while it plows.
+function drawDozer(p) {
+  const rum = dozer.crunch > 0 ? 2.2 : 0.6, jx = (Math.random() - .5) * rum, jy = (Math.random() - .5) * rum;
+  ctx.save();
+  ctx.translate(p.x + jx, p.y + jy);
+  shadow(0, 10, 58, 30, 0.3);
+  ctx.translate(0, -8);
+  ctx.rotate(p.a);
+  const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+  // tracks
+  for (const sy of [-1, 1]) {
+    ctx.fillStyle = '#222'; rr(-40, sy * 24 - 8, 78, 16, 7); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(-38, sy * 24 - 7, 74, 14); ctx.clip();
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 2.5;
+    const off = dozer.tread % 8;
+    for (let x = -46 + off; x < 40; x += 8) { ctx.beginPath(); ctx.moveTo(x, sy * 24 - 8); ctx.lineTo(x, sy * 24 + 8); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = '#3a3a3a'; for (const wx of [-30, -10, 10, 28]) { ctx.beginPath(); ctx.arc(wx, sy * 24, 4, 0, 7); ctx.fill(); }
+  }
+  // blade arms
+  ctx.fillStyle = '#7a6a20'; ctx.fillRect(18, -20, 26, 6); ctx.fillRect(18, 14, 26, 6);
+  // body
+  ctx.fillStyle = '#e8a800'; rr(-36, -19, 60, 38, 6); ctx.fill();
+  ctx.fillStyle = '#ffc61a'; rr(-34, -17, 56, 30, 5); ctx.fill();
+  ctx.strokeStyle = '#8a6200'; ctx.lineWidth = 2; rr(-36, -19, 60, 38, 6); ctx.stroke();
+  // hazard stripes on the back
+  ctx.save(); ctx.beginPath(); ctx.rect(-36, -19, 9, 38); ctx.clip();
+  ctx.fillStyle = '#111'; for (let y = -30; y < 30; y += 10) { ctx.beginPath(); ctx.moveTo(-36, y); ctx.lineTo(-27, y + 9); ctx.lineTo(-27, y + 14); ctx.lineTo(-36, y + 5); ctx.fill(); }
+  ctx.restore();
+  // engine grille
+  ctx.strokeStyle = '#8a6200'; ctx.lineWidth = 1.5;
+  for (let y = -12; y <= 12; y += 4) { ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(21, y); ctx.stroke(); }
+  // exhaust stack
+  ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.arc(4, -12, 4.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(4, -12, 2.5, 0, 7); ctx.fill();
+  // cab
+  ctx.fillStyle = '#3a3f44'; rr(-24, -14, 24, 28, 4); ctx.fill();
+  ctx.fillStyle = '#8fd0ff'; ctx.globalAlpha = 0.55; rr(-21, -11, 18, 22, 3); ctx.fill(); ctx.globalAlpha = 1;
+  // the driver: a beaver's head and paws on the levers
+  ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.arc(-12, 0, 7.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#5e3a1a'; ctx.beginPath(); ctx.arc(-7, -5, 2.5, 0, 7); ctx.arc(-7, 5, 2.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(-5, -1.5, 3, 3);
+  // the blade: wider than the tracks, shuddering while it bites
+  const bj = dozer.crunch > 0 ? (Math.random() - .5) * 4 : 0;
+  ctx.save(); ctx.translate(bj, 0);
+  ctx.fillStyle = '#6d7378'; ctx.beginPath(); ctx.moveTo(42, -36); ctx.quadraticCurveTo(52, 0, 42, 36); ctx.lineTo(48, 36); ctx.quadraticCurveTo(58, 0, 48, -36); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#c9d0d6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(48, -36); ctx.quadraticCurveTo(58, 0, 48, 36); ctx.stroke();
+  ctx.strokeStyle = '#3a3f44'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(42, -36); ctx.quadraticCurveTo(52, 0, 42, 36); ctx.stroke();
+  ctx.restore();
+  // dirt spraying off the blade while plowing
+  if (dozer.crunch > 0) for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#6b4a2a' : '#a07040'; ctx.beginPath(); ctx.arc(56 + Math.random() * 14, (Math.random() - .5) * 70, 2 + Math.random() * 3, 0, 7); ctx.fill(); }
+  ctx.restore();
+  // the beacon, the crown and the label drawn upright
+  const cx = p.x + jx + Math.cos(p.a) * -12, cy = p.y + jy - 8 + Math.sin(p.a) * -12;
+  const on = Math.floor(now * 5) % 2 === 0;
+  ctx.fillStyle = on ? 'rgba(255,170,0,0.35)' : 'rgba(255,170,0,0.1)'; ctx.beginPath(); ctx.arc(cx, cy - 20, on ? 18 : 10, 0, 7); ctx.fill();
+  ctx.fillStyle = on ? '#ffb000' : '#a06a00'; ctx.beginPath(); ctx.arc(cx, cy - 20, 4, 0, 7); ctx.fill();
+  drawCrown(cx, cy - 6, 0.8);
+}
+// the button at the bottom of the Upgrades page: BUY DOZER, then the password, then Drive / Park
+const dozerEl = document.createElement('div');
+dozerEl.className = 'sec sec_dozer';
+dozerEl.innerHTML = `<style>
+  .sec_dozer { padding: 8px; background: repeating-linear-gradient(45deg, #ffc61a 0 14px, #1a1a1a 14px 28px); border-color: #1a1a1a; }
+  .sec_dozer button, .sec_dozer input { min-height: 48px; border-radius: 10px; font: 900 18px Trebuchet MS, sans-serif; }
+  .sec_dozer .dzBuy { width: 100%; background: #ffc61a; color: #1a1a1a; border: 3px solid #1a1a1a; letter-spacing: 2px; cursor: pointer; }
+  .sec_dozer .dzRow { display: none; gap: 6px; margin-top: 8px; }
+  .sec_dozer.ask .dzRow { display: flex; }
+  .sec_dozer input { flex: 1; min-width: 0; padding: 0 10px; font-size: 16px; border: 3px solid #1a1a1a; }
+  .sec_dozer .dzGo { background: #1a1a1a; color: #ffc61a; border: 0; padding: 0 16px; cursor: pointer; }
+</style><button class="dzBuy"></button><div class="dzRow"><input type="password" placeholder="Password" autocomplete="off"><button class="dzGo">GO</button></div>`;
+upsEl.appendChild(dozerEl);
+const $dzBuy = dozerEl.querySelector('.dzBuy'), $dzIn = dozerEl.querySelector('input');
+function refreshDozerUI() { $dzBuy.textContent = !dozer.own ? '🚜 BUY DOZER' : dozer.on ? '🅿️ PARK THE DOZER' : '🚜 DRIVE THE DOZER'; }
+function tryDozer() {
+  if ($dzIn.value.trim().toLowerCase() === 'grandpa') {
+    dozer.own = true; $dzIn.value = ''; dozerEl.classList.remove('ask'); $dzIn.blur();
+    setPanel(true); setDozer(true);
+  } else { $dzIn.value = ''; $dzIn.placeholder = '❌ Wrong password'; }
+}
+$dzBuy.onclick = () => {
+  if (dozer.own) { setPanel(true); setDozer(!dozer.on); return; }
+  dozerEl.classList.toggle('ask');
+  if (dozerEl.classList.contains('ask')) { $dzIn.placeholder = 'Password'; $dzIn.focus(); }
+};
+dozerEl.querySelector('.dzGo').onclick = tryDozer;
+$dzIn.addEventListener('keydown', e => { if (e.key === 'Enter') tryDozer(); e.stopPropagation(); });
+refreshDozerUI();
+
 // ---------- startup ----------
 // The build menu reopens if it was open when the game was last saved. This runs here, after every `const` above
 // exists: opening it asks canalSpot() -> treeAt() -> campClearing(), which reads constants declared far below the
@@ -7154,5 +7348,6 @@ window.__beaver = {
   // the map and the screen
   FORMTEST, formCfg, formAt, formUnit, formLayout, FORM_PRESETS,
   setMap, mapCell, get wakeLock() { return wakeLock; },
+  get dozer() { return dozer; }, setDozer, sabos,
 };
 })();
